@@ -48,7 +48,7 @@ export default defineConfig({
     target: "es2022",
   },
   server: {
-    host: "127.0.0.1",
+    host: process.env.HOST ?? "127.0.0.1",
     proxy: {
       "^/(api|strava|icu|source|logout|admin)": {
         target: "http://localhost:8000",

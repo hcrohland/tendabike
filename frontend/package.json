@@ -25,6 +25,7 @@
     "@tailwindcss/vite": "^4.1.13",
     "@testing-library/svelte": "^5.4.2",
     "@tsconfig/svelte": "^5",
+    "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.0.0",
     "flowbite": "4",
     "flowbite-svelte": "^1.20",
