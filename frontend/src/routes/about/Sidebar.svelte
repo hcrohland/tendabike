@@ -13,7 +13,7 @@
       <a
         href="/about"
         class="block rounded px-2 py-1 {isOverview
-          ? 'bg-gray-100 dark:bg-gray-800 font-semibold text-primary-600 dark:text-primary-400'
+          ? 'bg-gray-100 dark:bg-gray-800 font-semibold tb-text-active'
           : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}"
       >
         Overview
@@ -24,7 +24,7 @@
         <a
           href="/about/{topic.slug}"
           class="block rounded px-2 py-1 {current === topic.slug
-            ? 'bg-gray-100 dark:bg-gray-800 font-semibold text-primary-600 dark:text-primary-400'
+            ? 'bg-gray-100 dark:bg-gray-800 font-semibold tb-text-active'
             : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'}"
         >
           {topic.label}

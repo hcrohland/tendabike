@@ -54,7 +54,7 @@ describe("SpareType", () => {
     expectFill(container.querySelector(".relative.rounded-lg span"));
   });
 
-  it("renders the disposed part card on the secondary surface with the uniform chip fill", () => {
+  it("renders the disposed part card on the darker surface with the emphasized border, reduced opacity, and the uniform chip fill", () => {
     seedPart({ disposed_at: "2025-01-01T00:00:00Z" });
     const { container } = renderSpareType();
     // a disposed part is hidden until show-more is on
@@ -65,10 +65,13 @@ describe("SpareType", () => {
     const partCard = container.querySelector(
       "div.flex.flex-col > div.rounded-lg",
     );
-    // a disposed card is an exceptional layout: it composes the background
-    // utility and a custom border directly, not the surface role class
-    expect(partCard?.classList.contains("bg-secondary-100")).toBe(true);
-    expect(partCard?.classList.contains("surface-secondary")).toBe(false);
+    // the nested spares card is a darker-tone surface on the same-tone
+    // container: it composes the darker surface role plus the emphasized
+    // border utility; the disposed variant additionally carries reduced
+    // opacity
+    expect(partCard?.classList.contains("tb-surface-secondary")).toBe(true);
+    expect(partCard?.classList.contains("tb-border-emphasized")).toBe(true);
+    expect(partCard?.classList.contains("opacity-70")).toBe(true);
     // the chip is the uniform fill regardless of the card's surface color
     expectFill(partCard!.querySelector(".relative.rounded-lg span"));
   });

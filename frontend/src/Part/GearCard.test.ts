@@ -133,9 +133,9 @@ describe("GearCard", () => {
     ]);
     const { container } = render(GearCard, { part });
     const header = container.querySelector(".text-xl");
-    expect(header?.classList.contains("surface-secondary")).toBe(true);
-    expect(header?.classList.contains("surface-primary")).toBe(false);
-    const body = container.querySelector(".surface-primary");
+    expect(header?.classList.contains("tb-surface-secondary")).toBe(true);
+    expect(header?.classList.contains("tb-surface-primary")).toBe(false);
+    const body = container.querySelector(".tb-surface-primary");
     expect(body).toBeTruthy();
   });
 

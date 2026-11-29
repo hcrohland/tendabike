@@ -6,10 +6,10 @@ import ActCard from "./ActCard.svelte";
 describe("ActCard", () => {
   it("renders the card's primary surface", () => {
     render(ActCard, { activity: activity() });
-    const card = screen.getByText("Ride").closest(".surface-primary");
+    const card = screen.getByText("Ride").closest(".tb-surface-primary");
     expect(card).toBeTruthy();
     // the card is the light surface, not the darker one
-    expect(card?.classList.contains("surface-secondary")).toBe(false);
+    expect(card?.classList.contains("tb-surface-secondary")).toBe(false);
   });
 
   it("renders its metric chips with the single uniform fill", () => {

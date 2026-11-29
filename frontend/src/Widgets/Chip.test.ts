@@ -58,4 +58,11 @@ describe("Chip", () => {
     render(Chip, { label: "L", value: "V" });
     expectFill(screen.getByText("V"));
   });
+
+  it("renders the fill role and the focus-ring utility on an interactive chip", () => {
+    render(Chip, { label: "L", value: "V", onclick: () => {} });
+    const btn = screen.getByRole("button");
+    expect(btn.classList.contains("tb-fill")).toBe(true);
+    expect(btn.classList.contains("focus:tb-focus-ring")).toBe(true);
+  });
 });

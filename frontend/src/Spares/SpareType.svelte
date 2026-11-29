@@ -36,7 +36,7 @@
   );
 </script>
 
-<div class="flex flex-col gap-1 rounded-lg border surface-secondary p-3">
+<div class="flex flex-col gap-1 rounded-lg border tb-surface-secondary p-3">
   <!-- Type header -->
   <div class="flex items-center justify-between gap-2 pb-2">
     <div class="flex items-center gap-2">
@@ -55,10 +55,10 @@
     <div
       class={"rounded-lg border p-3 " +
         (part.disposed_at
-          ? "bg-secondary-100 dark:bg-secondary-900 opacity-70 border-secondary-600 dark:border-secondary-400"
+          ? "tb-surface-secondary tb-border-emphasized opacity-70"
           : mounted_on(part.id, date)
-            ? "bg-secondary-100 dark:bg-secondary-900 border-secondary-600 dark:border-secondary-400"
-            : "surface-primary")}
+            ? "tb-surface-secondary tb-border-emphasized"
+            : "tb-surface-primary")}
     >
       <!-- Name + menu -->
       <div class="flex items-center justify-between gap-2">
@@ -67,7 +67,7 @@
             <PartLink {part} />
           </span>
           <span
-            class="text-xs text-muted ml-1"
+            class="text-xs tb-text-muted ml-1"
             title={part.vendor +
               " " +
               part.model +
@@ -105,7 +105,7 @@
 
       <!-- Attached to -->
       {#if attachee > 0}
-        <div class="mt-2 text-xs text-muted">
+        <div class="mt-2 text-xs tb-text-muted">
           {#if part.disposed_at}
             {m.sparetype_disposed()} {fmtDate(part.disposed_at)}
           {:else}

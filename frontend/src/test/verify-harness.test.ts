@@ -13,14 +13,14 @@ describe("verify harness", () => {
 
     // A card renders its color's surface; its chip is the single uniform fill.
     const card = screen.getByTestId("scenario-card");
-    expect(card.querySelector(".surface-secondary")).toBeTruthy();
-    expect(card.querySelector(".fill")).toBeTruthy();
+    expect(card.querySelector(".tb-surface-secondary")).toBeTruthy();
+    expect(card.querySelector(".tb-fill")).toBeTruthy();
 
     // A nested card flips: the outer is the secondary surface, the inner the
     // primary surface.
     const nested = screen.getByTestId("scenario-nested");
-    expect(nested.querySelector(".surface-secondary")).toBeTruthy();
-    expect(nested.querySelector(".surface-primary")).toBeTruthy();
+    expect(nested.querySelector(".tb-surface-secondary")).toBeTruthy();
+    expect(nested.querySelector(".tb-surface-primary")).toBeTruthy();
 
     // The fill buttons render.
     expect(screen.getByTestId("fill-primary")).toBeTruthy();
@@ -29,32 +29,32 @@ describe("verify harness", () => {
     // The plan block renders its secondary card with the nested
     // primary row inside.
     const planblock = screen.getByTestId("scenario-planblock");
-    expect(planblock.querySelector(".surface-secondary")).toBeTruthy();
-    expect(planblock.querySelector(".surface-primary")).toBeTruthy();
+    expect(planblock.querySelector(".tb-surface-secondary")).toBeTruthy();
+    expect(planblock.querySelector(".tb-surface-primary")).toBeTruthy();
 
     // The service history card renders its secondary surface.
     const servicehist = screen.getByTestId("scenario-servicehist");
-    expect(servicehist.querySelector(".surface-secondary")).toBeTruthy();
+    expect(servicehist.querySelector(".tb-surface-secondary")).toBeTruthy();
 
     // The shop card renders its secondary surface with the uniform
     // chip fill.
     const shopcard = screen.getByTestId("scenario-shopcard");
-    expect(shopcard.querySelector(".surface-secondary")).toBeTruthy();
-    expect(shopcard.querySelector(".fill")).toBeTruthy();
+    expect(shopcard.querySelector(".tb-surface-secondary")).toBeTruthy();
+    expect(shopcard.querySelector(".tb-fill")).toBeTruthy();
 
     // The spare-type selector renders its secondary outer surface
     // with the active part card on the contrasting primary surface and the
     // uniform chip fill.
     const sparetype = screen.getByTestId("scenario-sparetype");
-    expect(sparetype.querySelector(".surface-secondary")).toBeTruthy();
-    expect(sparetype.querySelector(".surface-primary")).toBeTruthy();
-    expect(sparetype.querySelector(".fill")).toBeTruthy();
+    expect(sparetype.querySelector(".tb-surface-secondary")).toBeTruthy();
+    expect(sparetype.querySelector(".tb-surface-primary")).toBeTruthy();
+    expect(sparetype.querySelector(".tb-fill")).toBeTruthy();
 
     // The admin card renders its secondary surface with the
     // uniform chip fill.
     const admincard = screen.getByTestId("scenario-admincard");
-    expect(admincard.querySelector(".surface-secondary")).toBeTruthy();
-    expect(admincard.querySelector(".fill")).toBeTruthy();
+    expect(admincard.querySelector(".tb-surface-secondary")).toBeTruthy();
+    expect(admincard.querySelector(".tb-fill")).toBeTruthy();
 
     // The offline banner renders its secondary surface once the (stubbed)
     // providers fetch settles with an empty enabled set.
@@ -62,7 +62,7 @@ describe("verify harness", () => {
       expect(
         screen
           .getByTestId("scenario-offline")
-          .querySelector(".surface-secondary"),
+          .querySelector(".tb-surface-secondary"),
       ).toBeTruthy();
     });
   });

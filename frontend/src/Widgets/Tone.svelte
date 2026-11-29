@@ -14,8 +14,8 @@
 
 <div
   class={"rounded-lg " + (extraClass ? extraClass : "")}
-  class:surface-primary={color === "primary"}
-  class:surface-secondary={color === "secondary"}
+  class:tb-surface-primary={color === "primary"}
+  class:tb-surface-secondary={color === "secondary"}
 >
   {@render children()}
 </div>

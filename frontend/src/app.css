@@ -8,95 +8,120 @@
 @theme {
   /*
    * Unified gray-first color scheme. The theme is the single source of the
-   * app's neutral color: two neutral gray tones (primary = light, secondary =
-   * darker). A uniform `color` prop selects the tone; the component's role
-   * selects the step — cards and the Tone block render a surface, chips and
-   * neutral buttons the single uniform fill (ADR-0019). Status colors use the
+   * app's neutral color: exactly one app-owned scale, namespaced `tb`, whose
+   * values are the standard gray family. The two neutral tones are steps of
+   * the one scale — the light tone reads the light/extreme steps, the darker
+   * tone the mid steps — so the app's gray has one place to retune and never
+   * collides with the framework's built-in scales. A uniform `color` prop
+   * selects the tone; the component's role selects the step.
+   *
+   * The neutral style is expressed as role components (the complete neutral
+   * style of a role) and named modifier utilities (single-property
+   * overrides). Call sites compose a role class plus zero or more modifier
+   * utilities — no raw color utility at a call site. Status colors use the
    * standard (vivid) Tailwind hue scales — the theme defines no status scales
    * of its own.
    *
-   * Each scale is defined once (no per-mode values). flowbite's components and
-   * the app pick the step per mode — a light-mode background lives at step 100
-   * and a dark-mode background at step 900 — so the values read correctly in
-   * both modes.
+   * Each role class carries a light-mode step and a dark-mode step, so the
+   * same class reads correctly in both modes.
+   * (ADR-0019.)
    */
 
-  /* Neutral tones — one consistent cool-gray family (Tailwind gray). primary
-     is the light tone, secondary the darker tone. Each scale interpolates
-     between its surface anchors (primary gray-100/gray-800, secondary
-     gray-300/gray-600), so every step of each scale is the same cool gray. */
-  --color-primary-50: #fafafa;
-  --color-primary-100: #f3f4f6;
-  --color-primary-200: #e5e7eb;
-  --color-primary-300: #d1d5db;
-  --color-primary-400: #9ca3af;
-  --color-primary-500: #6b7280;
-  --color-primary-600: #4b5563;
-  --color-primary-700: #374151;
-  --color-primary-800: #2b3544;
-  --color-primary-900: #1f2937;
-  --color-primary-950: #1e1e1e;
-  --color-secondary-50: #dedede;
-  --color-secondary-100: #d1d5db;
-  --color-secondary-200: #c0c5cc;
-  --color-secondary-300: #b0b5bd;
-  --color-secondary-400: #9fa5ae;
-  --color-secondary-500: #8e959f;
-  --color-secondary-600: #7d8590;
-  --color-secondary-700: #6d7581;
-  --color-secondary-800: #5c6572;
-  --color-secondary-900: #4b5563;
-  --color-secondary-950: #4f4f4f;
+  /* The app's single neutral scale: the standard gray family, namespaced `tb`
+     so it is the app's own and never reads as a framework built-in. The light
+     tone reads the light/extreme steps; the darker tone the mid steps. */
+  --color-tb-50: #f9fafb;
+  --color-tb-100: #f3f4f6;
+  --color-tb-200: #e5e7eb;
+  --color-tb-300: #d1d5db;
+  --color-tb-400: #9ca3af;
+  --color-tb-500: #6b7280;
+  --color-tb-600: #4b5563;
+  --color-tb-700: #374151;
+  --color-tb-800: #1f2937;
+  --color-tb-900: #111827;
+  --color-tb-950: #030712;
 }
 
 @source "../../node_modules/flowbite-svelte/dist";
 @source "../../node_modules/flowbite-svelte-icons/dist";
 
 /*
- * The theme-defined neutral role classes: the complete neutral style of a
- * component role, built from the scale values above. A surface role per color
- * (background + text + border) — `primary` the light surface, `secondary` the
- * darker one — and the single uniform fill (one tone, background + text —
- * dark in light mode, white in dark mode — stable between the two surfaces).
- * Each class carries a light-mode step and a dark-mode step, so the same
- * class reads correctly in both modes. Text inside a surface inherits the
- * surface's text color; muted
- * (caption) text is its own class; page-base text comes from the base layer.
- * (ADR-0019.)
+ * The theme-defined neutral role components: the complete neutral style of a
+ * component role, built from the `tb` scale above. A surface role per tone —
+ * `tb-surface-primary` the light surface, `tb-surface-secondary` the darker
+ * one (background + text + border) — the single uniform fill (one tone,
+ * background + text — a mid step in light mode, the darker mid step in dark
+ * mode — stable between the two surfaces), a muted-text role, and an
+ * active-text role. Each class carries a light-mode step and a dark-mode
+ * step, so the same class reads correctly in both modes. Text inside a
+ * surface inherits the surface's text color; page-base text comes from the
+ * base layer. (ADR-0019.)
  */
 @layer components {
-  .surface-primary {
-    @apply bg-primary-100 text-secondary-900 border-secondary-400;
+  .tb-surface-primary {
+    @apply bg-tb-100 text-tb-600 border-tb-400;
     @variant dark {
-      @apply bg-primary-900 text-secondary-100 border-secondary-700;
+      @apply bg-tb-800 text-tb-300 border-tb-500;
     }
   }
-  .surface-secondary {
-    @apply bg-secondary-100 text-secondary-900 border-secondary-400;
+  .tb-surface-secondary {
+    @apply bg-tb-300 text-tb-600 border-tb-400;
     @variant dark {
-      @apply bg-secondary-900 text-secondary-100 border-secondary-700;
+      @apply bg-tb-600 text-tb-300 border-tb-500;
     }
   }
-  .fill {
-    @apply bg-primary-200 text-secondary-900;
+  .tb-fill {
+    @apply bg-tb-200 text-tb-600;
     @variant dark {
-      @apply bg-secondary-700 text-white;
+      @apply bg-tb-700 text-white;
     }
   }
-  .text-muted {
-    @apply text-secondary-600;
+  .tb-text-muted {
+    @apply text-tb-500;
     @variant dark {
-      @apply text-secondary-300;
+      @apply text-tb-400;
     }
   }
+  .tb-text-active {
+    @apply text-tb-600;
+    @variant dark {
+      @apply text-tb-400;
+    }
+  }
+}
+
+/*
+ * The theme-defined neutral modifier utilities: single-property overrides, in
+ * the utilities layer, which outranks the components layer in the cascade, so
+ * a modifier overrides exactly the one property of a role class that it names
+ * — the mechanism that lets an exceptional layout compose a role class plus a
+ * targeted override. A standard border color (dividers, frames), an
+ * emphasized border color (a nested card on a same-tone container), and a
+ * focus ring (ring width + ring color). (ADR-0019.)
+ */
+@utility tb-border {
+  @apply border-tb-400;
+  @variant dark {
+    @apply border-tb-500;
+  }
+}
+@utility tb-border-emphasized {
+  @apply border-tb-500;
+  @variant dark {
+    @apply border-tb-400;
+  }
+}
+@utility tb-focus-ring {
+  @apply ring-2 ring-tb-400;
 }
 
 @layer base {
   /* page-base text (outside any surface); no page-base background */
   body {
-    @apply text-secondary-900;
+    @apply text-tb-600;
     @variant dark {
-      @apply text-secondary-100;
+      @apply text-tb-300;
     }
   }
   /* disable chrome cancel button */

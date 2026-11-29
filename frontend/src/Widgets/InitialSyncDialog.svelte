@@ -142,7 +142,7 @@
         {m.initialsync_header({ provider: meta.name })}
       </span>
     </div>
-    <div class="p-4 sm:p-6 surface-primary">
+    <div class="p-4 sm:p-6 tb-surface-primary">
       <div class="text-center">
         <Heading tag="h3" class="mb-5 text-lg font-normal">
           {m.initialsync_welcome()}
@@ -177,7 +177,7 @@
             <div class="flex flex-wrap gap-2">
               {#each gear as item (item.name)}
                 <span
-                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border surface-secondary"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm border tb-surface-secondary"
                 >
                   <!-- The part type's flaticon (mountain-bike for a bike,
                        run for a shoe, ...) via the shared icons map. -->

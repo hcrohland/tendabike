@@ -57,7 +57,7 @@
   }
 </script>
 
-<hr class="my-4 border-secondary-400 dark:border-secondary-700" />
+<hr class="my-4 tb-border" />
 
 <div>
   <h3 class="mb-4 text-lg font-semibold">

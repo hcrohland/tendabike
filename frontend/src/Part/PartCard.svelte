@@ -60,7 +60,7 @@
     <!-- Header row: type · name · menu -->
     <div class="flex items-center justify-between gap-1 sm:gap-2">
       <div class="flex items-center gap-1 sm:gap-2 p-1 sm:p-2 min-w-0">
-        <span class="text-xs uppercase text-muted shrink-0 truncate">
+        <span class="text-xs uppercase tb-text-muted shrink-0 truncate">
           {type.localizedName()}
         </span>
         {#if att.isAttached()}
@@ -72,7 +72,7 @@
             {/if}
           </span>
           ·
-          <span class="text-xs text-muted">
+          <span class="text-xs tb-text-muted">
             {m.time_since()}
             {att.fmtTime()}
           </span>
@@ -116,8 +116,8 @@
         {#each list as { att: a, part: p } (a.idx)}
           <div
             class="rounded-lg border opacity-70 p-1 sm:p-2"
-            class:surface-primary={oppositeColor === "primary"}
-            class:surface-secondary={oppositeColor === "secondary"}
+            class:tb-surface-primary={oppositeColor === "primary"}
+            class:tb-surface-secondary={oppositeColor === "secondary"}
           >
             <div class="flex items-center justify-between gap-1 sm:gap-2">
               <!-- History card header: compact spacing -->
@@ -129,7 +129,7 @@
                     {a.name}
                   {/if}
                 </span>
-                <span class="text-xs text-muted shrink-0">
+                <span class="text-xs tb-text-muted shrink-0">
                   {a.fmtTime()}
                 </span>
               </div>

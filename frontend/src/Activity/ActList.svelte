@@ -224,9 +224,9 @@
 
   <!-- Activity Cards -->
   {#if acts.length === 0}
-    <Alert color="secondary">{m.act_no_activities()}</Alert>
+    <Alert color="gray">{m.act_no_activities()}</Alert>
   {:else if displayed.length === 0}
-    <Alert color="secondary">{m.act_no_activities()}</Alert>
+    <Alert color="gray">{m.act_no_activities()}</Alert>
   {:else}
     {#each displayed as act (act.id)}
       <ActCard activity={act} />

@@ -39,7 +39,7 @@
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-          class="rounded-2xl overflow-hidden border surface-primary shadow-sm cursor-pointer"
+          class="rounded-2xl overflow-hidden border tb-surface-primary shadow-sm cursor-pointer"
           onclick={() => (window.location.href = loginUrl(p))}
         >
           <div
