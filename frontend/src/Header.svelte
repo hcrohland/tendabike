@@ -178,9 +178,9 @@
       class="max-w-full"
       {activeUrl}
       classes={{
-        active: "tb-text-active! font-semibold",
+        active: "tb-text-strong! font-semibold",
         nonActive:
-          "text-tb-600 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active",
+          "text-tb-600 dark:text-tb-300 hover:tb-text-strong dark:hover:tb-text-strong",
       }}
     >
       <NavLi class="justify-start" href="/cat">

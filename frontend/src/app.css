@@ -53,7 +53,7 @@
  * one (background + text + border) — the single uniform fill (one tone,
  * background + text — a mid step in light mode, the darker mid step in dark
  * mode — stable between the two surfaces), a muted-text role, a faint-text
- * role, a heading-text role, and an active-text role. Each class carries a
+ * role, and a heading-text role. Each class carries a
  * light-mode step and a dark-mode step, so the same class reads correctly in
  * both modes. Text inside a
  * surface inherits the surface's text color; page-base text comes from the
@@ -106,7 +106,7 @@
  * targeted override. A standard border color (dividers, frames), a faint
  * border color (a visible divider on a light surface), an emphasized border
  * color (a nested card on a same-tone container), a focus ring (ring width +
- * ring color), and the active-text color — utilities
+ * ring color), and the strong-text color — utilities
  * (not components) so a variant prefix (`hover:`, `focus:`) can reach them.
  * (ADR-0019.)
  */
@@ -131,7 +131,7 @@
 @utility tb-focus-ring {
   @apply ring-2 ring-tb-400;
 }
-@utility tb-text-active {
+@utility tb-text-strong {
   @apply text-tb-600;
   @variant dark {
     @apply text-tb-400;

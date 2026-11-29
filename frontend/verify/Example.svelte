@@ -385,7 +385,7 @@
     </p>
     <span
       data-testid="nav-hover"
-      class="inline-block cursor-pointer text-tb-600 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active px-2 py-1"
+      class="inline-block cursor-pointer text-tb-600 dark:text-tb-300 hover:tb-text-strong dark:hover:tb-text-strong px-2 py-1"
     >
       nav hover
     </span>
@@ -393,15 +393,15 @@
 
   <section data-testid="scenario-nav-active">
     <p class="text-sm font-semibold mb-2">
-      nav active link (tb-text-active! overrides flowbite's text-white)
+      nav active link (tb-text-strong! overrides flowbite's text-white)
     </p>
     <Navbar>
       <NavUl
         activeUrl="/plans"
         classes={{
-          active: "tb-text-active! font-semibold",
+          active: "tb-text-strong! font-semibold",
           nonActive:
-            "text-tb-600 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active",
+            "text-tb-600 dark:text-tb-300 hover:tb-text-strong dark:hover:tb-text-strong",
         }}
       >
         <NavLi href="/plans" data-testid="nav-active-link">Services</NavLi>

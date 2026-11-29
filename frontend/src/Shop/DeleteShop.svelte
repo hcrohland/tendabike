@@ -45,7 +45,7 @@
     <p class="text-tb-600 dark:text-tb-300">
       {m.shop_delete_confirm({ name: modal.shop?.name ?? "" })}
     </p>
-    <p class="text-sm tb-text-active">
+    <p class="text-sm tb-text-strong">
       {m.shop_delete_hint()}
     </p>
   </div>
