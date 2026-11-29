@@ -329,4 +329,36 @@
     </p>
     <DateTime />
   </section>
+
+  <section data-testid="scenario-modifiers">
+    <p class="text-sm font-semibold mb-2">
+      modifier utilities (standard border, emphasized border, focus ring)
+    </p>
+    <div class="flex flex-col gap-2">
+      <div data-testid="mod-border" class="border tb-border rounded px-2 py-1">
+        tb-border
+      </div>
+      <div
+        data-testid="mod-border-emphasized"
+        class="border tb-border-emphasized rounded px-2 py-1"
+      >
+        tb-border-emphasized
+      </div>
+      <div data-testid="mod-focus-ring" class="tb-focus-ring rounded px-2 py-1">
+        tb-focus-ring
+      </div>
+    </div>
+  </section>
+
+  <section data-testid="scenario-hover">
+    <p class="text-sm font-semibold mb-2">
+      nav hover state (the exact nonActive nav classes from Header)
+    </p>
+    <span
+      data-testid="nav-hover"
+      class="inline-block cursor-pointer text-tb-700 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active px-2 py-1"
+    >
+      nav hover
+    </span>
+  </section>
 </div>

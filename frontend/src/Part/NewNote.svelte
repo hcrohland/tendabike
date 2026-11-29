@@ -159,7 +159,7 @@
         {:else}
           <PaperClipOutline class="w-5 h-5 text-tb-500" />
         {/if}
-        <div class="text-sm text-tb-600 dark:text-tb-400 flex-1">
+        <div class="text-sm tb-text-active flex-1">
           {modal.file ? modal.file.name : modal.editingNote.filename}
           <span class="ml-2 text-tb-400">
             {fmtSize(

@@ -145,7 +145,7 @@
 </div>
 <div class="max-h-96 overflow-y-auto">
   {#if history().length === 0}
-    <p class="px-4 py-8 text-center text-sm text-tb-500 dark:text-tb-400">
+    <p class="px-4 py-8 text-center text-sm tb-text-muted">
       {m.notif_panel_empty()}
     </p>
   {:else}
@@ -174,7 +174,7 @@
           >
             {title(n)}
           </p>
-          <p class="text-xs text-tb-500 dark:text-tb-400 mt-0.5 break-words">
+          <p class="text-xs tb-text-muted mt-0.5 break-words">
             {body(n)}
           </p>
           <p class="text-xs text-tb-400 dark:text-tb-500 mt-1">

@@ -4,9 +4,9 @@ import Example from "../../verify/Example.svelte";
 
 // Smoke test for the component-verification harness (frontend/verify/).
 // Mounts the harness example in jsdom and checks the surface/fill role
-// classes, so a broken import, $app/* stub, or entry is caught here when the
-// stack moves. It is not a rendering check: the theme is verified in a real
-// browser per docs/component-verify.md.
+// classes and the modifier utilities, so a broken import, $app/* stub, or
+// entry is caught here when the stack moves. It is not a rendering check: the
+// theme is verified in a real browser per docs/component-verify.md.
 describe("verify harness", () => {
   it("mounts the harness example with its surface/fill role classes", async () => {
     render(Example);
@@ -65,5 +65,20 @@ describe("verify harness", () => {
           .querySelector(".tb-surface-secondary"),
       ).toBeTruthy();
     });
+
+    // The modifier utilities render: a standard border, an emphasized
+    // border, and a focus ring. (Their computed colors are asserted in a real
+    // browser per docs/component-verify.md.)
+    expect(
+      screen.getByTestId("mod-border").classList.contains("tb-border"),
+    ).toBe(true);
+    expect(
+      screen
+        .getByTestId("mod-border-emphasized")
+        .classList.contains("tb-border-emphasized"),
+    ).toBe(true);
+    expect(
+      screen.getByTestId("mod-focus-ring").classList.contains("tb-focus-ring"),
+    ).toBe(true);
   });
 });

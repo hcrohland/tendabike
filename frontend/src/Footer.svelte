@@ -4,7 +4,7 @@
 
 <footer class="border-t border-tb-200 dark:border-tb-700 py-4 px-6 mt-8">
   <div class="flex items-center justify-between text-sm">
-    <nav class="flex gap-4 text-tb-500 dark:text-tb-400">
+    <nav class="flex gap-4 tb-text-muted">
       <a href="/about" class="hover:underline">{m.footer_about()}</a>
       <a href="/data-protection" class="hover:underline"
         >{m.footer_data_protection()}</a

@@ -83,12 +83,6 @@
       @apply text-tb-400;
     }
   }
-  .tb-text-active {
-    @apply text-tb-600;
-    @variant dark {
-      @apply text-tb-400;
-    }
-  }
 }
 
 /*
@@ -97,8 +91,10 @@
  * a modifier overrides exactly the one property of a role class that it names
  * — the mechanism that lets an exceptional layout compose a role class plus a
  * targeted override. A standard border color (dividers, frames), an
- * emphasized border color (a nested card on a same-tone container), and a
- * focus ring (ring width + ring color). (ADR-0019.)
+ * emphasized border color (a nested card on a same-tone container), a focus
+ * ring (ring width + ring color), and the active-text color — utilities
+ * (not components) so a variant prefix (`hover:`, `focus:`) can reach them.
+ * (ADR-0019.)
  */
 @utility tb-border {
   @apply border-tb-400;
@@ -114,6 +110,12 @@
 }
 @utility tb-focus-ring {
   @apply ring-2 ring-tb-400;
+}
+@utility tb-text-active {
+  @apply text-tb-600;
+  @variant dark {
+    @apply text-tb-400;
+  }
 }
 
 @layer base {

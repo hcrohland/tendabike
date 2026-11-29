@@ -50,9 +50,7 @@
       {note.name}
     </div>
     {#if note.hasFile()}
-      <span
-        class="flex items-center gap-1 text-tb-500 dark:text-tb-400 text-sm shrink-0"
-      >
+      <span class="flex items-center gap-1 tb-text-muted text-sm shrink-0">
         <a
           href={note.fileUrl()}
           target="_blank"
