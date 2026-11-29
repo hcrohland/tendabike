@@ -132,9 +132,9 @@
   @apply ring-2 ring-tb-400;
 }
 @utility tb-text-strong {
-  @apply text-tb-600;
+  @apply text-tb-900;
   @variant dark {
-    @apply text-tb-400;
+    @apply text-tb-100;
   }
 }
 
