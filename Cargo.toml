@@ -16,6 +16,13 @@ members = [
 todo = "deny"
 unimplemented = "deny"
 
+[workspace.lints.rust]
+# `dead_code` is `forbid`, not `deny`: the `forbid` level also rejects
+# `#[allow(dead_code)]`, so an unread item cannot be papered over. Code that
+# is unread in a configuration is gated out of that configuration (`#[cfg(test)]`,
+# a feature, a per-suite module) or removed — never suppressed.
+dead_code = "forbid"
+
 [workspace.dependencies]
 
 tb_domain = { path = "./backend/domain" }

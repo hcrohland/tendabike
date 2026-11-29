@@ -1,25 +1,20 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO icu_users (tbid, icu_athlete_id, access_token)\n             VALUES ($1, $2, $3)\n             RETURNING *",
+  "query": "INSERT INTO icu_users (tbid, icu_athlete_id, access_token)\n             VALUES ($1, $2, $3)\n             RETURNING tbid, icu_athlete_id, access_token",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Int4"
-      },
-      {
-        "ordinal": 1,
         "name": "tbid",
         "type_info": "Int4"
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "icu_athlete_id",
         "type_info": "Text"
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "access_token",
         "type_info": "Text"
       }
@@ -34,9 +29,8 @@
     "nullable": [
       false,
       false,
-      false,
       true
     ]
   },
-  "hash": "527df20c6c0073fef494851056d0b744afa55bcd247654b8a399572cf1c13ecd"
+  "hash": "000294ddc9ce182004009b144ec967409489d043b54097958863c12a63f347ba"
 }
