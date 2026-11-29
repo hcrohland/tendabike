@@ -80,5 +80,18 @@ describe("verify harness", () => {
     expect(
       screen.getByTestId("mod-focus-ring").classList.contains("tb-focus-ring"),
     ).toBe(true);
+
+    // The new roles render: a faint-text role, a heading-text role, and a
+    // faint border utility. (Their computed colors are asserted in a real
+    // browser per docs/component-verify.md.)
+    expect(
+      screen.getByTestId("text-faint").classList.contains("tb-text-faint"),
+    ).toBe(true);
+    expect(
+      screen.getByTestId("text-heading").classList.contains("tb-text-heading"),
+    ).toBe(true);
+    expect(
+      screen.getByTestId("border-faint").classList.contains("tb-border-faint"),
+    ).toBe(true);
   });
 });

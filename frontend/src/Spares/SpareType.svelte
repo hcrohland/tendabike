@@ -112,7 +112,7 @@
             {@const attachedPart = mounted_on(part.id, date)}
             {#if attachedPart}
               {m.attached_to()}
-              <span class="text-xs text-tb-500 dark:text-tb-200 ml-1">
+              <span class="text-xs tb-text-muted ml-1">
                 <PartLink part={attachedPart} />
               </span>
             {/if}

@@ -126,7 +126,7 @@
 </script>
 
 <div class="flex items-center justify-between px-4 py-3">
-  <h3 class="text-sm font-semibold text-tb-900 dark:text-tb-100">
+  <h3 class="text-sm font-semibold tb-text-heading">
     {m.notif_panel_title()}
     {#if unread() > 0}
       <Badge color="blue" class="ml-2">{unread()}</Badge>
@@ -153,7 +153,7 @@
       {@const navigable = targetFor(n) != null}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
-        class="flex items-start gap-3 px-4 py-3 border-b border-tb-100 dark:border-tb-700 last:border-b-0 hover:bg-tb-50 dark:hover:bg-tb-700/50"
+        class="flex items-start gap-3 px-4 py-3 border-b tb-border-faint last:border-b-0 hover:bg-tb-50 dark:hover:bg-tb-700/50"
         class:opacity-60={n.state === "seen" && n.lifecycle === "persistent"}
         class:cursor-pointer={navigable}
         role={navigable ? "button" : undefined}
@@ -169,7 +169,7 @@
       >
         <div class="flex-1 min-w-0">
           <p
-            class="text-sm font-medium text-tb-900 dark:text-tb-100"
+            class="text-sm font-medium tb-text-heading"
             class:font-normal={n.state === "seen"}
           >
             {title(n)}
@@ -177,7 +177,7 @@
           <p class="text-xs tb-text-muted mt-0.5 break-words">
             {body(n)}
           </p>
-          <p class="text-xs text-tb-400 dark:text-tb-500 mt-1">
+          <p class="text-xs tb-text-faint mt-1">
             {relativeTime(n.created_at)}
           </p>
         </div>

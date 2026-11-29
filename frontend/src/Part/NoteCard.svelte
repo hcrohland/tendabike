@@ -45,7 +45,7 @@
 <Card color="secondary">
   <div class="flex items-start gap-2">
     <div
-      class="flex-1 min-w-0 text-tb-700 dark:text-tb-300 whitespace-pre-wrap"
+      class="flex-1 min-w-0 text-tb-600 dark:text-tb-300 whitespace-pre-wrap"
     >
       {note.name}
     </div>
@@ -55,7 +55,7 @@
           href={note.fileUrl()}
           target="_blank"
           title={fileTooltip()}
-          class="hover:text-tb-700 dark:hover:text-tb-300"
+          class="hover:text-tb-600 dark:hover:text-tb-300"
         >
           <PaperClipOutline class="w-4 h-4" />
         </a>

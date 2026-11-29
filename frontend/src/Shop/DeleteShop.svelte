@@ -42,7 +42,7 @@
   {/snippet}
 
   <div class="space-y-4">
-    <p class="text-tb-700 dark:text-tb-300">
+    <p class="text-tb-600 dark:text-tb-300">
       {m.shop_delete_confirm({ name: modal.shop?.name ?? "" })}
     </p>
     <p class="text-sm tb-text-active">

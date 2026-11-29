@@ -350,13 +350,41 @@
     </div>
   </section>
 
+  <section data-testid="scenario-text-roles">
+    <p class="text-sm font-semibold mb-2">
+      text roles (faint, heading, body, muted) + faint border + surface
+    </p>
+    <div class="flex flex-col gap-2">
+      <span data-testid="text-faint" class="tb-text-faint">faint text</span>
+      <span data-testid="text-heading" class="tb-text-heading"
+        >heading text</span
+      >
+      <span data-testid="text-body" class="text-tb-600 dark:text-tb-300"
+        >body text</span
+      >
+      <span data-testid="text-muted" class="tb-text-muted">muted text</span>
+      <div
+        data-testid="surface-primary"
+        class="tb-surface-primary rounded px-2 py-1"
+      >
+        surface-primary text
+      </div>
+      <div
+        data-testid="border-faint"
+        class="border tb-border-faint rounded px-2 py-1"
+      >
+        tb-border-faint
+      </div>
+    </div>
+  </section>
+
   <section data-testid="scenario-hover">
     <p class="text-sm font-semibold mb-2">
       nav hover state (the exact nonActive nav classes from Header)
     </p>
     <span
       data-testid="nav-hover"
-      class="inline-block cursor-pointer text-tb-700 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active px-2 py-1"
+      class="inline-block cursor-pointer text-tb-600 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active px-2 py-1"
     >
       nav hover
     </span>
