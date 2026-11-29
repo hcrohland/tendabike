@@ -276,6 +276,35 @@ async fn ready() -> ExecSeam {
 // Availability
 // ---------------------------------------------------------------------------
 
+/// The `database_is_reachable` canary's body: under the lock, wait for this
+/// suite's one-time setup of its scratch database — or fail loudly with the
+/// suite's unified root-cause string (an unconfigured URL, or the setup's
+/// error). The bound makes a blackholed endpoint fail in seconds instead of
+/// burning the pool's acquire timeout per test.
+async fn canary(url: Option<String>) {
+    let Some(url) = url else {
+        panic!("{NO_SCRATCH_URL}");
+    };
+    // Under the lock, like the other tests: the one-time setup runs exactly
+    // once per run, and the canary is where its failure is reported. The
+    // guard's only use of the lock is to hold it for the setup, hence the
+    // underscore.
+    let _lock = LOCK.lock().await;
+    let outcome = tokio::time::timeout(SETUP_STEP_TIMEOUT, SETUP.get_or_init(|| setup(&url))).await;
+    match outcome {
+        Ok(Setup::Ready(_)) => {}
+        Ok(Setup::Failed(err)) => panic!(
+            "SCRATCH_DATABASE_URL is set ({url}) but the scratch database could \
+             not be prepared: {err}"
+        ),
+        Err(_) => panic!(
+            "SCRATCH_DATABASE_URL is set ({url}) but the scratch database could \
+             not be prepared: it did not become ready within {SETUP_STEP_TIMEOUT:?} — \
+             is the Postgres service running?"
+        ),
+    }
+}
+
 /// The named canary, mirroring the store seam suite's: whenever the suite
 /// runs, this suite's scratch database must actually be preparable. With no
 /// `SCRATCH_DATABASE_URL` — a local machine without a scratch database — it

@@ -86,7 +86,7 @@ impl std::str::FromStr for NotificationId {
 
 impl NotificationId {
     /// Mints a fresh v7 id.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn new() -> Self {
         Uuid::now_v7().into()
     }

@@ -7,10 +7,6 @@ use tb_provider::icu::{IcuEvent, IcuId, IcuUser};
 
 #[derive(Clone, Debug, Default, FromRow)]
 struct DbIcuUser {
-    /// The serial row id: part of the row (for `RETURNING *`) but not used by
-    /// the domain — `IcuUser.id` is the `icu_athlete_id`, not the serial.
-    #[allow(dead_code)]
-    id: i32,
     tbid: i32,
     icu_athlete_id: String,
     access_token: Option<String>,
@@ -24,7 +20,6 @@ impl From<IcuUser> for DbIcuUser {
             access_token,
         } = value;
         Self {
-            id: 0,
             tbid: tendabike_id.into(),
             icu_athlete_id: id.into(),
             // The typed token serializes to its secret string (the DB column).
@@ -36,7 +31,6 @@ impl From<IcuUser> for DbIcuUser {
 impl From<DbIcuUser> for IcuUser {
     fn from(value: DbIcuUser) -> Self {
         let DbIcuUser {
-            id: _,
             tbid,
             icu_athlete_id,
             access_token,
@@ -116,17 +110,20 @@ impl From<DbIcuEvent> for IcuEvent {
 #[async_trait::async_trait]
 impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
     async fn user_get_all(&mut self) -> TbResult<Vec<IcuUser>> {
-        sqlx::query_as!(DbIcuUser, "SELECT * FROM icu_users")
-            .fetch_all(&mut **self.inner())
-            .await
-            .map_err(into_domain)
-            .map(vec_into)
+        sqlx::query_as!(
+            DbIcuUser,
+            "SELECT tbid, icu_athlete_id, access_token FROM icu_users"
+        )
+        .fetch_all(&mut **self.inner())
+        .await
+        .map_err(into_domain)
+        .map(vec_into)
     }
 
     async fn user_get_by_tbid(&mut self, id: UserId) -> TbResult<IcuUser> {
         sqlx::query_as!(
             DbIcuUser,
-            "SELECT * FROM icu_users WHERE tbid = $1",
+            "SELECT tbid, icu_athlete_id, access_token FROM icu_users WHERE tbid = $1",
             i32::from(id)
         )
         .fetch_one(&mut **self.inner())
@@ -138,7 +135,7 @@ impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
     async fn user_get_by_provider_id(&mut self, id: &IcuId) -> TbResult<Option<IcuUser>> {
         sqlx::query_as!(
             DbIcuUser,
-            "SELECT * FROM icu_users WHERE icu_athlete_id = $1",
+            "SELECT tbid, icu_athlete_id, access_token FROM icu_users WHERE icu_athlete_id = $1",
             id.to_string()
         )
         .fetch_optional(&mut **self.inner())
@@ -153,7 +150,7 @@ impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
             DbIcuUser,
             "INSERT INTO icu_users (tbid, icu_athlete_id, access_token)
              VALUES ($1, $2, $3)
-             RETURNING *",
+             RETURNING tbid, icu_athlete_id, access_token",
             db_user.tbid,
             db_user.icu_athlete_id,
             db_user.access_token as _
@@ -174,7 +171,7 @@ impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
             "UPDATE icu_users
              SET access_token = $2
              WHERE icu_athlete_id = $1
-             RETURNING *",
+             RETURNING tbid, icu_athlete_id, access_token",
             owner.to_string(),
             token
         )

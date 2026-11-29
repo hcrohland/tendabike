@@ -90,10 +90,9 @@ pub enum Setup {
     /// The fixture loaded and the sequences set; the high-water marks for
     /// the per-test sequence reset.
     ///
-    /// `allow(dead_code)`: this file is compiled per suite, and the executor
-    /// seam only matches `Ready(_)` (it re-seeds instead of re-pointing the
-    /// sequences) — the seam suite reads the marks.
-    #[allow(dead_code)]
+    /// This file is compiled per suite: the executor seam matches `Ready(_)`
+    /// (it re-seeds instead of re-pointing the sequences), the seam suite
+    /// reads the marks.
     Ready(FixtureMarks),
     /// The scratch database could not be prepared; the error is what every
     /// test fails with, and what `database_is_reachable` reports.
@@ -161,7 +160,6 @@ pub fn scratch_url() -> Option<String> {
 /// collision check in [`scratch_url`] still applies to the base URL, and
 /// the suffixed name names no existing database: it is dropped at the start
 /// of every run, like its base).
-#[allow(dead_code)] // used by the executor suite; dead in the seam suite (the file is compiled per suite)
 pub fn suffixed_scratch_url(suffix: &str) -> Option<String> {
     let url = scratch_url()?;
     let (prefix, name) = url.rsplit_once('/')?;
@@ -381,7 +379,6 @@ pub async fn reset_sequences(
 ///
 /// The `strava_*` tables are included in the truncate: the fixture has no
 /// Strava rows, so an empty queue is exactly the fixture's state.
-#[allow(dead_code)] // used by the executor suite; dead in the seam suite (the file is compiled per suite)
 pub async fn fresh_fixture(pool: &DbPool) -> tb_domain::TbResult<()> {
     let mut tx = pool.begin().await?;
     // `RESTART IDENTITY` returns the identity sequences to their start
@@ -462,35 +459,4 @@ pub async fn build_workshop_store(suffix: Option<&str>) -> Result<SqlxConn<'stat
         .await
         .map_err(|err| format!("the scratch database could not be prepared: {err}"))?;
     Ok(store)
-}
-
-/// The body of a suite's `database_is_reachable` canary, shared by the
-/// suites: under the lock, wait for the run's one-time setup of the
-/// scratch database named by `url` — or fail the run loudly with the
-/// suite's unified root-cause string (an unconfigured URL, or the setup's
-/// error). The bound makes a blackholed endpoint fail in seconds instead
-/// of burning the pool's acquire timeout per test.
-#[allow(dead_code)] // used by the executor suite; dead in the seam suite (the file is compiled per suite)
-pub async fn canary(url: Option<String>) {
-    let Some(url) = url else {
-        panic!("{NO_SCRATCH_URL}");
-    };
-    // Under the lock, like the other tests: the one-time setup runs exactly
-    // once per run, and the canary is where its failure is reported. The
-    // guard's only use of the lock is to hold it for the setup, hence the
-    // underscore.
-    let _lock = LOCK.lock().await;
-    let outcome = tokio::time::timeout(SETUP_STEP_TIMEOUT, SETUP.get_or_init(|| setup(&url))).await;
-    match outcome {
-        Ok(Setup::Ready(_)) => {}
-        Ok(Setup::Failed(err)) => panic!(
-            "SCRATCH_DATABASE_URL is set ({url}) but the scratch database could \
-             not be prepared: {err}"
-        ),
-        Err(_) => panic!(
-            "SCRATCH_DATABASE_URL is set ({url}) but the scratch database could \
-             not be prepared: it did not become ready within {SETUP_STEP_TIMEOUT:?} — \
-             is the Postgres service running?"
-        ),
-    }
 }
