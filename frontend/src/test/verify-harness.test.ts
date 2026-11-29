@@ -93,5 +93,9 @@ describe("verify harness", () => {
     expect(
       screen.getByTestId("border-faint").classList.contains("tb-border-faint"),
     ).toBe(true);
+
+    // The active nav link renders (the tb-text-active! role class is present
+    // on the active anchor in the NavUl).
+    expect(screen.getByTestId("nav-active-link")).toBeTruthy();
   });
 });

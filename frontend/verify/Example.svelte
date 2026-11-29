@@ -161,6 +161,7 @@
   import NeutralButton from "../src/Widgets/NeutralButton.svelte";
   import ActCard from "../src/Activity/ActCard.svelte";
   import DateTime from "../src/Widgets/DateTime.svelte";
+  import { Navbar, NavUl, NavLi } from "flowbite-svelte";
   import { stateValues } from "../src/lib/mapable.svelte";
   import { loadProviders } from "../src/lib/provider.svelte";
   import type { AdminRow } from "../src/lib/user.svelte";
@@ -388,5 +389,24 @@
     >
       nav hover
     </span>
+  </section>
+
+  <section data-testid="scenario-nav-active">
+    <p class="text-sm font-semibold mb-2">
+      nav active link (tb-text-active! overrides flowbite's text-white)
+    </p>
+    <Navbar>
+      <NavUl
+        activeUrl="/plans"
+        classes={{
+          active: "tb-text-active! font-semibold",
+          nonActive:
+            "text-tb-600 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active",
+        }}
+      >
+        <NavLi href="/plans" data-testid="nav-active-link">Services</NavLi>
+        <NavLi href="/spares">Parts</NavLi>
+      </NavUl>
+    </Navbar>
   </section>
 </div>

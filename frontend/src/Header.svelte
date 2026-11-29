@@ -178,7 +178,7 @@
       class="max-w-full"
       {activeUrl}
       classes={{
-        active: "tb-text-active font-semibold",
+        active: "tb-text-active! font-semibold",
         nonActive:
           "text-tb-600 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active",
       }}
