@@ -31,10 +31,8 @@ pub(crate) struct IcuGear {
     #[serde(rename = "type")]
     pub type_: String,
     /// The gear's accumulated distance (ignored — not modeled in the domain).
-    #[allow(dead_code)]
     pub distance: Option<f64>,
     /// Whether the gear is retired (ignored — not modeled in the domain).
-    #[allow(dead_code)]
     pub retired: Option<bool>,
 }
 
