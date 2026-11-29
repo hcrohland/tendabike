@@ -81,8 +81,10 @@ describe("PlanList", () => {
     seedPlan();
     const block = screen
       .getByText(/^Wheel Service/)
-      .closest(".surface-secondary");
+      .closest(".tb-surface-secondary");
     expect(block).toBeTruthy();
-    expect(block?.classList.contains("surface-primary")).toBe(false);
+    expect(block?.classList.contains("tb-surface-primary")).toBe(false);
+    // the no-bikes caption is the muted-text role
+    expect(block!.querySelector(".tb-text-muted")).toBeTruthy();
   });
 });

@@ -40,7 +40,7 @@
       {/each}
     </div>
   {:else}
-    <p class="text-xs text-muted">
+    <p class="text-xs tb-text-muted">
       {m.planblock_no_bikes()}
     </p>
   {/if}

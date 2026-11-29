@@ -18,9 +18,7 @@
 </script>
 
 {#if loaded && !html}
-  <div class="p-4 sm:p-6 md:p-8 text-gray-500 dark:text-gray-400">
-    Content not found.
-  </div>
+  <div class="p-4 sm:p-6 md:p-8 tb-text-muted">Content not found.</div>
 {:else if html}
   <div class="prose dark:prose-invert max-w-none p-4 sm:p-6 md:p-8">
     {@html html}

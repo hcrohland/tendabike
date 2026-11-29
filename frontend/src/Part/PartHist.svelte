@@ -24,21 +24,21 @@
 </script>
 
 {#snippet attCard(att: Attachment)}
-  <div class="rounded-lg border surface-secondary p-3">
+  <div class="rounded-lg border tb-surface-secondary p-3">
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
         {#if parts[att.gear]}
           <span class="font-medium text-sm">
             <PartLink part={parts[att.gear]} />
           </span>
-          <span class="text-xs text-muted shrink-0">
+          <span class="text-xs tb-text-muted shrink-0">
             {types[att.hook].localizedPrefix()}
           </span>
-          <span class="text-xs text-muted shrink-0">
+          <span class="text-xs tb-text-muted shrink-0">
             · {att.fmtTime()}
           </span>
         {:else}
-          <span class="text-sm text-muted">{m.parthist_na()}</span>
+          <span class="text-sm tb-text-muted">{m.parthist_na()}</span>
         {/if}
       </div>
       {#if parts[att.gear]}
@@ -56,9 +56,9 @@
 {/snippet}
 
 {#if atts.length > 0}
-  <div class="rounded-lg border surface-primary p-3 m-2">
+  <div class="rounded-lg border tb-surface-primary p-3 m-2">
     <div class="flex items-center gap-2">
-      <div class="text-xs uppercase tracking-wide text-muted">
+      <div class="text-xs uppercase tracking-wide tb-text-muted">
         {m.parthist_attached_to()}
       </div>
       {#if history.length > 0}

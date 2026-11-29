@@ -161,6 +161,7 @@
   import NeutralButton from "../src/Widgets/NeutralButton.svelte";
   import ActCard from "../src/Activity/ActCard.svelte";
   import DateTime from "../src/Widgets/DateTime.svelte";
+  import { Navbar, NavUl, NavLi } from "flowbite-svelte";
   import { stateValues } from "../src/lib/mapable.svelte";
   import { loadProviders } from "../src/lib/provider.svelte";
   import type { AdminRow } from "../src/lib/user.svelte";
@@ -328,5 +329,84 @@
       DateTime (datepicker trigger at the widget's default size)
     </p>
     <DateTime />
+  </section>
+
+  <section data-testid="scenario-modifiers">
+    <p class="text-sm font-semibold mb-2">
+      modifier utilities (standard border, emphasized border, focus ring)
+    </p>
+    <div class="flex flex-col gap-2">
+      <div data-testid="mod-border" class="border tb-border rounded px-2 py-1">
+        tb-border
+      </div>
+      <div
+        data-testid="mod-border-emphasized"
+        class="border tb-border-emphasized rounded px-2 py-1"
+      >
+        tb-border-emphasized
+      </div>
+      <div data-testid="mod-focus-ring" class="tb-focus-ring rounded px-2 py-1">
+        tb-focus-ring
+      </div>
+    </div>
+  </section>
+
+  <section data-testid="scenario-text-roles">
+    <p class="text-sm font-semibold mb-2">
+      text roles (faint, heading, body, muted) + faint border + surface
+    </p>
+    <div class="flex flex-col gap-2">
+      <span data-testid="text-faint" class="tb-text-faint">faint text</span>
+      <span data-testid="text-heading" class="tb-text-heading"
+        >heading text</span
+      >
+      <span data-testid="text-body" class="text-tb-600 dark:text-tb-300"
+        >body text</span
+      >
+      <span data-testid="text-muted" class="tb-text-muted">muted text</span>
+      <div
+        data-testid="surface-primary"
+        class="tb-surface-primary rounded px-2 py-1"
+      >
+        surface-primary text
+      </div>
+      <div
+        data-testid="border-faint"
+        class="border tb-border-faint rounded px-2 py-1"
+      >
+        tb-border-faint
+      </div>
+    </div>
+  </section>
+
+  <section data-testid="scenario-hover">
+    <p class="text-sm font-semibold mb-2">
+      nav hover state (the exact nonActive nav classes from Header)
+    </p>
+    <span
+      data-testid="nav-hover"
+      class="inline-block cursor-pointer text-tb-600 dark:text-tb-300 hover:tb-text-strong dark:hover:tb-text-strong px-2 py-1"
+    >
+      nav hover
+    </span>
+  </section>
+
+  <section data-testid="scenario-nav-active">
+    <p class="text-sm font-semibold mb-2">
+      nav active link (tb-text-strong! overrides flowbite's text-white)
+    </p>
+    <Navbar>
+      <NavUl
+        activeUrl="/plans"
+        classes={{
+          active: "tb-text-strong! font-semibold",
+          nonActive:
+            "text-tb-600 dark:text-tb-300 hover:tb-text-strong dark:hover:tb-text-strong",
+        }}
+      >
+        <NavLi href="/plans" data-testid="nav-active-link">Services</NavLi>
+        <NavLi href="/spares">Parts</NavLi>
+      </NavUl>
+    </Navbar>
   </section>
 </div>

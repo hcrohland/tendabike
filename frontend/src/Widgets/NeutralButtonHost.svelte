@@ -1,6 +1,6 @@
 <!-- Test host: renders a NeutralButton in a given configuration so a .ts
      test (which cannot build snippet children) can observe the rendered
-     fill role class. -->
+     tb-fill role class. -->
 <script lang="ts">
   import NeutralButton from "./NeutralButton.svelte";
 

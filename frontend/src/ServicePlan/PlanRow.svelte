@@ -37,7 +37,7 @@
 </script>
 
 {#if part}
-  <div class="rounded-lg border surface-primary p-3">
+  <div class="rounded-lg border tb-surface-primary p-3">
     <!-- Header -->
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">

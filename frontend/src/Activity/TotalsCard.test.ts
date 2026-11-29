@@ -32,9 +32,9 @@ describe("TotalsCard", () => {
     render(TotalsCard, props);
     const card = screen
       .getByText("Activity Totals")
-      .closest(".surface-secondary");
+      .closest(".tb-surface-secondary");
     expect(card).toBeTruthy();
-    expect(card?.classList.contains("surface-primary")).toBe(false);
+    expect(card?.classList.contains("tb-surface-primary")).toBe(false);
   });
 
   it("renders its metric chips with the single uniform fill", () => {
@@ -46,6 +46,6 @@ describe("TotalsCard", () => {
     render(TotalsCard, props);
     const input = screen.getByPlaceholderText("Search...");
     // a nested control flips to the opposite of the card's secondary surface
-    expect(input.classList.contains("surface-primary")).toBe(true);
+    expect(input.classList.contains("tb-surface-primary")).toBe(true);
   });
 });

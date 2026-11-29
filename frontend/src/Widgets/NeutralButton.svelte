@@ -51,11 +51,9 @@
   );
 
   const cls = $derived(
-    "fill text-center font-medium inline-flex items-center justify-center gap-1 rounded-lg " +
+    "tb-fill text-center font-medium inline-flex items-center justify-center gap-1 rounded-lg " +
       shape +
-      (href
-        ? ""
-        : " cursor-pointer focus:outline-none focus:ring-2 focus:ring-secondary-500") +
+      (href ? "" : " cursor-pointer focus:outline-none focus:tb-focus-ring") +
       (extraClass ? " " + extraClass : ""),
   );
 </script>

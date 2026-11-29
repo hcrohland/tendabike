@@ -55,7 +55,7 @@
   {/snippet}
 
   <div class="space-y-4">
-    <p class="text-sm text-gray-600 dark:text-gray-400">
+    <p class="text-sm tb-text-strong">
       {m.shop_request_subscription_description({
         name: modal.shop?.name ?? "",
       })}

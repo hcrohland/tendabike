@@ -7,7 +7,7 @@
      that returned an empty enabled set. Plain text, not dismissible, no
      link. A failed fetch is a distinct error state and shows nothing here. -->
 {#if isOffline()}
-  <p class="surface-secondary border-b px-4 py-2 text-sm">
+  <p class="tb-surface-secondary border-b px-4 py-2 text-sm">
     {m.offline_banner()}
   </p>
 {/if}

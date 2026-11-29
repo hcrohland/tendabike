@@ -84,8 +84,8 @@ describe("PlanRow", () => {
   it("renders the row on the primary surface (the contrast to the enclosing block card)", () => {
     const { container } = renderRow(plan(), 50000);
     const row = container.querySelector(".rounded-lg");
-    expect(row?.classList.contains("surface-primary")).toBe(true);
-    expect(row?.classList.contains("surface-secondary")).toBe(false);
+    expect(row?.classList.contains("tb-surface-primary")).toBe(true);
+    expect(row?.classList.contains("tb-surface-secondary")).toBe(false);
   });
 
   it("does not offer the snooze action when the (part, plan) is ok", async () => {

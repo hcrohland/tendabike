@@ -13,7 +13,7 @@
 <div class="relative">
   <button
     id="notif-bell"
-    class="relative p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
+    class="relative p-2 rounded-lg hover:bg-tb-100 dark:hover:bg-tb-700 text-tb-600 dark:text-tb-300"
     aria-label={m.notif_panel_title()}
   >
     <BellOutline class="h-6 w-6" />

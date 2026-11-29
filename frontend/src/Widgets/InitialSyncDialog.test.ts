@@ -199,10 +199,10 @@ describe("InitialSyncDialog", () => {
     render(InitialSyncDialog);
     const chip = await screen.findByText("Canyon Aeroad");
     // the gear chip is a secondary (darker) surface…
-    expect(chip.closest(".surface-secondary")).toBeTruthy();
+    expect(chip.closest(".tb-surface-secondary")).toBeTruthy();
     // …sitting in the primary (light) dialog body
-    const body = chip.closest(".surface-primary");
+    const body = chip.closest(".tb-surface-primary");
     expect(body).toBeTruthy();
-    expect(body?.classList.contains("surface-secondary")).toBe(false);
+    expect(body?.classList.contains("tb-surface-secondary")).toBe(false);
   });
 });

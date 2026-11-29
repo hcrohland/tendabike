@@ -127,7 +127,7 @@
   }
 </script>
 
-<div class="rounded-lg border surface-secondary p-4">
+<div class="rounded-lg border tb-surface-secondary p-4">
   <!-- Top line: title + gear filter + search -->
   <div class="mb-3">
     <div class="flex items-center justify-between gap-2 mb-2">
@@ -143,7 +143,7 @@
               const v = e.currentTarget.value;
               gearFilter = v === "" ? undefined : Number(v);
             }}
-            class="text-sm p-1 rounded border surface-primary"
+            class="text-sm p-1 rounded border tb-surface-primary"
           >
             <option value={undefined}>{m.filter_all()}</option>
             {#each filterOptions as opt}
@@ -155,7 +155,7 @@
         <input
           type="text"
           bind:value={searchText}
-          class="text-sm p-1 rounded border w-24 sm:w-48 surface-primary"
+          class="text-sm p-1 rounded border w-24 sm:w-48 tb-surface-primary"
           placeholder="Search..."
         />
       </div>

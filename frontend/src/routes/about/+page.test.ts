@@ -45,6 +45,11 @@ describe("about page (anonymous)", () => {
     expect(connect).toBeTruthy();
     expect(sidebar).toBeTruthy();
 
+    // The active sidebar item (Overview, on /about) carries the strong-text
+    // utility.
+    const overview = document.querySelector('a[href="/about"]');
+    expect(overview?.classList.contains("tb-text-strong")).toBe(true);
+
     // The sidebar lives in the guide row; the connect section does not.
     expect(sidebar?.parentElement?.className).toContain("flex");
     expect(connect?.parentElement).not.toBe(sidebar?.parentElement);

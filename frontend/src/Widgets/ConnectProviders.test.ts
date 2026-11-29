@@ -85,10 +85,10 @@ describe("ConnectProviders", () => {
     render(ConnectProviders);
     const strava = await screen.findByText("Strava");
     // the card the Strava name sits in is the light (primary) surface
-    const card = strava.closest(".surface-primary");
+    const card = strava.closest(".tb-surface-primary");
     expect(card).toBeTruthy();
     // a primary surface is the light tone, not the darker one
-    expect(card?.classList.contains("surface-secondary")).toBe(false);
+    expect(card?.classList.contains("tb-surface-secondary")).toBe(false);
   });
 
   it("offers only the enabled providers", async () => {

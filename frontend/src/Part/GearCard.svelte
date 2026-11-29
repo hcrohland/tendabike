@@ -47,10 +47,8 @@
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class={"text-xl surface-secondary p-2 sm:p-4" +
-      (summary
-        ? " hover:bg-gray-300 dark:hover:bg-gray-500 cursor-pointer"
-        : "")}
+    class={"text-xl tb-surface-secondary p-2 sm:p-4" +
+      (summary ? " hover:bg-tb-300 dark:hover:bg-tb-500 cursor-pointer" : "")}
     onclick={() => summary && goto("/part/" + part.id)}
   >
     {#if part.owner == getUser()!.id}
@@ -71,7 +69,7 @@
     {@render children?.()}
   </div>
 
-  <div class="p-2 sm:p-4 surface-primary">
+  <div class="p-2 sm:p-4 tb-surface-primary">
     <!-- Meta line: model · type · date range -->
     <p class="text-sm mb-3 flex flex-wrap items-center gap-x-1.5">
       <span>
@@ -89,7 +87,7 @@
           <ProviderMark provider={gearProvider} size="sm" />
         </a>
       {/if}
-      <span class="text-muted">
+      <span class="tb-text-muted">
         ·
         {#if !part.disposed_at}
           {m.time_since()} {fmtDate(part.purchase)}

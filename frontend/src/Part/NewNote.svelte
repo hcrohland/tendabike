@@ -140,7 +140,7 @@
 
     {#if modal.editingNote?.hasFile()}
       <div
-        class="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-800 rounded {modal.removeFile
+        class="flex items-center gap-3 p-3 bg-tb-100 dark:bg-tb-800 rounded {modal.removeFile
           ? 'opacity-50'
           : ''}"
       >
@@ -157,11 +157,11 @@
             class="max-h-16 rounded"
           />
         {:else}
-          <PaperClipOutline class="w-5 h-5 text-gray-500" />
+          <PaperClipOutline class="w-5 h-5 tb-text-muted" />
         {/if}
-        <div class="text-sm text-gray-600 dark:text-gray-400 flex-1">
+        <div class="text-sm tb-text-strong flex-1">
           {modal.file ? modal.file.name : modal.editingNote.filename}
-          <span class="ml-2 text-gray-400">
+          <span class="ml-2 tb-text-faint">
             {fmtSize(
               modal.file ? modal.file.size : (modal.editingNote.size ?? 0),
             )}
@@ -170,10 +170,10 @@
         <button
           type="button"
           onclick={pickFile}
-          class="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700"
+          class="p-1 rounded hover:bg-tb-200 dark:hover:bg-tb-700"
           title={m.newnote_change_file()}
         >
-          <EditOutline class="w-4 h-4 text-gray-500" />
+          <EditOutline class="w-4 h-4 tb-text-muted" />
         </button>
         <button
           type="button"

@@ -70,7 +70,7 @@
   <button
     {onclick}
     {disabled}
-    class="cursor-pointer focus:outline-none focus:ring-2 focus:ring-secondary-500 rounded-lg fill shrink-0"
+    class="cursor-pointer focus:outline-none focus:tb-focus-ring rounded-lg tb-fill shrink-0"
   >
     <a
       {href}
@@ -84,7 +84,7 @@
   <button
     {onclick}
     {disabled}
-    class="cursor-pointer focus:outline-none focus:ring-2 focus:ring-secondary-500 rounded-lg fill shrink-0"
+    class="cursor-pointer focus:outline-none focus:tb-focus-ring rounded-lg tb-fill shrink-0"
   >
     <div
       class="flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-2 w-full relative"
@@ -93,7 +93,7 @@
     </div>
   </button>
 {:else if isLinked}
-  <div class="relative rounded-lg shrink-0 fill">
+  <div class="relative rounded-lg shrink-0 tb-fill">
     <a
       {href}
       class="flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-2 text-reset no-underline"
@@ -102,7 +102,7 @@
     </a>
   </div>
 {:else}
-  <div class="relative rounded-lg shrink-0 fill">
+  <div class="relative rounded-lg shrink-0 tb-fill">
     <div class="flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-2">
       {@render chipContent()}
     </div>
