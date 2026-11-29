@@ -20,18 +20,26 @@ or a component that needs data from the app — use the full stack in
    `paraglide/` (the script compiles it first). Extend a stub if the
    component reads more than it carries.
 
-2. **Run the harness.** From the repo root: `npm run verify`. It serves
-   `verify/index.html` on `:5199`. Done when: `curl -s localhost:5199`
-   returns 200.
+2. **Write a Playwright script.** A standalone `.mjs` file that imports
+   `chromium` from `playwright`, navigates to `http://localhost:5199`, and
+   asserts computed styles (`getComputedStyle`) on the `data-testid`
+   anchors. For dark mode, add `dark` to `document.documentElement` first.
+   A green jsdom suite does not cover rendered output — this is the render.
 
-3. **Look.** Drive it with Playwright (installed globally — symlink it next
-   to the script, as in `dev-stack.md` step 5): assert computed styles
-   (`getComputedStyle`) on the `data-testid` anchors. For dark mode, add
-   `dark` to `document.documentElement` first. A green jsdom suite does not
-   cover rendered output — this is the render.
+3. **Run it.** From the repo root:
 
-4. **Teardown.** Kill the pid listening on `:5199` (`ss -ltnp | grep 5199`).
-   Done when: the port refuses connections.
+   ```sh
+   node frontend/verify/check.mjs /path/to/your-script.mjs
+   ```
+
+   The helper owns the entire server lifecycle: it kills any stale server
+   on `:5199`, starts `npm run verify`, polls for readiness, runs your
+   script with the system-wide Playwright resolvable, and tears the server
+   down — even if the script fails. The helper exits with your script's
+   exit code, so a failing assertion fails the command.
+
+4. **Done when:** the command exits 0 and port `:5199` refuses connections
+   (the helper guarantees both).
 
 ## Keeping the harness honest
 
