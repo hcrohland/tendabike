@@ -1,126 +1,139 @@
 #!/usr/bin/env node
-/**
- * Lifecycle helper for real-browser component verification.
- *
- * Usage: node frontend/verify/check.mjs <script.mjs>
- *
- * Owns the entire verify-server lifecycle so the caller never manages it:
- *   1. Kill any stale server already listening on port 5199.
- *   2. Start `npm run verify` from the repo root in the background.
- *   3. Poll http://localhost:5199 until it returns 200 (bounded).
- *   4. Run the provided Playwright script with NODE_PATH set so
- *      `import { chromium } from "playwright"` resolves.
- *   5. Tear down the verify server (even if the script fails).
- *   6. Exit with the script's exit code.
- */
+// Verify a component in a real browser (see ../docs/component-verify.md).
+//
+// Usage: node frontend/verify/check.mjs <script.mjs>
+//
+// <script.mjs> is a Playwright script that connects to
+// http://localhost:5199 and asserts computed styles / rendered output.
+// The helper owns the whole verify-server lifecycle, so the caller never
+// manages it:
+//   1. Kill any stale server already on :5199 (a leftover from a prior
+//      session serves stale code).
+//   2. Start `npm run verify` from the repo root in the background.
+//   3. Bounded poll of http://localhost:5199 until it returns 200.
+//   4. Run the script with node, with the system-wide Playwright
+//      (/usr/lib/node_modules) resolvable.
+//   5. Tear down the server (kill the process on :5199) in a finally.
+//   6. Exit with the script's exit code, so a failing assertion fails here.
 
-import { spawn, execSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, openSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-// Script lives at frontend/verify/ → repo root is two levels up.
-const repoRoot = resolve(__dirname, "../..");
-
+// The script lives at frontend/verify/, so the repo root is two levels up.
+const ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+);
 const PORT = 5199;
 const URL = `http://localhost:${PORT}`;
-const READY_TIMEOUT_MS = 30_000;
-const POLL_INTERVAL_MS = 500;
+const PW_MODULES = "/usr/lib/node_modules";
+const READY_TIMEOUT_MS = 90_000;
 
-const scriptPath = process.argv[2];
-if (!scriptPath) {
-  console.error("Usage: node frontend/verify/check.mjs <script.mjs>");
-  process.exit(1);
+const script = process.argv[2];
+if (!script) {
+  console.error("usage: node frontend/verify/check.mjs <script.mjs>");
+  process.exit(2);
 }
 
-/** Kill any process listening on the given port. */
+function pidsOnPort(port) {
+  const out = spawnSync("ss", ["-ltnp"], { encoding: "utf8" });
+  if (out.status !== 0) return [];
+  const re = new RegExp(`:${port}\\b`);
+  const pids = new Set();
+  for (const line of out.stdout.split("\n")) {
+    if (!re.test(line)) continue;
+    for (const m of line.matchAll(/pid=(\d+)/g)) pids.add(Number(m[1]));
+  }
+  return [...pids];
+}
+
 function killPort(port) {
-  try {
-    const out = execSync(`ss -ltnp | grep :${port} `, {
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    const pids = [...out.matchAll(/pid=(\d+)/g)].map((m) => m[1]);
-    for (const pid of new Set(pids)) {
-      try {
-        process.kill(Number(pid), "SIGTERM");
-      } catch {
-        /* already dead */
-      }
-    }
-    if (pids.length > 0) {
-      // Give the kernel a moment to release the socket.
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
-    }
-  } catch {
-    /* ss found nothing — port is free */
+  for (const pid of pidsOnPort(port)) spawnSync("kill", [String(pid)]);
+  for (let i = 0; i < 50 && pidsOnPort(port).length > 0; i++) {
+    spawnSync("sleep", ["0.1"]);
   }
 }
 
-/** Poll the URL until it returns HTTP 200, or throw on timeout. */
-async function waitForReady(url, timeoutMs, intervalMs) {
-  const deadline = Date.now() + timeoutMs;
+function startServer() {
+  const dir = path.join(os.tmpdir(), "verify-check");
+  mkdirSync(dir, { recursive: true });
+  const logPath = path.join(dir, `verify-${process.pid}.log`);
+  const log = openSync(logPath, "w");
+  const child = spawn("npm", ["run", "verify"], {
+    cwd: ROOT,
+    detached: true,
+    stdio: ["ignore", log, log],
+  });
+  child.unref();
+  return logPath;
+}
+
+async function waitReady() {
+  const deadline = Date.now() + READY_TIMEOUT_MS;
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(url);
-      if (res.status === 200) return;
+      const res = await fetch(URL);
+      if (res.status === 200) return true;
     } catch {
-      /* not up yet */
+      // not up yet
     }
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, intervalMs);
+    await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error(
-    `Timed out after ${timeoutMs}ms waiting for ${url} to return 200`,
-  );
+  return false;
 }
 
-// --- Main ---
+// NODE_PATH is ignored by ESM resolution, so `import "playwright"` in a
+// .mjs script cannot see /usr/lib/node_modules through it. Instead run the
+// script with a resolve hook (passed as a data: URL, so no symlink or other
+// filesystem artifact) that resolves playwright from the system-wide
+// install; NODE_PATH is set as well, so a CJS require() of playwright works
+// too.
+function playwrightImportArg() {
+  const hook = [
+    "export async function resolve(specifier, context, next) {",
+    '  if (specifier === "playwright" || specifier.startsWith("playwright/")) {',
+    `    return next(specifier, { ...context, parentURL: "file://${PW_MODULES}/." });`,
+    "  }",
+    "  return next(specifier, context);",
+    "}",
+  ].join("\n");
+  const registerCode =
+    'import { register } from "node:module";\n' +
+    `register("data:text/javascript," + ${JSON.stringify(encodeURIComponent(hook))});`;
+  return "data:text/javascript," + encodeURIComponent(registerCode);
+}
 
-// 1. Kill any stale server.
+// 1. A stale server on :5199 serves code from a prior session — kill it.
 killPort(PORT);
 
-// 2. Start the verify server.
-const server = spawn("npm", ["run", "verify"], {
-  cwd: repoRoot,
-  stdio: ["ignore", "pipe", "pipe"],
-  env: { ...process.env },
-});
+// 2. Start the verify server in the background.
+const logPath = startServer();
 
-let serverOutput = "";
-server.stdout.on("data", (d) => (serverOutput += d));
-server.stderr.on("data", (d) => (serverOutput += d));
-
-let exitCode = 1;
-
+// 3–6. Wait for readiness, run the script, tear down, and exit with its code.
+let code = 1;
 try {
-  // 3. Wait for readiness.
-  await waitForReady(URL, READY_TIMEOUT_MS, POLL_INTERVAL_MS);
-
-  // 4. Run the Playwright script.
-  const child = spawn("node", [scriptPath], {
-    cwd: repoRoot,
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      NODE_PATH: "/usr/lib/node_modules",
-    },
-  });
-  exitCode = await new Promise((res) => child.on("close", res));
-} catch (err) {
-  console.error(err.message);
-  exitCode = 1;
-} finally {
-  // 5. Tear down the verify server.
-  killPort(PORT);
-  server.kill("SIGTERM");
-  // Give the process a moment to exit, then force-kill if needed.
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
-  try {
-    server.kill("SIGKILL");
-  } catch {
-    /* already dead */
+  if (await waitReady()) {
+    const run = spawnSync(
+      "node",
+      ["--import", playwrightImportArg(), path.resolve(script)],
+      {
+        stdio: "inherit",
+        env: { ...process.env, NODE_PATH: PW_MODULES },
+      },
+    );
+    code = run.status ?? 1;
+  } else {
+    console.error(
+      `check.mjs: ${URL} did not return 200 within ${READY_TIMEOUT_MS / 1000}s`,
+    );
+    console.error(`check.mjs: server log: ${logPath}`);
   }
+} finally {
+  // 5. Tear down even when the script failed.
+  killPort(PORT);
 }
-
-// 6. Exit with the script's exit code.
-process.exit(exitCode);
+process.exit(code);

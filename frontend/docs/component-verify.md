@@ -34,7 +34,7 @@ or a component that needs data from the app — use the full stack in
 
    The helper owns the entire server lifecycle: it kills any stale server
    on `:5199`, starts `npm run verify`, polls for readiness, runs your
-   script with Playwright resolvable (`NODE_PATH`), and tears the server
+   script with the system-wide Playwright resolvable, and tears the server
    down — even if the script fails. The helper exits with your script's
    exit code, so a failing assertion fails the command.
 
