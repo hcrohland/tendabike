@@ -18,7 +18,7 @@
 </script>
 
 {#if loaded && !html}
-  <div class="p-4 sm:p-6 md:p-8 text-gray-500 dark:text-gray-400">
+  <div class="p-4 sm:p-6 md:p-8 text-tb-500 dark:text-tb-400">
     Content not found.
   </div>
 {:else if html}

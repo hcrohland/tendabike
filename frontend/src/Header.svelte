@@ -180,7 +180,7 @@
       classes={{
         active: "tb-text-active font-semibold",
         nonActive:
-          "text-gray-700 dark:text-gray-300 hover:tb-text-active dark:hover:tb-text-active",
+          "text-tb-700 dark:text-tb-300 hover:tb-text-active dark:hover:tb-text-active",
       }}
     >
       <NavLi class="justify-start" href="/cat">

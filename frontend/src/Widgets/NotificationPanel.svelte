@@ -126,7 +126,7 @@
 </script>
 
 <div class="flex items-center justify-between px-4 py-3">
-  <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+  <h3 class="text-sm font-semibold text-tb-900 dark:text-tb-100">
     {m.notif_panel_title()}
     {#if unread() > 0}
       <Badge color="blue" class="ml-2">{unread()}</Badge>
@@ -145,7 +145,7 @@
 </div>
 <div class="max-h-96 overflow-y-auto">
   {#if history().length === 0}
-    <p class="px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+    <p class="px-4 py-8 text-center text-sm text-tb-500 dark:text-tb-400">
       {m.notif_panel_empty()}
     </p>
   {:else}
@@ -153,7 +153,7 @@
       {@const navigable = targetFor(n) != null}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
-        class="flex items-start gap-3 px-4 py-3 border-b border-gray-100 dark:border-gray-700 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700/50"
+        class="flex items-start gap-3 px-4 py-3 border-b border-tb-100 dark:border-tb-700 last:border-b-0 hover:bg-tb-50 dark:hover:bg-tb-700/50"
         class:opacity-60={n.state === "seen" && n.lifecycle === "persistent"}
         class:cursor-pointer={navigable}
         role={navigable ? "button" : undefined}
@@ -169,23 +169,21 @@
       >
         <div class="flex-1 min-w-0">
           <p
-            class="text-sm font-medium text-gray-900 dark:text-gray-100"
+            class="text-sm font-medium text-tb-900 dark:text-tb-100"
             class:font-normal={n.state === "seen"}
           >
             {title(n)}
           </p>
-          <p
-            class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 break-words"
-          >
+          <p class="text-xs text-tb-500 dark:text-tb-400 mt-0.5 break-words">
             {body(n)}
           </p>
-          <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">
+          <p class="text-xs text-tb-400 dark:text-tb-500 mt-1">
             {relativeTime(n.created_at)}
           </p>
         </div>
         {#if n.state === "new"}
           <button
-            class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0"
+            class="text-tb-400 hover:text-tb-600 dark:hover:text-tb-300 shrink-0"
             onclick={(e) => {
               e.stopPropagation();
               dismiss(n.id);
@@ -197,7 +195,7 @@
         {/if}
         {#if n.lifecycle === "persistent"}
           <button
-            class="text-gray-400 hover:text-red-500 dark:hover:text-red-400 shrink-0"
+            class="text-tb-400 hover:text-red-500 dark:hover:text-red-400 shrink-0"
             onclick={(e) => {
               e.stopPropagation();
               deleteNotification(n.id);

@@ -45,19 +45,19 @@
 <Card color="secondary">
   <div class="flex items-start gap-2">
     <div
-      class="flex-1 min-w-0 text-gray-700 dark:text-gray-300 whitespace-pre-wrap"
+      class="flex-1 min-w-0 text-tb-700 dark:text-tb-300 whitespace-pre-wrap"
     >
       {note.name}
     </div>
     {#if note.hasFile()}
       <span
-        class="flex items-center gap-1 text-gray-500 dark:text-gray-400 text-sm shrink-0"
+        class="flex items-center gap-1 text-tb-500 dark:text-tb-400 text-sm shrink-0"
       >
         <a
           href={note.fileUrl()}
           target="_blank"
           title={fileTooltip()}
-          class="hover:text-gray-700 dark:hover:text-gray-300"
+          class="hover:text-tb-700 dark:hover:text-tb-300"
         >
           <PaperClipOutline class="w-4 h-4" />
         </a>

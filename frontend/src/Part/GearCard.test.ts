@@ -59,7 +59,9 @@ describe("GearCard", () => {
     ]);
     const { container } = render(GearCard, { part });
     // The badge is the element that carries the owner name; it must read as a
-    // neutral gray, not the success (green) hue.
+    // neutral gray, not the success (green) hue. The `bg-gray-100` comes from
+    // flowbite's `<Badge color="gray">` theme (a framework built-in, not a
+    // call-site utility), so it stays `gray-*` — see the tb-scale rename.
     const badge = screen.getByText("Max Mustermann");
     expect(badge.className).toContain("bg-gray-100");
     expect(badge.className).not.toContain("bg-green");

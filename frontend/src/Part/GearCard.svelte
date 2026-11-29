@@ -48,9 +48,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={"text-xl tb-surface-secondary p-2 sm:p-4" +
-      (summary
-        ? " hover:bg-gray-300 dark:hover:bg-gray-500 cursor-pointer"
-        : "")}
+      (summary ? " hover:bg-tb-300 dark:hover:bg-tb-500 cursor-pointer" : "")}
     onclick={() => summary && goto("/part/" + part.id)}
   >
     {#if part.owner == getUser()!.id}
