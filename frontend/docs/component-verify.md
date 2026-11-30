@@ -12,13 +12,19 @@ or a component that needs data from the app — use the full stack in
 
 ## Steps
 
-1. **Drop in the component under test.** Edit `verify/Example.svelte` to
-   mount the component(s) you are verifying, with a `data-testid` anchor on
-   whatever you will assert. Import real app components across the boundary
-   (`../src/…`), as the example does. `$app/*` imports resolve to the stubs
-   in `verify/stubs/`; paraglide messages resolve to the compiled
-   `paraglide/` (the script compiles it first). Extend a stub if the
-   component reads more than it carries.
+1. **Drop in the component under test.** Overwrite `verify/Scratch.svelte`
+   to mount the component(s) you are verifying, with a `data-testid` anchor
+   on whatever you will assert. Import real app components across the
+   boundary (`../src/…`). `$app/*` imports resolve to the stubs in
+   `verify/stubs/`; paraglide messages resolve to the compiled `paraglide/`
+   (the script compiles it first). Extend a stub if the component reads more
+   than it carries. Mount the component directly — not through
+   `Example.svelte` — and set the width on the scratch's root div to match
+   where it renders in the app: the gallery's `max-w-md` wrapper distorts
+   width-sensitive checks (centering, "narrower than its card"). Static
+   assets are served from the app's `frontend/static/`, so images render for
+   real. When done, restore `Scratch.svelte` to its committed default (it
+   re-mounts the gallery).
 
 2. **Write a Playwright script.** A standalone `.mjs` file that imports
    `chromium` from `playwright`, navigates to `http://localhost:5199`, and
@@ -54,10 +60,14 @@ or a component that needs data from the app — use the full stack in
 
 ## Keeping the harness honest
 
-`src/test/verify-harness.test.ts` mounts the example in jsdom and checks the
-tone classes, so a broken import, stub, or entry is caught by the test gate
-when the stack moves. It is not a rendering check: the theme is verified in
-a real browser, in step 3.
+`Scratch.svelte` is the browser entry (`main.ts` mounts it); `Example.svelte`
+is the test-gated gallery. `src/test/verify-harness.test.ts` imports
+`Example.svelte` directly and checks the tone classes, so a broken import,
+stub, or entry is caught by the test gate when the stack moves — and because
+the gate reads `Example.svelte` directly, it is insulated from scratch edits
+to `Scratch.svelte`. Forgetting to restore `Scratch.svelte` to its default
+leaves a stale browser view but never breaks the gate. It is not a rendering
+check: the theme is verified in a real browser, in step 3.
 
 The entry imports `verify/theme.css`, which pulls in the app's real theme and
 declares `src/` as a Tailwind candidate source: the harness's Vite root is
