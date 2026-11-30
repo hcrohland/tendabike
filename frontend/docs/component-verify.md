@@ -41,6 +41,17 @@ or a component that needs data from the app — use the full stack in
 4. **Done when:** the command exits 0 and port `:5199` refuses connections
    (the helper guarantees both).
 
+## Pitfalls
+
+- **Focus assertions:** a mounted flowbite dialog or popover traps focus and
+  swallows `:focus` on your anchor. Close any open dialog before asserting a
+  `:focus` style — `page.focus()` on the target only wins if nothing else holds
+  focus.
+- **Confirming a rule was emitted:** the dev server inlines the theme as
+  `<style>` tags in the DOM, not a linked stylesheet. To check what CSS a class
+  generated, read those `<style>` tags and recurse into `@layer` — the compiled
+  output is what the page actually uses.
+
 ## Keeping the harness honest
 
 `src/test/verify-harness.test.ts` mounts the example in jsdom and checks the
