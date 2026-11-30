@@ -15,6 +15,10 @@
 
 A Cargo package's directory is its name without the `tb_` prefix: `tb_provider` → `backend/provider/`.
 
+## Frontend
+
+Conventions (test helpers, verification, code style): [`frontend/AGENTS.md`](frontend/AGENTS.md).
+
 ## Domain
 
 - Each entity lives in both halves: `backend/domain/src/entities/<name>.rs` and `frontend/src/lib/<name>.ts`.
