@@ -58,13 +58,30 @@
               <li>{m.connect_feature_live_sync()}</li>
               <li>{m.connect_feature_reconnect()}</li>
             </ul>
-            <Button
-              color={p === "strava" ? "orange" : "gray"}
-              class="w-full"
-              onclick={() => (window.location.href = loginUrl(p))}
-            >
-              {m.connect_button({ name: providerMeta[p].name })}
-            </Button>
+            {#if p === "strava"}
+              <!-- The official "Connect with Strava" button asset, in place of
+                   a text button: orange (it reads on the light card body). -->
+              <a
+                href={loginUrl(p)}
+                class="flex w-full justify-center"
+                aria-label="Connect with Strava"
+              >
+                <img
+                  src="/strava_connect_orange.png"
+                  alt=""
+                  class="w-auto h-10"
+                />
+              </a>
+            {:else}
+              <div class="flex w-full justify-center">
+                <Button
+                  color="gray"
+                  onclick={() => (window.location.href = loginUrl(p))}
+                >
+                  {m.connect_button({ name: providerMeta[p].name })}
+                </Button>
+              </div>
+            {/if}
           </div>
         </div>
       {/each}

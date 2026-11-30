@@ -119,8 +119,10 @@ describe("ConnectProviders", () => {
   it("clicking the Strava card starts the Strava OAuth flow", async () => {
     await load(["strava", "icu"]);
     render(ConnectProviders);
+    // The Strava CTA is the official "Connect with Strava" button image (a
+    // link, not a text button); the click bubbles to the card's handler.
     fireEvent.click(
-      await screen.findByRole("button", { name: "Connect Strava" }),
+      await screen.findByRole("link", { name: "Connect with Strava" }),
     );
     expect(location.href).toBe("/strava/login");
   });

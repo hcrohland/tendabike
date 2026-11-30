@@ -387,6 +387,5 @@
   "notif_dismiss": "Schliesse",
   "notif_fallback": "Benachrichtig",
   "footer_about": "Über",
-  "footer_data_protection": "Datenschutz",
-  "footer_works_with": "funktioniert mit Strava und intervals.icu"
+  "footer_data_protection": "Datenschutz"
 }

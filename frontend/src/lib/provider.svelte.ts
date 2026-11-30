@@ -6,16 +6,29 @@ import { handleError, myfetch } from "./utils";
 /// (`'strava'` | `'icu'`).
 export type Provider = "strava" | "icu";
 
-/// The per-provider branding: the display name (a brand name, not
-/// translated) and the accent color the provider's chrome is painted in.
+/// The per-provider branding the UI owns: the display name (a brand name,
+/// not translated), the accent color the provider's chrome is painted in, and
+/// the provider's public homepage — the target of the footer mark's link.
+/// Presentation metadata lives here, not in the provider crate: the UI already
+/// owns the provider's name, accent, and icon, and a homepage is a
+/// presentation concern (where the badge points).
 export interface ProviderMeta {
   name: string;
   accent: string;
+  homepage: string;
 }
 
 export const providerMeta: Record<Provider, ProviderMeta> = {
-  strava: { name: "Strava", accent: "#fc4c02" },
-  icu: { name: "intervals.icu", accent: "#18181b" },
+  strava: {
+    name: "Strava",
+    accent: "#fc4c02",
+    homepage: "https://www.strava.com",
+  },
+  icu: {
+    name: "intervals.icu",
+    accent: "#18181b",
+    homepage: "https://intervals.icu",
+  },
 };
 
 /// The provider's OAuth entry point: `/strava/login` or `/icu/login`.
