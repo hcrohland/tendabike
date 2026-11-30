@@ -1,6 +1,7 @@
 import { handleError, myfetch } from "./utils";
 import { refresh, updateSummary, type Summary } from "./user.svelte";
 import { getShop } from "./shop.svelte";
+import { type Notification } from "./notification.svelte";
 
 /// The native EventSource is not available in jsdom, so the suite injects a
 /// stand-in factory; the app uses the native one. The seam is the surface
@@ -96,6 +97,38 @@ export function onFrame(listener: FrameListener): () => void {
   return () => {
     const i = frameListeners.indexOf(listener);
     if (i >= 0) frameListeners.splice(i, 1);
+  };
+}
+
+/// The shared door helper (ADR-0020), built on the frame-listener registry:
+/// invoke `callback` with a frame when it carries a notification of one of
+/// the caller-named `kinds`. A burst of matching frames coalesces into a
+/// single debounced callback — trailing edge, so the callback receives the
+/// burst's last frame, from which the caller reads the affected `Shop` for
+/// scoping. A frame with no matching kind (including a tombstone) is
+/// ignored. Returns the unsubscribe function, which also cancels a pending
+/// burst.
+export function onNotification(
+  kinds: Notification["kind"][],
+  callback: (frame: Summary) => void,
+  debounceMs = 500,
+): () => void {
+  const wanted = new Set(kinds);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = onFrame((frame) => {
+    const matches = Object.values(frame.notifications).some(
+      (n) => n !== null && wanted.has(n.kind),
+    );
+    if (!matches) return;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      callback(frame);
+    }, debounceMs);
+  });
+  return () => {
+    if (timer !== undefined) clearTimeout(timer);
+    off();
   };
 }
 

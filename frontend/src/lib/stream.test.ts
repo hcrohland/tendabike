@@ -4,6 +4,7 @@ import { flushSync } from "svelte";
 import {
   markHydrated,
   onFrame,
+  onNotification,
   resetHydrated,
   startStream,
   stopStream,
@@ -446,5 +447,150 @@ describe("stream: frame listeners", () => {
     expect(seen).toHaveLength(0);
     markHydrated();
     expect(seen).toEqual([frame]);
+  });
+});
+
+/// The shared door helper (ADR-0020): built on the frame-listener registry,
+/// it filters frames by the caller-named notification kinds, coalesces a
+/// burst of matching frames into one debounced callback, and passes the
+/// trailing frame to it so the caller can read the frame's `Shop` for
+/// scoping.
+describe("stream: shared door helper (onNotification)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let unregisters: Array<() => void> = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeES.instances = [];
+    parts.setMap([]);
+    setUser(undefined);
+    setShop(undefined);
+    resetHydrated();
+    unregisters = [];
+    fetchMock = vi.fn();
+    fetchMock.mockResolvedValue(resp({ user: {}, summary: summary() }));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    stopStream();
+    for (const off of unregisters.splice(0)) off();
+    vi.useRealTimers();
+  });
+
+  function fireFrame(frame: any) {
+    theStream().fireMessage(JSON.stringify(frame));
+  }
+
+  function notif(id: string, kind: string) {
+    return {
+      id,
+      recipient: 1,
+      lifecycle: "transient",
+      kind,
+      subject: null,
+      state: "new",
+      created_at: "2026-01-01T00:00:00Z",
+    };
+  }
+
+  it("fires the callback, debounced, with a frame carrying a wanted notification kind", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    const frame = summary({
+      notifications: { "1": notif("1", "sub_response") },
+    });
+    fireFrame(frame);
+    // Not before the debounce window elapses.
+    expect(cb).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenCalledWith(frame);
+  });
+
+  it("ignores a frame whose notifications carry no wanted kind", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    fireFrame(
+      summary({
+        notifications: {
+          "1": notif("1", "sub_request"),
+          "2": notif("2", "part_registered"),
+        },
+      }),
+    );
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it("ignores a frame carrying only a notification tombstone", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    fireFrame(summary({ notifications: { "1": null } }));
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it("coalesces a burst of matching frames into one callback, with the trailing frame", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_request", "sub_cancelled"], cb));
+    // A burst: approving several requests at once lands as separate frames.
+    const first = summary({
+      notifications: { "1": notif("1", "sub_request") },
+      shops: { "10": { id: 10, name: "S" } },
+    });
+    const trailing = summary({
+      notifications: { "3": notif("3", "sub_cancelled") },
+      shops: { "10": { id: 10, name: "S" } },
+    });
+    fireFrame(first);
+    fireFrame(trailing);
+    // One callback per burst, not one per frame — and it carries the
+    // trailing frame, the state the caller scopes its re-fetch on.
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenCalledWith(trailing);
+  });
+
+  it("frames apart by more than the debounce window fire one callback each", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    fireFrame(summary({ notifications: { "1": notif("1", "sub_response") } }));
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(1);
+    fireFrame(summary({ notifications: { "2": notif("2", "sub_response") } }));
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it("the unsubscribe cancels a pending burst and stops listening", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    const off = onNotification(["sub_response"], cb);
+    fireFrame(summary({ notifications: { "1": notif("1", "sub_response") } }));
+    off();
+    // The pending burst is cancelled, and later frames no longer reach it.
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
+    fireFrame(summary({ notifications: { "2": notif("2", "sub_response") } }));
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
   });
 });
