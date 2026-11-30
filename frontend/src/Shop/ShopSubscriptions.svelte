@@ -4,7 +4,9 @@
   import * as m from "../../paraglide/messages";
   import { myfetch, handleError } from "../lib/utils";
   import type { ShopSubscription } from "../lib/subscription";
+  import { shopSubscriptions } from "../lib/subscription";
   import { shops } from "../lib/shop.svelte";
+  import { onNotification } from "../lib/stream";
   import SubscriptionCard from "./SubscriptionCard.svelte";
   import NeutralButton from "../Widgets/NeutralButton.svelte";
 
@@ -14,19 +16,20 @@
 
   let { shopId }: Props = $props();
 
+  /// The shop-scoped subscription list: local component state the door
+  /// refills (a per-shop query must not force a shared collection to be
+  /// torn down on every shop switch). Stream refreshes keep the list live
+  /// without blanking it (user story 15).
   let subscriptions = $state<ShopSubscription[]>([]);
   let loading = $state(true);
   let respondingTo = $state<number | null>(null);
   let responseMessage = $state("");
 
   async function loadSubscriptions() {
-    loading = true;
     try {
-      subscriptions = await myfetch(`/api/shop/${shopId}/subscriptions`, "GET");
+      subscriptions = await shopSubscriptions(shopId);
     } catch (error) {
       handleError(error as Error);
-    } finally {
-      loading = false;
     }
   }
 
@@ -75,7 +78,14 @@
   }
 
   $effect(() => {
-    loadSubscriptions();
+    loadSubscriptions().finally(() => (loading = false));
+    // The list re-fetches, debounced, on a subscription notification — and
+    // only when the frame's shop is the shop this view shows (the owner's
+    // tabs on other shops stay quiet, user story 8). Each refresh is a full
+    // list re-fetch: the frame carries the notification, not the row.
+    return onNotification(["sub_request", "sub_cancelled"], (frame) => {
+      if (frame.shops[String(shopId)] != null) loadSubscriptions();
+    });
   });
 </script>
 

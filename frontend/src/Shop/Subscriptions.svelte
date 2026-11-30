@@ -6,7 +6,10 @@
   import { Shop, shops } from "../lib/shop.svelte";
   import ShopSearch from "./ShopSearch.svelte";
   import type { ShopSubscription } from "../lib/subscription";
-  import { subscriptions as subscriptionsMap } from "../lib/subscription";
+  import {
+    subscriptions as subscriptionsMap,
+    loadSubscriptions,
+  } from "../lib/subscription";
   import SubscriptionCard from "./SubscriptionCard.svelte";
   import { requestSubscription } from "./SubscriptionRequestModal.svelte";
   import { allGear, Part, parts } from "../lib/part";
@@ -21,28 +24,15 @@
   // coming from the subscription link
   let { shopid }: Props = $props();
 
-  let subscriptions = $state<ShopSubscription[]>([]);
+  /// The per-user "my subscriptions": the shared collection the door
+  /// populates (the notification panel reads the same source). Stream
+  /// refreshes keep the view live without blanking it (user story 15).
+  let subscriptions = $derived(stateValues(subscriptionsMap));
   let loading = $state(true);
   let confirmingAction = $state<{
     id: number;
     action: "unsubscribe" | "delete";
   } | null>(null);
-
-  async function loadSubscriptions() {
-    loading = true;
-    try {
-      subscriptions = await myfetch("/api/shop/subscriptions", "GET");
-      subscriptionsMap.setMap(subscriptions.map((s) => s));
-      // make sure subscribed shops are visible
-      shops.updateMap(
-        subscriptions.filter((s) => s.status == "active").map((s) => s.shop),
-      );
-    } catch (error) {
-      handleError(error as Error);
-    } finally {
-      loading = false;
-    }
-  }
 
   function startConfirmation(
     subscriptionId: number,
@@ -92,21 +82,15 @@
   }
 
   $effect(() => {
-    loadSubscriptions();
-
-    const handleSubscriptionUpdate = () => {
-      loadSubscriptions();
-    };
-    window.addEventListener("subscription-updated", handleSubscriptionUpdate);
+    // The door owns the load: it populates the shared collection (and folds
+    // the active subscriptions' shops into the shops collection). The
+    // `sub_response` re-fetch is the door's (module-scoped), so this view
+    // only needs the initial load — and the manual refresh button below.
+    loadSubscriptions()
+      .catch(handleError)
+      .finally(() => (loading = false));
 
     register();
-
-    return () => {
-      window.removeEventListener(
-        "subscription-updated",
-        handleSubscriptionUpdate,
-      );
-    };
   });
 </script>
 

@@ -36,10 +36,9 @@
     if (!modal.shop?.id) return;
 
     try {
+      // The request's `sub_request` notification rides the stream and drives
+      // the affected views' refresh — no ad-hoc signalling here.
       await modal.shop.requestSubscription(modal.message || undefined);
-
-      // Notify other components that subscriptions have been updated
-      window.dispatchEvent(new CustomEvent("subscription-updated"));
 
       modal.open = false;
       modal.message = "";
