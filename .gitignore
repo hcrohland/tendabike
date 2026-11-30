@@ -27,7 +27,6 @@
 .secrets
 **/.env
 **/launch.json
-.cargo/*
 .claude/*
 node_modules
 .svelte-kit

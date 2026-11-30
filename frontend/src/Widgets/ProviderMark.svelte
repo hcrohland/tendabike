@@ -41,6 +41,8 @@
   <span
     class="inline-flex items-center justify-center {box} rounded font-bold {colored
       ? 'bg-white/20 text-white'
-      : 'bg-black/10 text-black dark:bg-white/10 dark:text-white'}">icu</span
+      : 'bg-black/10 text-black dark:bg-white/10 dark:text-white'}"
   >
+    icu
+  </span>
 {/if}

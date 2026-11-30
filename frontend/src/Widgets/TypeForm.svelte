@@ -26,9 +26,9 @@
   {...rest}
 >
   {#if with_body}
-    <option value={{ type: getCategory()!, hook: null }}
-      >{m.typeform_body()}</option
-    >
+    <option value={{ type: getCategory()!, hook: null }}>
+      {m.typeform_body()}
+    </option>
   {/if}
   {#each getCategory()!.subtypes() as type}
     {#each type.hooks as hook}

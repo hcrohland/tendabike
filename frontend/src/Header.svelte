@@ -129,8 +129,9 @@
           <ChevronDownOutline class="inline" />
         </DropdownItem>
         <Dropdown simple>
-          <DropdownItem onclick={fullrefresh}>{m.header_refresh()}</DropdownItem
-          >
+          <DropdownItem onclick={fullrefresh}>
+            {m.header_refresh()}
+          </DropdownItem>
           <DropdownItem onclick={() => (openGarmin = true)}>
             {m.header_csv()}
           </DropdownItem>
@@ -199,8 +200,9 @@
          already there, so it only shows elsewhere. -->
     <div class="flex items-center md:order-2">
       {#if activeUrl !== "/about"}
-        <NeutralButton href="/about#connect">{m.header_connect()}</NeutralButton
-        >
+        <NeutralButton href="/about#connect">
+          {m.header_connect()}
+        </NeutralButton>
       {/if}
     </div>
   {/if}

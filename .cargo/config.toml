@@ -1,0 +1,9 @@
+# Supply-chain hardening: do not consider crate versions published within the
+# last 4 days. `incompatible-publish-age` is `deny` by default, so these
+# pubtime-incompatible versions are ignored during resolution (they are only
+# ever kept if already present in Cargo.lock).
+[registry]
+global-min-publish-age = "4 days"
+
+[resolver]
+incompatible-publish-age = "deny"

@@ -357,12 +357,12 @@
     </p>
     <div class="flex flex-col gap-2">
       <span data-testid="text-faint" class="tb-text-faint">faint text</span>
-      <span data-testid="text-heading" class="tb-text-heading"
-        >heading text</span
-      >
-      <span data-testid="text-body" class="text-tb-600 dark:text-tb-300"
-        >body text</span
-      >
+      <span data-testid="text-heading" class="tb-text-heading">
+        heading text
+      </span>
+      <span data-testid="text-body" class="text-tb-600 dark:text-tb-300">
+        body text
+      </span>
       <span data-testid="text-muted" class="tb-text-muted">muted text</span>
       <div
         data-testid="surface-primary"
