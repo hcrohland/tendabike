@@ -63,7 +63,7 @@
                    a text button: orange (it reads on the light card body). -->
               <a
                 href={loginUrl(p)}
-                class="block w-full"
+                class="flex w-full justify-center"
                 aria-label="Connect with Strava"
               >
                 <img
@@ -73,13 +73,14 @@
                 />
               </a>
             {:else}
-              <Button
-                color="gray"
-                class="w-full"
-                onclick={() => (window.location.href = loginUrl(p))}
-              >
-                {m.connect_button({ name: providerMeta[p].name })}
-              </Button>
+              <div class="flex w-full justify-center">
+                <Button
+                  color="gray"
+                  onclick={() => (window.location.href = loginUrl(p))}
+                >
+                  {m.connect_button({ name: providerMeta[p].name })}
+                </Button>
+              </div>
             {/if}
           </div>
         </div>
