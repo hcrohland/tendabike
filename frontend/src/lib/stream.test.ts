@@ -1,7 +1,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
-import { markHydrated, resetHydrated, startStream, stopStream } from "./stream";
+import {
+  markHydrated,
+  onFrame,
+  resetHydrated,
+  startStream,
+  stopStream,
+} from "./stream";
 import { parts } from "./part";
 import { stateValues } from "./mapable.svelte";
 import { setUser, getUser } from "./user.svelte";
@@ -356,5 +362,89 @@ describe("stream: reactive to shop state", () => {
     );
     expect(parts[7]).toBeDefined();
     expect(parts[7].name).toBe("Shop Part");
+  });
+});
+
+/// The frame-listener registry: the stream's frame handler invokes every
+/// registered listener with each `Summary` frame. The general seam the
+/// non-Summary refresh doors build on (ADR-0020).
+describe("stream: frame listeners", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let unregisters: Array<() => void> = [];
+
+  beforeEach(() => {
+    FakeES.instances = [];
+    parts.setMap([]);
+    setUser(undefined);
+    setShop(undefined);
+    resetHydrated();
+    unregisters = [];
+    fetchMock = vi.fn();
+    fetchMock.mockResolvedValue(resp({ user: {}, summary: summary() }));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    stopStream();
+    for (const off of unregisters.splice(0)) off();
+  });
+
+  function register(listener: (frame: any) => void) {
+    unregisters.push(onFrame(listener));
+  }
+
+  it("invokes a registered listener with each frame the stream applies", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const seen: any[] = [];
+    register((frame) => seen.push(frame));
+    const frame = summary({ parts: { "7": { id: 7, name: "Framed" } } });
+    theStream().fireMessage(JSON.stringify(frame));
+    expect(seen).toEqual([frame]);
+  });
+
+  it("invokes every registered listener with the same frame", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const seen1: any[] = [];
+    const seen2: any[] = [];
+    register((frame) => seen1.push(frame));
+    register((frame) => seen2.push(frame));
+    const frame = summary({});
+    theStream().fireMessage(JSON.stringify(frame));
+    expect(seen1).toEqual([frame]);
+    expect(seen2).toEqual([frame]);
+  });
+
+  it("the unsubscribe function stops the listener", () => {
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    markHydrated();
+    const seen: any[] = [];
+    const off = onFrame((frame) => seen.push(frame));
+    theStream().fireMessage(JSON.stringify(summary({})));
+    expect(seen).toHaveLength(1);
+    off();
+    theStream().fireMessage(JSON.stringify(summary({})));
+    expect(seen).toHaveLength(1);
+  });
+
+  it("a listener receives the frames the flush applies after hydration", () => {
+    // A change that lands while the initial snapshot is in flight must not
+    // be lost to the refresh doors: the buffered frame is a frame, and the
+    // flush applies it through the same handler.
+    startStream(() => {}, factory);
+    theStream().fireOpen();
+    const seen: any[] = [];
+    register((frame) => seen.push(frame));
+    const frame = summary({
+      notifications: { "1": { id: "1", kind: "sub_response" } },
+    });
+    theStream().fireMessage(JSON.stringify(frame));
+    expect(seen).toHaveLength(0);
+    markHydrated();
+    expect(seen).toEqual([frame]);
   });
 });

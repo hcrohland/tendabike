@@ -81,6 +81,24 @@ export function resetHydrated() {
   hydrated = false;
 }
 
+/// A frame listener: invoked by the stream's frame handler with each
+/// `Summary` frame it applies. The general seam the non-Summary refresh
+/// doors build on (ADR-0020): a door registers here and filters for the
+/// notification kinds it re-fetches on.
+export type FrameListener = (frame: Summary) => void;
+
+let frameListeners: FrameListener[] = [];
+
+/// Register a frame listener; the stream's frame handler invokes it with
+/// each `Summary` frame. Returns the unsubscribe function.
+export function onFrame(listener: FrameListener): () => void {
+  frameListeners.push(listener);
+  return () => {
+    const i = frameListeners.indexOf(listener);
+    if (i >= 0) frameListeners.splice(i, 1);
+  };
+}
+
 class UserStream {
   private es: EventSourceLike | undefined;
   private failedOpens = 0;
@@ -128,7 +146,7 @@ class UserStream {
         this.pending.push(frame);
         return;
       }
-      updateSummary(frame);
+      this.applyFrame(frame);
     };
   }
 
@@ -137,8 +155,15 @@ class UserStream {
   flush() {
     if (this.stopped || this.hydrated) return;
     this.hydrated = true;
-    for (const frame of this.pending) updateSummary(frame);
+    for (const frame of this.pending) this.applyFrame(frame);
     this.pending = [];
+  }
+
+  /// The frame handler: merge the frame into state, then invoke every
+  /// registered frame listener with it.
+  private applyFrame(frame: Summary) {
+    updateSummary(frame);
+    for (const listener of [...frameListeners]) listener(frame);
   }
 
   /// The catch-up snapshot: the full summary the manual refresh uses, so a
