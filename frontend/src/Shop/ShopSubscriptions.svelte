@@ -92,15 +92,9 @@
 <div class="space-y-6">
   {#if !(shops[shopId].auto_approve && subscriptions.length === 0)}
     <div>
-      <div class="mb-4 flex items-center justify-between">
-        <h3 class="text-lg font-semibold">
-          {m.shop_pending_requests()}
-        </h3>
-
-        <NeutralButton size="sm" onclick={loadSubscriptions}>
-          {m.header_refresh()}
-        </NeutralButton>
-      </div>
+      <h3 class="mb-4 text-lg font-semibold">
+        {m.shop_pending_requests()}
+      </h3>
 
       {#if loading}
         <p>{m.loading()}</p>

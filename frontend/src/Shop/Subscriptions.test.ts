@@ -16,7 +16,6 @@ import {
   fakeStreamFactory,
   notif,
   resp,
-  shopData,
   subData,
   summary,
   theStream,
