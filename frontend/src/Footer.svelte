@@ -19,7 +19,7 @@
         target="_blank"
         rel="noopener"
         aria-label="Source Code"
-        class="hover:tb-text-strong"><GithubSolid size="sm" /></a
+        class="hover:tb-text-strong"><GithubSolid size="md" /></a
       >
       {#each getEnabledProviders() as p (p)}
         <a
@@ -35,15 +35,15 @@
                  footer); on the dark footer the white badge shows as-is. -->
             <img
               src="/strava_compatible_white.png"
-              alt=""
-              class="h-4 w-auto rounded bg-tb-300 px-1 dark:bg-transparent"
+              alt="Compatible with Strava"
+              class="h-5 w-auto px-1 py-0.5 rounded bg-tb-400 px-1 dark:bg-transparent"
             />
           {:else}
             <!-- The icu mark: a little larger than the general sm mark, with
                  padding, so it reads as a chip alongside the Strava badge. -->
             <span
-              class="inline-flex items-center rounded bg-black/10 px-1.5 py-0.5 text-[11px] font-bold text-black dark:bg-white/10 dark:text-white"
-              >icu</span
+              class="inline-flex items-center rounded bg-tb-200 px-1.5 py-0.5 text-[11px] font-bold text-black dark:bg-white/10 dark:text-white"
+              >intervals.icu</span
             >
           {/if}
         </a>

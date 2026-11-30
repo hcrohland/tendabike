@@ -69,7 +69,7 @@
                 <img
                   src="/strava_connect_orange.png"
                   alt=""
-                  class="w-full h-auto"
+                  class="w-auto h-10"
                 />
               </a>
             {:else}
