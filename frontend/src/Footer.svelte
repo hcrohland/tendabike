@@ -2,7 +2,6 @@
   import * as m from "../paraglide/messages";
   import { GithubSolid } from "flowbite-svelte-icons";
   import { getEnabledProviders, providerMeta } from "./lib/provider.svelte";
-  import ProviderMark from "./Widgets/ProviderMark.svelte";
 </script>
 
 <footer class="border-t tb-border-faint py-4 px-6 mt-8">
@@ -30,11 +29,22 @@
           aria-label={providerMeta[p].name}
         >
           {#if p === "strava"}
-            <!-- The official "Compatible with Strava" badge: a footer-specific
-                 asset, not the general provider mark. -->
-            <img src="/strava_compatible_black.png" alt="" class="h-6 w-auto" />
+            <!-- The official white "Compatible with Strava" badge: a
+                 footer-specific asset, not the general provider mark. White
+                 needs a gray backing in light mode (it vanishes on the light
+                 footer); on the dark footer the white badge shows as-is. -->
+            <img
+              src="/strava_compatible_white.png"
+              alt=""
+              class="h-4 w-auto rounded bg-tb-300 px-1 dark:bg-transparent"
+            />
           {:else}
-            <ProviderMark provider="icu" size="sm" />
+            <!-- The icu mark: a little larger than the general sm mark, with
+                 padding, so it reads as a chip alongside the Strava badge. -->
+            <span
+              class="inline-flex items-center rounded bg-black/10 px-1.5 py-0.5 text-[11px] font-bold text-black dark:bg-white/10 dark:text-white"
+              >icu</span
+            >
           {/if}
         </a>
       {/each}
