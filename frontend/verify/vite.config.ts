@@ -11,6 +11,10 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
   root: here("./"),
+  // Serve the app's static assets (images, favicons) so image components
+  // render for real, not broken (a broken <img> collapses to zero area and
+  // reads as "hidden" to Playwright).
+  publicDir: here("../static"),
   plugins: [tailwindcss(), svelte({ preprocess: vitePreprocess() })],
   resolve: {
     conditions: ["browser"],
