@@ -36,7 +36,7 @@
             <img
               src="/strava_compatible_white.png"
               alt="Compatible with Strava"
-              class="h-5 w-auto px-1 py-0.5 rounded bg-tb-400 px-1 dark:bg-transparent"
+              class="h-5 w-auto px-1 py-0.5 rounded bg-tb-400 dark:bg-transparent"
             />
           {:else}
             <!-- The icu mark: a little larger than the general sm mark, with
