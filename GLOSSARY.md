@@ -35,6 +35,19 @@ A notification's lifecycle: it appears in the history while unread and is delete
 **persistent**:
 A notification's lifecycle: it remains in the history after being read; its read state is recorded.
 
+### Shops
+
+**shop**:
+A space a user creates for delegated maintenance. Other users — its subscribers — register their own parts into it, and the owner sees and manages those parts. A user owns zero or more shops; a shop has exactly one owner.
+_Avoid_: garage (retired term)
+
+**subscription**:
+A user's standing request to join a shop, with a lifecycle: pending (awaiting the owner's decision), active (the user is a subscriber), rejected, or cancelled. It links a user to a shop.
+_Avoid_: membership, join
+
+**subscriber**:
+A user whose subscription to a shop is active; they may register parts into that shop.
+
 ### Bike model
 
 **type**:
