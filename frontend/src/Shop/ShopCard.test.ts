@@ -8,35 +8,18 @@ import {
   stopStream,
 } from "../lib/stream";
 import { Shop, shops, setShop } from "../lib/shop.svelte";
-import { expectFill, expectSurface, resp, summary } from "../test/helpers";
+import {
+  FakeES,
+  expectFill,
+  expectSurface,
+  fakeStreamFactory,
+  notif,
+  resp,
+  shopData,
+  summary,
+  theStream,
+} from "../test/helpers";
 import ShopCard from "./ShopCard.svelte";
-
-/// A stand-in for the native EventSource, which jsdom does not implement.
-class FakeES {
-  static instances: FakeES[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  closed = false;
-  constructor(public url: string) {
-    FakeES.instances.push(this);
-  }
-  close() {
-    this.closed = true;
-  }
-  fireOpen() {
-    this.onopen?.();
-  }
-  fireMessage(data: string) {
-    this.onmessage?.({ data });
-  }
-}
-
-const factory = (url: string) => new FakeES(url);
-
-function theStream() {
-  return FakeES.instances[FakeES.instances.length - 1];
-}
 
 const owner = {
   id: 1,
@@ -44,30 +27,6 @@ const owner = {
   name: "Mustermann",
   avatar: undefined,
 };
-
-function shopData(overrides: Partial<any> = {}): any {
-  return {
-    id: 10,
-    owner: 1,
-    name: "Velo Shop",
-    description: "Local shop",
-    auto_approve: true,
-    created_at: "2023-01-01T00:00:00Z",
-    ...overrides,
-  };
-}
-
-function notif(id: string, kind: string) {
-  return {
-    id,
-    recipient: 1,
-    lifecycle: "persistent",
-    kind,
-    subject: null,
-    state: "new",
-    created_at: "2026-01-01T00:00:00Z",
-  };
-}
 
 describe("ShopCard", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -99,7 +58,7 @@ describe("ShopCard", () => {
   });
 
   it("re-fetches the parts count, debounced, on a part_registered frame for the shop it shows", async () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     shops.setMap([shopData()]);
@@ -132,7 +91,7 @@ describe("ShopCard", () => {
   });
 
   it("re-fetches the parts count on a part_unregistered frame for the shop it shows", async () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     shops.setMap([shopData()]);
@@ -165,7 +124,7 @@ describe("ShopCard", () => {
   });
 
   it("does not re-fetch when the frame's shop is not the shop it shows", async () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     shops.setMap([shopData()]);

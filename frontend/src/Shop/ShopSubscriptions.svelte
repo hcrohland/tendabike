@@ -6,7 +6,7 @@
   import type { ShopSubscription } from "../lib/subscription";
   import { shopSubscriptions } from "../lib/subscription";
   import { shops } from "../lib/shop.svelte";
-  import { onNotification } from "../lib/stream";
+  import { frameTouchesShop, onNotification } from "../lib/stream";
   import SubscriptionCard from "./SubscriptionCard.svelte";
   import NeutralButton from "../Widgets/NeutralButton.svelte";
 
@@ -84,7 +84,7 @@
     // tabs on other shops stay quiet, user story 8). Each refresh is a full
     // list re-fetch: the frame carries the notification, not the row.
     return onNotification(["sub_request", "sub_cancelled"], (frame) => {
-      if (frame.shops[String(shopId)] != null) loadSubscriptions();
+      if (frameTouchesShop(frame, shopId)) loadSubscriptions();
     });
   });
 </script>

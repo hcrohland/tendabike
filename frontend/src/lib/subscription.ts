@@ -2,10 +2,21 @@ import { mapableState } from "./mapable.svelte";
 import { Shop, shops } from "./shop.svelte";
 import { myfetch, handleError } from "./utils";
 import { onNotification } from "./stream";
-import type { UserPublic } from "./user.svelte";
 
 export type SubscriptionStatus =
   "pending" | "active" | "rejected" | "cancelled";
+
+/// The wire shape of one subscription row from the subscription endpoints:
+/// the subscription's fields plus the embedded shop.
+export type ShopSubscriptionRow = {
+  id: number;
+  shop_id: number;
+  user_id: number;
+  status: SubscriptionStatus;
+  created_at: string;
+  updated_at: string;
+  shop: Shop;
+};
 
 export class ShopSubscription {
   id?: number;
@@ -15,9 +26,8 @@ export class ShopSubscription {
   created_at: Date;
   updated_at: Date;
   shop: Shop;
-  owner: UserPublic;
 
-  constructor(data: any) {
+  constructor(data: ShopSubscriptionRow) {
     this.id = data.id;
     this.shop_id = data.shop_id;
     this.user_id = data.user_id;
@@ -25,7 +35,6 @@ export class ShopSubscription {
     this.created_at = new Date(data.created_at);
     this.updated_at = new Date(data.updated_at);
     this.shop = new Shop(data.shop);
-    this.owner = data.owner;
   }
 }
 
@@ -39,11 +48,11 @@ export const subscriptions = mapableState(
 /// the notification panel), and fold the active subscriptions' shops into
 /// the shops collection (a subscribed shop stays visible).
 export async function loadSubscriptions(): Promise<void> {
-  const data = (await myfetch("/api/shop/subscriptions", "GET")) ?? [];
-  subscriptions.setMap(data);
-  shops.updateMap(
-    data.filter((s: any) => s.status === "active").map((s: any) => s.shop),
-  );
+  const data = ((await myfetch("/api/shop/subscriptions", "GET")) ??
+    []) as ShopSubscriptionRow[];
+  // The collection's prepfn turns each wire row into a `ShopSubscription`.
+  subscriptions.setMap(data as unknown as ShopSubscription[]);
+  shops.updateMap(data.filter((s) => s.status === "active").map((s) => s.shop));
 }
 
 /// The shop-scoped subscription list door: fetch and return the list. The
@@ -52,9 +61,9 @@ export async function loadSubscriptions(): Promise<void> {
 export async function shopSubscriptions(
   shopId: number,
 ): Promise<ShopSubscription[]> {
-  const data =
-    (await myfetch(`/api/shop/${shopId}/subscriptions`, "GET")) ?? [];
-  return data.map((d: any) => new ShopSubscription(d));
+  const data = ((await myfetch(`/api/shop/${shopId}/subscriptions`, "GET")) ??
+    []) as ShopSubscriptionRow[];
+  return data.map((d) => new ShopSubscription(d));
 }
 
 /// The per-user collection is re-fetched, debounced, when a `sub_response`

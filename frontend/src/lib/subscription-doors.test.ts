@@ -6,74 +6,16 @@ import {
 } from "./subscription";
 import { shops, setShop } from "./shop.svelte";
 import { markHydrated, resetHydrated, startStream, stopStream } from "./stream";
-import { resp, summary } from "../test/helpers";
-
-/// A stand-in for the native EventSource, which jsdom does not implement.
-/// The stream module takes an injectable factory, so the suite drives the
-/// lifecycle (open/message) directly (the same harness as stream.test.ts).
-class FakeES {
-  static instances: FakeES[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  closed = false;
-  constructor(public url: string) {
-    FakeES.instances.push(this);
-  }
-  close() {
-    this.closed = true;
-  }
-  fireOpen() {
-    this.onopen?.();
-  }
-  fireMessage(data: string) {
-    this.onmessage?.({ data });
-  }
-}
-
-const factory = (url: string) => new FakeES(url);
-
-function theStream() {
-  return FakeES.instances[FakeES.instances.length - 1];
-}
-
-function notif(id: string, kind: string) {
-  return {
-    id,
-    recipient: 1,
-    lifecycle: "persistent",
-    kind,
-    subject: null,
-    state: "new",
-    created_at: "2026-01-01T00:00:00Z",
-  };
-}
-
-function shopData(overrides: Partial<any> = {}): any {
-  return {
-    id: 10,
-    owner: 2,
-    name: "Velo Shop",
-    description: "",
-    auto_approve: false,
-    created_at: "2023-01-01T00:00:00Z",
-    ...overrides,
-  };
-}
-
-function subData(overrides: Partial<any> = {}): any {
-  return {
-    id: 100,
-    shop_id: 10,
-    user_id: 1,
-    status: "pending",
-    created_at: "2023-01-01T00:00:00Z",
-    updated_at: "2023-01-02T00:00:00Z",
-    shop: shopData(),
-    owner: { id: 2, firstname: "Ann", name: "Ann Velo" },
-    ...overrides,
-  };
-}
+import {
+  FakeES,
+  fakeStreamFactory,
+  notif,
+  resp,
+  shopData,
+  subData,
+  summary,
+  theStream,
+} from "../test/helpers";
 
 describe("loadSubscriptions", () => {
   beforeEach(() => {
@@ -159,7 +101,7 @@ describe("the sub_response door", () => {
   });
 
   it("re-fetches the per-user collection, debounced, on a sub_response frame", async () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     // The frame carries the notification, not the subscription row.
@@ -177,7 +119,7 @@ describe("the sub_response door", () => {
   });
 
   it("coalesces a burst of sub_response frames into one re-fetch", async () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     theStream().fireMessage(
@@ -195,7 +137,7 @@ describe("the sub_response door", () => {
   });
 
   it("ignores a frame whose notifications carry no sub_response", async () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     theStream().fireMessage(

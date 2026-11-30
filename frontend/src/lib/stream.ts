@@ -132,6 +132,17 @@ export function onNotification(
   };
 }
 
+/// The shop-scoping guard the non-Summary refresh doors use: whether a frame
+/// carries a live (non-tombstone) entry for the shop named `id`. A door
+/// re-fetches only when the frame touches the shop it shows, so the owner's
+/// tabs on other shops stay quiet.
+export function frameTouchesShop(
+  frame: Summary,
+  id: number | undefined,
+): boolean {
+  return id != null && frame.shops[String(id)] != null;
+}
+
 class UserStream {
   private es: EventSourceLike | undefined;
   private failedOpens = 0;

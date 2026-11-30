@@ -110,6 +110,87 @@ export function expectFill(value: Element | null | undefined) {
   expect(fill!.classList.contains("tb-surface-secondary")).toBe(false);
 }
 
+/// A stand-in for the native EventSource, which jsdom does not implement.
+/// The stream module takes an injectable factory, so the suites drive the
+/// lifecycle (open/message/error) directly.
+export class FakeES {
+  static instances: FakeES[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  closed = false;
+  constructor(public url: string) {
+    FakeES.instances.push(this);
+  }
+  close() {
+    this.closed = true;
+  }
+  fireOpen() {
+    this.onopen?.();
+  }
+  fireMessage(data: string) {
+    this.onmessage?.({ data });
+  }
+  fireError() {
+    this.onerror?.();
+  }
+}
+
+/// The stream factory the suites inject: one `FakeES` per URL.
+export const fakeStreamFactory = (url: string) => new FakeES(url);
+
+/// The most recently opened stream source: the suites drive the single active
+/// stream through it.
+export function theStream(): FakeES {
+  return FakeES.instances[FakeES.instances.length - 1];
+}
+
+/// A stream-frame notification fixture.
+export function notif(
+  id: string,
+  kind: string,
+  overrides: Partial<any> = {},
+): any {
+  return {
+    id,
+    recipient: 1,
+    lifecycle: "persistent",
+    kind,
+    subject: null,
+    state: "new",
+    created_at: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+/// The common shop seed data; callers extend it.
+export function shopData(overrides: Partial<any> = {}): any {
+  return {
+    id: 10,
+    owner: 1,
+    name: "Velo Shop",
+    description: "",
+    auto_approve: false,
+    created_at: "2023-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+/// The common subscription-row seed data (the wire shape of a subscription
+/// with its embedded shop); callers extend it.
+export function subData(overrides: Partial<any> = {}): any {
+  return {
+    id: 100,
+    shop_id: 10,
+    user_id: 1,
+    status: "pending",
+    created_at: "2023-01-01T00:00:00Z",
+    updated_at: "2023-01-02T00:00:00Z",
+    shop: shopData(),
+    ...overrides,
+  };
+}
+
 /// The all-empty Summary fixture: every one of the nine collections an empty
 /// object, accepting per-field overrides. The wire shape is a uniform object
 /// with stringified id keys and `null` for tombstones.

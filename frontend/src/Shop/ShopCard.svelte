@@ -8,7 +8,7 @@
   import type { Shop } from "../lib/shop.svelte";
   import { type UserPublic } from "../lib/user.svelte";
   import { type Map } from "../lib/mapable.svelte";
-  import { onNotification } from "../lib/stream";
+  import { frameTouchesShop, onNotification } from "../lib/stream";
 
   interface Props {
     shop: Shop;
@@ -42,7 +42,7 @@
     // Each refresh is a full re-fetch: the frame carries the notification,
     // not the part.
     return onNotification(["part_registered", "part_unregistered"], (frame) => {
-      if (frame.shops[String(shop.id)] != null) loadPartsCount();
+      if (frameTouchesShop(frame, shop.id)) loadPartsCount();
     });
   });
 </script>

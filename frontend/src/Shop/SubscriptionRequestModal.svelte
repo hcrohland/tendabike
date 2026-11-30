@@ -37,7 +37,7 @@
 
     try {
       // The request's `sub_request` notification rides the stream and drives
-      // the affected views' refresh — no ad-hoc signalling here.
+      // the affected views' refresh.
       await modal.shop.requestSubscription(modal.message || undefined);
 
       modal.open = false;
