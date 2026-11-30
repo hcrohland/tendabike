@@ -45,8 +45,9 @@ is written into the repo, and no real provider credentials are needed.
 4. **Run the dev server** (in the background). From the repo root:
    `npm run dev`. Vite proxies `/api`, `/strava`, `/icu`, and `/source` to
    `:8000`. Its log floods with paraglide HMR reload lines — grep for
-   `ready` and `error` rather than reading it. Done when:
-   `curl -s localhost:5173/about` returns 200.
+   `ready` and `error` rather than reading it. To reach the dev server from
+   outside the container, set `HOST=0.0.0.0` (it defaults to `127.0.0.1`).
+   Done when: `curl -s localhost:5173/about` returns 200.
 
 5. **Drive it with Playwright.** Playwright is installed globally
    (`/usr/lib/node_modules`), which ESM scripts outside the repo cannot
