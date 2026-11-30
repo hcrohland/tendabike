@@ -24,6 +24,10 @@ vi.mock("./lib/stream", () => ({
   markHydrated: vi.fn(),
   startStream: vi.fn(),
   stopStream: vi.fn(),
+  // The subscription door module registers its `sub_response` re-fetch here
+  // at import; the Header suite does not exercise it, so a no-op
+  // registration (returning the unsubscribe fn) suffices.
+  onNotification: vi.fn(() => () => {}),
 }));
 vi.mock("./lib/types.svelte", () => ({
   getCategory: () => ({ name: "Bike" }),

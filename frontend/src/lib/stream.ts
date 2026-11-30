@@ -1,6 +1,7 @@
 import { handleError, myfetch } from "./utils";
 import { refresh, updateSummary, type Summary } from "./user.svelte";
 import { getShop } from "./shop.svelte";
+import { type Notification } from "./notification.svelte";
 
 /// The native EventSource is not available in jsdom, so the suite injects a
 /// stand-in factory; the app uses the native one. The seam is the surface
@@ -81,6 +82,67 @@ export function resetHydrated() {
   hydrated = false;
 }
 
+/// A frame listener: invoked by the stream's frame handler with each
+/// `Summary` frame it applies. The general seam the non-Summary refresh
+/// doors build on (ADR-0020): a door registers here and filters for the
+/// notification kinds it re-fetches on.
+export type FrameListener = (frame: Summary) => void;
+
+let frameListeners: FrameListener[] = [];
+
+/// Register a frame listener; the stream's frame handler invokes it with
+/// each `Summary` frame. Returns the unsubscribe function.
+export function onFrame(listener: FrameListener): () => void {
+  frameListeners.push(listener);
+  return () => {
+    const i = frameListeners.indexOf(listener);
+    if (i >= 0) frameListeners.splice(i, 1);
+  };
+}
+
+/// The shared door helper (ADR-0020), built on the frame-listener registry:
+/// invoke `callback` with a frame when it carries a notification of one of
+/// the caller-named `kinds`. A burst of matching frames coalesces into a
+/// single debounced callback — trailing edge, so the callback receives the
+/// burst's last frame, from which the caller reads the affected `Shop` for
+/// scoping. A frame with no matching kind (including a tombstone) is
+/// ignored. Returns the unsubscribe function, which also cancels a pending
+/// burst.
+export function onNotification(
+  kinds: Notification["kind"][],
+  callback: (frame: Summary) => void,
+  debounceMs = 500,
+): () => void {
+  const wanted = new Set(kinds);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = onFrame((frame) => {
+    const matches = Object.values(frame.notifications).some(
+      (n) => n !== null && wanted.has(n.kind),
+    );
+    if (!matches) return;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      callback(frame);
+    }, debounceMs);
+  });
+  return () => {
+    if (timer !== undefined) clearTimeout(timer);
+    off();
+  };
+}
+
+/// The shop-scoping guard the non-Summary refresh doors use: whether a frame
+/// carries a live (non-tombstone) entry for the shop named `id`. A door
+/// re-fetches only when the frame touches the shop it shows, so the owner's
+/// tabs on other shops stay quiet.
+export function frameTouchesShop(
+  frame: Summary,
+  id: number | undefined,
+): boolean {
+  return id != null && frame.shops[String(id)] != null;
+}
+
 class UserStream {
   private es: EventSourceLike | undefined;
   private failedOpens = 0;
@@ -128,7 +190,7 @@ class UserStream {
         this.pending.push(frame);
         return;
       }
-      updateSummary(frame);
+      this.applyFrame(frame);
     };
   }
 
@@ -137,8 +199,15 @@ class UserStream {
   flush() {
     if (this.stopped || this.hydrated) return;
     this.hydrated = true;
-    for (const frame of this.pending) updateSummary(frame);
+    for (const frame of this.pending) this.applyFrame(frame);
     this.pending = [];
+  }
+
+  /// The frame handler: merge the frame into state, then invoke every
+  /// registered frame listener with it.
+  private applyFrame(frame: Summary) {
+    updateSummary(frame);
+    for (const listener of [...frameListeners]) listener(frame);
   }
 
   /// The catch-up snapshot: the full summary the manual refresh uses, so a

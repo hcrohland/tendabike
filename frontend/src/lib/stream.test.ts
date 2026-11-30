@@ -1,45 +1,28 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
-import { markHydrated, resetHydrated, startStream, stopStream } from "./stream";
+import {
+  markHydrated,
+  onFrame,
+  onNotification,
+  resetHydrated,
+  startStream,
+  stopStream,
+} from "./stream";
 import { parts } from "./part";
 import { stateValues } from "./mapable.svelte";
 import { setUser, getUser } from "./user.svelte";
 import { Shop, setShop } from "./shop.svelte";
-import { resp, summary, summaryContent } from "../test/helpers";
+import {
+  FakeES,
+  fakeStreamFactory,
+  notif,
+  resp,
+  summary,
+  summaryContent,
+  theStream,
+} from "../test/helpers";
 import StreamHarness from "../test/StreamHarness.svelte";
-
-/// A stand-in for the native EventSource, which jsdom does not implement.
-/// The stream module takes an injectable factory, so the suite drives the
-/// lifecycle (open/message/error/close) directly.
-class FakeES {
-  static instances: FakeES[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  closed = false;
-  constructor(public url: string) {
-    FakeES.instances.push(this);
-  }
-  close() {
-    this.closed = true;
-  }
-  fireOpen() {
-    this.onopen?.();
-  }
-  fireMessage(data: string) {
-    this.onmessage?.({ data });
-  }
-  fireError() {
-    this.onerror?.();
-  }
-}
-
-const factory = (url: string) => new FakeES(url);
-
-function theStream() {
-  return FakeES.instances[FakeES.instances.length - 1];
-}
 
 describe("stream", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -60,14 +43,14 @@ describe("stream", () => {
   });
 
   it("opens the stream on /api/user/stream", () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     expect(FakeES.instances).toHaveLength(1);
     expect(theStream().url).toBe("/api/user/stream");
   });
 
   it("the first open does not snapshot (the session init's snapshot is parallel with the connect)", () => {
     fetchMock.mockResolvedValue(resp(summaryContent()));
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -75,7 +58,7 @@ describe("stream", () => {
   it("a reconnect re-runs the snapshot fetch", async () => {
     fetchMock.mockResolvedValue(resp({ user: {}, summary: summaryContent() }));
     let seen: Promise<void> | undefined;
-    startStream((p) => (seen = p), factory);
+    startStream((p) => (seen = p), fakeStreamFactory);
     theStream().fireOpen();
     theStream().fireError();
     theStream().fireOpen();
@@ -92,7 +75,7 @@ describe("stream", () => {
         .mockRejectedValueOnce(new Error("network"))
         .mockResolvedValueOnce(resp({ user: {}, summary: summaryContent() }));
       let seen: Promise<void> | undefined;
-      startStream((p) => (seen = p), factory);
+      startStream((p) => (seen = p), fakeStreamFactory);
       theStream().fireOpen();
       theStream().fireError();
       theStream().fireOpen();
@@ -114,7 +97,7 @@ describe("stream", () => {
     try {
       fetchMock.mockRejectedValue(new Error("network"));
       let seen: Promise<void> | undefined;
-      startStream((p) => (seen = p), factory);
+      startStream((p) => (seen = p), fakeStreamFactory);
       theStream().fireOpen();
       theStream().fireError();
       theStream().fireOpen();
@@ -135,7 +118,7 @@ describe("stream", () => {
   it("passes each reconnect snapshot to onSnapshot", async () => {
     fetchMock.mockResolvedValue(resp({ user: {}, summary: summaryContent() }));
     let seen: Promise<void> | undefined;
-    startStream((p) => (seen = p), factory);
+    startStream((p) => (seen = p), fakeStreamFactory);
     theStream().fireOpen();
     expect(seen).toBeUndefined();
     theStream().fireError();
@@ -146,7 +129,7 @@ describe("stream", () => {
   });
 
   it("buffers frames until the initial hydration, then flushes them in order", () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     theStream().fireMessage(
       JSON.stringify(
@@ -165,7 +148,7 @@ describe("stream", () => {
   });
 
   it("merges each stream frame via updateSummary once hydrated", () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     theStream().fireMessage(
@@ -182,7 +165,7 @@ describe("stream", () => {
     // startStream(), so it is a no-op (no active stream yet); the new stream
     // must still end up hydrated, or its frames are buffered forever.
     markHydrated();
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     theStream().fireMessage(
       JSON.stringify(
@@ -195,7 +178,7 @@ describe("stream", () => {
 
   it("a tombstone frame deletes the row it names", () => {
     parts.setMap([summaryContent().parts["1"]]);
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
     theStream().fireMessage(JSON.stringify(summary({ parts: { "1": null } })));
@@ -205,7 +188,7 @@ describe("stream", () => {
 
   it("after 5 consecutive failed opens, probes liveness with GET /api/user/ping", async () => {
     fetchMock.mockResolvedValue(resp(null, 204, true, "No Content"));
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     for (let i = 0; i < 4; i++) theStream().fireError();
     expect(fetchMock).not.toHaveBeenCalledWith("/api/user/ping", undefined);
     theStream().fireError();
@@ -216,7 +199,7 @@ describe("stream", () => {
 
   it("a successful open resets the failed-open counter", async () => {
     fetchMock.mockResolvedValue(resp({ user: {}, summary: summaryContent() }));
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     for (let i = 0; i < 4; i++) theStream().fireError();
     theStream().fireOpen();
     // The open reset the counter, so four more errors stay under the
@@ -236,13 +219,13 @@ describe("stream", () => {
       provider: "strava",
     });
     fetchMock.mockResolvedValue(resp("Unauthorized", 401, false, ""));
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     for (let i = 0; i < 5; i++) theStream().fireError();
     await vi.waitFor(() => expect(getUser()).toBeUndefined());
   });
 
   it("stopStream closes the source and ignores later events", () => {
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     stopStream();
     expect(theStream().closed).toBe(true);
     theStream().fireMessage(
@@ -254,7 +237,7 @@ describe("stream", () => {
   it("the reconnect snapshot mirrors the manual refresh shop scope", async () => {
     fetchMock.mockResolvedValue(resp({ user: {}, summary: summaryContent() }));
     setShop(new Shop({ id: 10, name: "S" }));
-    startStream(() => {}, factory);
+    startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     theStream().fireError();
     theStream().fireOpen();
@@ -303,21 +286,30 @@ describe("stream: reactive to shop state", () => {
 
   it("opens the personal stream for an authenticated user with no shop", () => {
     setUser(testUser());
-    render(StreamHarness, { promise: Promise.resolve(), factory });
+    render(StreamHarness, {
+      promise: Promise.resolve(),
+      factory: fakeStreamFactory,
+    });
     flushSync();
     expect(FakeES.instances).toHaveLength(1);
     expect(theStream().url).toBe("/api/user/stream");
   });
 
   it("never opens a stream for an anonymous session", () => {
-    render(StreamHarness, { promise: Promise.resolve(), factory });
+    render(StreamHarness, {
+      promise: Promise.resolve(),
+      factory: fakeStreamFactory,
+    });
     flushSync();
     expect(FakeES.instances).toHaveLength(0);
   });
 
   it("switches to the shop stream URL when the current shop is set", () => {
     setUser(testUser());
-    render(StreamHarness, { promise: Promise.resolve(), factory });
+    render(StreamHarness, {
+      promise: Promise.resolve(),
+      factory: fakeStreamFactory,
+    });
     flushSync();
     const personal = theStream();
     expect(personal.url).toBe("/api/user/stream");
@@ -333,7 +325,10 @@ describe("stream: reactive to shop state", () => {
   it("switches back to the personal stream URL when the shop is cleared", () => {
     setUser(testUser());
     setShop(new Shop({ id: 10, name: "Velo" }));
-    render(StreamHarness, { promise: Promise.resolve(), factory });
+    render(StreamHarness, {
+      promise: Promise.resolve(),
+      factory: fakeStreamFactory,
+    });
     flushSync();
     const shopStream = theStream();
     expect(shopStream.url).toBe("/api/user/stream?shop=10");
@@ -348,7 +343,10 @@ describe("stream: reactive to shop state", () => {
   it("feeds shop stream frames into the same updateSummary merge", () => {
     setUser(testUser());
     setShop(new Shop({ id: 10, name: "Velo" }));
-    render(StreamHarness, { promise: Promise.resolve(), factory });
+    render(StreamHarness, {
+      promise: Promise.resolve(),
+      factory: fakeStreamFactory,
+    });
     flushSync();
     markHydrated();
     theStream().fireMessage(
@@ -356,5 +354,252 @@ describe("stream: reactive to shop state", () => {
     );
     expect(parts[7]).toBeDefined();
     expect(parts[7].name).toBe("Shop Part");
+  });
+});
+
+/// The frame-listener registry: the stream's frame handler invokes every
+/// registered listener with each `Summary` frame. The general seam the
+/// non-Summary refresh doors build on (ADR-0020).
+describe("stream: frame listeners", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let unregisters: Array<() => void> = [];
+
+  beforeEach(() => {
+    FakeES.instances = [];
+    parts.setMap([]);
+    setUser(undefined);
+    setShop(undefined);
+    resetHydrated();
+    unregisters = [];
+    fetchMock = vi.fn();
+    fetchMock.mockResolvedValue(resp({ user: {}, summary: summary() }));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    stopStream();
+    for (const off of unregisters.splice(0)) off();
+  });
+
+  function register(listener: (frame: any) => void) {
+    unregisters.push(onFrame(listener));
+  }
+
+  it("invokes a registered listener with each frame the stream applies", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const seen: any[] = [];
+    register((frame) => seen.push(frame));
+    const frame = summary({ parts: { "7": { id: 7, name: "Framed" } } });
+    theStream().fireMessage(JSON.stringify(frame));
+    expect(seen).toEqual([frame]);
+  });
+
+  it("invokes every registered listener with the same frame", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const seen1: any[] = [];
+    const seen2: any[] = [];
+    register((frame) => seen1.push(frame));
+    register((frame) => seen2.push(frame));
+    const frame = summary({});
+    theStream().fireMessage(JSON.stringify(frame));
+    expect(seen1).toEqual([frame]);
+    expect(seen2).toEqual([frame]);
+  });
+
+  it("the unsubscribe function stops the listener", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const seen: any[] = [];
+    const off = onFrame((frame) => seen.push(frame));
+    theStream().fireMessage(JSON.stringify(summary({})));
+    expect(seen).toHaveLength(1);
+    off();
+    theStream().fireMessage(JSON.stringify(summary({})));
+    expect(seen).toHaveLength(1);
+  });
+
+  it("a listener receives the frames the flush applies after hydration", () => {
+    // A change that lands while the initial snapshot is in flight must not
+    // be lost to the refresh doors: the buffered frame is a frame, and the
+    // flush applies it through the same handler.
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    const seen: any[] = [];
+    register((frame) => seen.push(frame));
+    const frame = summary({
+      notifications: { "1": { id: "1", kind: "sub_response" } },
+    });
+    theStream().fireMessage(JSON.stringify(frame));
+    expect(seen).toHaveLength(0);
+    markHydrated();
+    expect(seen).toEqual([frame]);
+  });
+});
+
+/// The shared door helper (ADR-0020): built on the frame-listener registry,
+/// it filters frames by the caller-named notification kinds, coalesces a
+/// burst of matching frames into one debounced callback, and passes the
+/// trailing frame to it so the caller can read the frame's `Shop` for
+/// scoping.
+describe("stream: shared door helper (onNotification)", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let unregisters: Array<() => void> = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeES.instances = [];
+    parts.setMap([]);
+    setUser(undefined);
+    setShop(undefined);
+    resetHydrated();
+    unregisters = [];
+    fetchMock = vi.fn();
+    fetchMock.mockResolvedValue(resp({ user: {}, summary: summary() }));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    stopStream();
+    for (const off of unregisters.splice(0)) off();
+    vi.useRealTimers();
+  });
+
+  function fireFrame(frame: any) {
+    theStream().fireMessage(JSON.stringify(frame));
+  }
+
+  it("fires the callback, debounced, with a frame carrying a wanted notification kind", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    const frame = summary({
+      notifications: {
+        "1": notif("1", "sub_response", { lifecycle: "transient" }),
+      },
+    });
+    fireFrame(frame);
+    // Not before the debounce window elapses.
+    expect(cb).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenCalledWith(frame);
+  });
+
+  it("ignores a frame whose notifications carry no wanted kind", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    fireFrame(
+      summary({
+        notifications: {
+          "1": notif("1", "sub_request", { lifecycle: "transient" }),
+          "2": notif("2", "part_registered", { lifecycle: "transient" }),
+        },
+      }),
+    );
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it("ignores a frame carrying only a notification tombstone", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    fireFrame(summary({ notifications: { "1": null } }));
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it("coalesces a burst of matching frames into one callback, with the trailing frame", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_request", "sub_cancelled"], cb));
+    // A burst: approving several requests at once lands as separate frames.
+    const first = summary({
+      notifications: {
+        "1": notif("1", "sub_request", { lifecycle: "transient" }),
+      },
+      shops: { "10": { id: 10, name: "S" } },
+    });
+    const trailing = summary({
+      notifications: {
+        "3": notif("3", "sub_cancelled", { lifecycle: "transient" }),
+      },
+      shops: { "10": { id: 10, name: "S" } },
+    });
+    fireFrame(first);
+    fireFrame(trailing);
+    // One callback per burst, not one per frame — and it carries the
+    // trailing frame, the state the caller scopes its re-fetch on.
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenCalledWith(trailing);
+  });
+
+  it("frames apart by more than the debounce window fire one callback each", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    unregisters.push(onNotification(["sub_response"], cb));
+    fireFrame(
+      summary({
+        notifications: {
+          "1": notif("1", "sub_response", { lifecycle: "transient" }),
+        },
+      }),
+    );
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(1);
+    fireFrame(
+      summary({
+        notifications: {
+          "2": notif("2", "sub_response", { lifecycle: "transient" }),
+        },
+      }),
+    );
+    vi.advanceTimersByTime(500);
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it("the unsubscribe cancels a pending burst and stops listening", () => {
+    startStream(() => {}, fakeStreamFactory);
+    theStream().fireOpen();
+    markHydrated();
+    const cb = vi.fn();
+    const off = onNotification(["sub_response"], cb);
+    fireFrame(
+      summary({
+        notifications: {
+          "1": notif("1", "sub_response", { lifecycle: "transient" }),
+        },
+      }),
+    );
+    off();
+    // The pending burst is cancelled, and later frames no longer reach it.
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
+    fireFrame(
+      summary({
+        notifications: {
+          "2": notif("2", "sub_response", { lifecycle: "transient" }),
+        },
+      }),
+    );
+    vi.advanceTimersByTime(500);
+    expect(cb).not.toHaveBeenCalled();
   });
 });

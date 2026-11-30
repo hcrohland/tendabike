@@ -160,7 +160,7 @@ WHERE g.name ILIKE $1
 - **Classes**: `frontend/src/lib/shop.svelte.ts` (`Shop`) and `frontend/src/lib/subscription.ts` (`ShopSubscription`), each with a `mapableState` collection (`shops`, `subscriptions`) updated by the Summary stream.
 - **Shop mode**: `enterShop(shop)` / `exitShop()` swap the active shop in a module-level `$state` and re-fetch; the fetch layer injects the active shop via the `X-Active-Shop` header (ADR-0009), scoping reads to the shop.
 - **Components** (`frontend/src/Shop/`): `Shops.svelte` (tabs: my shops / my subscriptions), `ShopList`/`ShopCard` (cards, part counts, owner info), `ShopSearch` (debounced `/search`), `Subscriptions`/`SubscriptionRow`/`ShopSubscriptions` (subscription tables, approve/reject/unsubscribe), `SubscriptionRequestModal` + `DeleteShop` + `ShopModal` (module-scoped modals opened via start functions, mounted in `Widgets/Actions.svelte`), `Register`/`ShopRegistration` (part registration), `ShopFrame`/`ShopMenu`/`ShopOwnerMenu` (shop-mode chrome).
-- **Cross-component refresh**: `SubscriptionRequestModal` dispatches a `subscription-updated` window `CustomEvent`; `ShopCard` listens and reloads.
+- **Cross-component refresh**: the stream is the single trigger — views re-fetch, debounced, via the shared `onNotification` door helper (`frontend/src/lib/stream.ts`): `ShopCard` on `part_registered`/`part_unregistered`, the shop-scoped subscription list on `sub_request`/`sub_cancelled`, and the per-user subscription collection (view + notification panel) on `sub_response` (ADR-0020).
 
 ## Key files
 

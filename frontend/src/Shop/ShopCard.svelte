@@ -8,6 +8,7 @@
   import type { Shop } from "../lib/shop.svelte";
   import { type UserPublic } from "../lib/user.svelte";
   import { type Map } from "../lib/mapable.svelte";
+  import { frameTouchesShop, onNotification } from "../lib/stream";
 
   interface Props {
     shop: Shop;
@@ -34,21 +35,15 @@
     }
   }
 
-  function handleShopUpdate(event: CustomEvent) {
-    if (event.detail.shopId === shop.id) {
-      loadPartsCount();
-    }
-  }
-
   $effect(() => {
     loadPartsCount();
-    window.addEventListener("shop-updated", handleShopUpdate as EventListener);
-    return () => {
-      window.removeEventListener(
-        "shop-updated",
-        handleShopUpdate as EventListener,
-      );
-    };
+    // The parts count re-fetches, debounced, on a part notification — and
+    // only when the frame's shop is the shop this card shows (user story 8).
+    // Each refresh is a full re-fetch: the frame carries the notification,
+    // not the part.
+    return onNotification(["part_registered", "part_unregistered"], (frame) => {
+      if (frameTouchesShop(frame, shop.id)) loadPartsCount();
+    });
   });
 </script>
 
