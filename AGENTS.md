@@ -33,6 +33,7 @@ SQLx compiles queries against the committed `backend/sqlx/.sqlx/` offline cache.
 - Flow, in order: finish the work → if on `main` or a detached HEAD, create a feature branch from a freshly fetched `main` (`git fetch origin && git switch -c <branch> --no-track origin/main`) → commit optimistically (run `git commit` directly; fix and re-commit on hook failure) → push to the feature branch (`git push -u origin <branch>` — the branch has no upstream yet, so `-u` sets it) → if the work is on an issue, comment on it with the commit SHA.
 - Commit titles name the change; the issue number goes in a `Closes #N` line in the body, one per issue. `Closes #N` auto-closes the issue on merge, so use it in the commit body — do not call the issue API to change the issue's state.
 - Never bypass the pre-commit hook with `--no-verify` or `-n` — make the checks pass instead.
+- Never amend or rebase a pushed commit — it severs the branch from its PR and force-pushes are rejected. Make a follow-up commit instead.
 
 ## Agent skills
 
