@@ -85,7 +85,7 @@
     // The door owns the load: it populates the shared collection (and folds
     // the active subscriptions' shops into the shops collection). The
     // `sub_response` re-fetch is the door's (module-scoped), so this view
-    // only needs the initial load — and the manual refresh button below.
+    // only needs the initial load.
     loadSubscriptions()
       .catch(handleError)
       .finally(() => (loading = false));
@@ -96,15 +96,9 @@
 
 <div class="space-y-6">
   <div>
-    <div class="mb-4 flex items-center justify-between">
-      <h3 class="text-lg font-semibold">
-        {m.shop_my_subscriptions()}
-      </h3>
-
-      <NeutralButton size="sm" onclick={loadSubscriptions}>
-        {m.header_refresh()}
-      </NeutralButton>
-    </div>
+    <h3 class="mb-4 text-lg font-semibold">
+      {m.shop_my_subscriptions()}
+    </h3>
 
     {#if loading}
       <p>{m.loading()}</p>
