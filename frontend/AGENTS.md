@@ -42,6 +42,7 @@
 - Collection updates must use `updateMap()` / `setMap()` / `deleteItem()` on the entity's exported collection (e.g. `parts.updateMap([data])`).
 - Paraglide messages are imported from `paraglide/messages` (relative depth varies by component); translation keys follow the `m.action_name()` pattern.
 - `src/test/setup.ts` restores all mocks in `afterEach` — `vi.stubGlobal` stubs created in `beforeAll` are gone after the first test; create stubs in `beforeEach`.
+- Shared test fixtures live in [`src/test/helpers.ts`](src/test/helpers.ts) (`resp`, `summary`, `FakeES`, …). Add new shared fixtures there, not in the test file.
 - Svelte 5 `bind:value` on a raw `<input type="text">` listens to `input`, not `change` — drive it with `fireEvent.input`. `DateTime.test.ts`'s `fireEvent.change` works only because it targets a flowbite `Input`.
 - **flowbite-svelte Popper/Dropdown in tests**: the trigger fires on `mousedown` (not `click`); open/close is `requestAnimationFrame`-debounced, so fake timers must also fake `rAF` + `performance`; Svelte 5 transitions complete via the Web Animations API (`element.animate` → `onfinish`), which is why `setup.ts` stubs `animate`/`showPopover`. Drive these tests with `vi.advanceTimersByTimeAsync` + `flushSync` in an `async` body.
 - **flowbite `Button` in a `ButtonGroup`** renders at `sm` regardless of its `size` prop (`actualSize = group ? "sm" : size`); per-size padding steps live in `node_modules/flowbite-svelte/dist/buttons/theme.js`.

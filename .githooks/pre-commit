@@ -68,6 +68,12 @@ fi
 if [ "$run_frontend" -eq 1 ]; then
     npm run fmtcheck
     npm run check
+    # Lint only staged frontend files (the existing codebase carries pre-existing
+    # `any` types that a full-tree lint would flag on every commit).
+    staged_frontend=$(printf '%s\n' "$staged_files" | grep -E '^frontend/.*\.(ts|svelte)$' || true)
+    if [ -n "$staged_frontend" ]; then
+        npx eslint $staged_frontend
+    fi
 fi
 
 
