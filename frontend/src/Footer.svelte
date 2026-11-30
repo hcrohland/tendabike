@@ -8,9 +8,9 @@
   <div class="flex items-center justify-between text-sm">
     <nav class="flex gap-4 tb-text-muted">
       <a href="/about" class="hover:underline">{m.footer_about()}</a>
-      <a href="/data-protection" class="hover:underline"
-        >{m.footer_data_protection()}</a
-      >
+      <a href="/data-protection" class="hover:underline">
+        {m.footer_data_protection()}
+      </a>
     </nav>
     <div class="flex items-center gap-3 tb-text-faint">
       <span>© Christoph Rohland 2019-2026</span>
@@ -19,8 +19,10 @@
         target="_blank"
         rel="noopener"
         aria-label="Source Code"
-        class="hover:tb-text-strong"><GithubSolid size="md" /></a
+        class="hover:tb-text-strong"
       >
+        <GithubSolid size="md" />
+      </a>
       {#each getEnabledProviders() as p (p)}
         <a
           href={providerMeta[p].homepage}
@@ -43,8 +45,9 @@
                  padding, so it reads as a chip alongside the Strava badge. -->
             <span
               class="inline-flex items-center rounded bg-tb-200 px-1.5 py-0.5 text-[11px] font-bold text-black dark:bg-white/10 dark:text-white"
-              >intervals.icu</span
             >
+              intervals.icu
+            </span>
           {/if}
         </a>
       {/each}
