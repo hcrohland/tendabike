@@ -1,13 +1,23 @@
 # Database changes
 
-Schema migrations are rare and high-stakes. The frequent case stays in
-`AGENTS.md`: a query change → `cargo sqlx prepare` (refresh the offline cache so
-it compiles); a new migration → `cargo sqlx migrate run`. This file is the
-disclosure target for the collision case and the rules that govern it.
+This file is the disclosure target for the whole DB-change workflow: the frequent
+cases below, the rules that govern them, and the collision case.
 
 A migration's version is its filename prefix: the **date** in front, an
 **ordering serial** behind (e.g. `20261115` + `151216`). `cargo sqlx migrate add`
 always mints the newest version.
+
+## The workflow
+
+Two cases:
+
+- **Query change (no schema change):** edit the query, then `cargo sqlx prepare`
+  to refresh the offline cache. Verify with `cargo sqlx prepare --check`.
+- **Schema change (new migration):** `cargo sqlx migrate add <description>` →
+  edit the up/down SQL → `cargo sqlx migrate run` → update any queries the new
+  columns affect → `cargo sqlx prepare`. Verify `cargo sqlx migrate info` shows
+  it installed with no "different checksum" flag and `cargo sqlx prepare --check`
+  passes.
 
 ## The rules
 - A migration is **frozen once applied** — change its behaviour with a new
@@ -17,6 +27,11 @@ always mints the newest version.
 - **Never edit the database by hand, and never reset it.** Every change goes
   through `cargo sqlx migrate` (`run`, `revert`, `add`). `migrate override` is
   off limits.
+- **Never edit the offline cache by hand.** The files in `backend/sqlx/.sqlx/`
+  and their checksums are generated exclusively by `cargo sqlx prepare` —
+  re-run it after a query or schema change. Don't edit a `.sqlx` entry, rename
+  one, or recompute its checksum: if it's stale, `cargo sqlx prepare` rewrites
+  it.
 
 ## Resolve a migration collision
 A **collision** is two migrations that can't both apply under one version — a
