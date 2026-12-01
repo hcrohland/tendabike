@@ -1,3 +1,7 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding many typed contexts (class
+ * constructors, state maps). `any` keeps the builders flexible without
+ * forcing every caller to cast. */
 import { expect, vi } from "vitest";
 import { Activity } from "../lib/activity";
 import { Part } from "../lib/part";
@@ -145,18 +149,20 @@ export function theStream(): FakeES {
   return FakeES.instances[FakeES.instances.length - 1];
 }
 
-/// A stream-frame notification fixture.
+/// A stream-frame notification fixture: the adjacently-tagged kind shape
+/// (`{ kind, data }`), where `data` carries the variant's fields (e.g.
+/// `shop_id` for the shop-scoped kinds).
 export function notif(
   id: string,
   kind: string,
+  data: Record<string, unknown> = {},
   overrides: Partial<any> = {},
 ): any {
   return {
     id,
     recipient: 1,
     lifecycle: "persistent",
-    kind,
-    subject: null,
+    kind: { kind, data },
     state: "new",
     created_at: "2026-01-01T00:00:00Z",
     ...overrides,

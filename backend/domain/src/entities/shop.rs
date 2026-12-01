@@ -38,8 +38,8 @@ use crate::{
 };
 use crate::{
     AttachmentStore, Error, IdKeyed, Notification, NotificationKind, NotificationLifecycle,
-    NotificationStore, NotificationSubject, Part, PartId, PartStore, Session, ShopStore, Summary,
-    TbResult, UserId, UserPublic, UserStore, is_attached, subparts,
+    NotificationStore, Part, PartId, PartStore, Session, ShopStore, Summary, TbResult, UserId,
+    UserPublic, UserStore, is_attached, subparts,
 };
 
 pub mod subscription;
@@ -190,12 +190,13 @@ impl ShopId {
         let notification = Notification::create(
             shop.owner,
             NotificationLifecycle::Transient,
-            NotificationKind::PartRegistered,
-            NotificationSubject::Part(part_id),
+            NotificationKind::PartRegistered {
+                part_id,
+                shop_id: Some(self),
+                shop_name: Some(shop.name.clone()),
+                part_name,
+            },
             None,
-            Some(self),
-            Some(shop.name.clone()),
-            part_name,
             store,
         )
         .await?;
@@ -255,12 +256,13 @@ impl ShopId {
             let notification = Notification::create(
                 recipient,
                 NotificationLifecycle::Transient,
-                NotificationKind::PartUnregistered,
-                NotificationSubject::Part(part_id),
+                NotificationKind::PartUnregistered {
+                    part_id,
+                    shop_id: Some(self),
+                    shop_name: Some(shop.name.clone()),
+                    part_name,
+                },
                 None,
-                Some(self),
-                Some(shop.name.clone()),
-                part_name,
                 store,
             )
             .await?;
@@ -291,12 +293,10 @@ impl ShopId {
             Notification::create(
                 user,
                 NotificationLifecycle::Persistent,
-                NotificationKind::SubResponse,
-                NotificationSubject::Subscription(sub_id),
+                NotificationKind::SubResponse {
+                    subscription_id: sub_id,
+                },
                 Some(welcome),
-                None,
-                None,
-                None,
                 store,
             )
             .await?
@@ -304,12 +304,12 @@ impl ShopId {
             Notification::create(
                 shop.owner,
                 NotificationLifecycle::Persistent,
-                NotificationKind::SubRequest,
-                NotificationSubject::Subscription(sub_id),
+                NotificationKind::SubRequest {
+                    subscription_id: sub_id,
+                    shop_id: Some(self),
+                    shop_name: Some(shop.name.clone()),
+                },
                 message,
-                Some(self),
-                Some(shop.name.clone()),
-                None,
                 store,
             )
             .await?
@@ -338,12 +338,10 @@ impl ShopId {
         let notification = Notification::create(
             subscription.user_id,
             NotificationLifecycle::Persistent,
-            NotificationKind::SubResponse,
-            NotificationSubject::Subscription(sub_id),
+            NotificationKind::SubResponse {
+                subscription_id: sub_id,
+            },
             message,
-            None,
-            None,
-            None,
             store,
         )
         .await?;
@@ -370,12 +368,10 @@ impl ShopId {
         let notification = Notification::create(
             subscription.user_id,
             NotificationLifecycle::Persistent,
-            NotificationKind::SubResponse,
-            NotificationSubject::Subscription(sub_id),
+            NotificationKind::SubResponse {
+                subscription_id: sub_id,
+            },
             message,
-            None,
-            None,
-            None,
             store,
         )
         .await?;
@@ -401,11 +397,11 @@ impl ShopId {
         let notification = Notification::create(
             shop.owner,
             NotificationLifecycle::Persistent,
-            NotificationKind::SubCancelled,
-            NotificationSubject::Subscription(sub_id),
-            None,
-            Some(self),
-            Some(shop.name.clone()),
+            NotificationKind::SubCancelled {
+                subscription_id: sub_id,
+                shop_id: Some(self),
+                shop_name: Some(shop.name.clone()),
+            },
             None,
             store,
         )

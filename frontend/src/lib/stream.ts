@@ -1,7 +1,11 @@
 import { handleError, myfetch } from "./utils";
 import { refresh, updateSummary, type Summary } from "./user.svelte";
 import { getShop } from "./shop.svelte";
-import { type Notification } from "./notification.svelte";
+import {
+  type Notification,
+  type NotificationKind,
+  type NotificationKindName,
+} from "./notification.svelte";
 
 /// The native EventSource is not available in jsdom, so the suite injects a
 /// stand-in factory; the app uses the native one. The seam is the surface
@@ -109,7 +113,7 @@ export function onFrame(listener: FrameListener): () => void {
 /// tombstone) is ignored. Returns the unsubscribe function, which also
 /// cancels a pending burst.
 export function onNotification(
-  kinds: Notification["kind"][],
+  kinds: NotificationKindName[],
   callback: (frame: Summary) => void,
   debounceMs = 500,
 ): () => void {
@@ -117,7 +121,7 @@ export function onNotification(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const off = onFrame((frame) => {
     const matches = Object.values(frame.notifications).some(
-      (n) => n !== null && wanted.has(n.kind),
+      (n) => n !== null && wanted.has(n.kind.kind),
     );
     if (!matches) return;
     if (timer !== undefined) clearTimeout(timer);
@@ -132,8 +136,24 @@ export function onNotification(
   };
 }
 
+/// The shop id a notification is scoped to, if any: the four shop-scoped
+/// kinds carry it in their kind's `data`; the others (sub_response,
+/// stubs_skipped) do not.
+function kindShopId(kind: NotificationKind): number | undefined {
+  switch (kind.kind) {
+    case "sub_request":
+    case "sub_cancelled":
+    case "part_registered":
+    case "part_unregistered":
+      return kind.data.shop_id;
+    case "sub_response":
+    case "stubs_skipped":
+      return undefined;
+  }
+}
+
 /// The shop-scoping guard the non-Summary refresh doors use: whether a frame
-/// carries a notification whose `shop_id` matches the shop named `id`. A door
+/// carries a notification whose shop id matches the shop named `id`. A door
 /// re-fetches only when a notification in the frame touches the shop it
 /// shows, so the owner's tabs on other shops stay quiet.
 export function frameTouchesShop(
@@ -143,7 +163,7 @@ export function frameTouchesShop(
   return (
     id != null &&
     Object.values(frame.notifications).some(
-      (n) => n !== null && n.shop_id === id,
+      (n) => n !== null && kindShopId(n.kind) === id,
     )
   );
 }

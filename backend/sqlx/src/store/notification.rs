@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::{SqlxConn, into_domain, vec_into};
 use tb_domain::{
     Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
-    NotificationStore, NotificationSubject, PartId, ShopId, SubscriptionId, TbResult, UserId,
+    NotificationStore, PartId, ShopId, SubscriptionId, TbResult, UserId,
 };
 
 /// The database's representation of a notification.
@@ -25,30 +25,16 @@ struct DbNotification {
     created_at: OffsetDateTime,
 }
 
-/// Maps a DB row to a domain `Notification`, resolving the subject from the
-/// two nullable id columns.
+/// Maps a DB row to a domain `Notification`, reconstructing the `kind`
+/// variant from the row's `kind` name plus its id/name columns.
 impl From<DbNotification> for Notification {
     fn from(db: DbNotification) -> Self {
-        // The subject is resolved from the two nullable id columns: an
-        // id (in exactly one column) names a subscription or a part; no id
-        // at all is the id-less `StubsSkipped` subject (spec #764) — the
-        // `kind` column is the only producer of that shape.
-        let subject = match (db.subscription_id, db.part_id) {
-            (Some(id), None) => NotificationSubject::Subscription(SubscriptionId::from(id)),
-            (None, Some(id)) => NotificationSubject::Part(PartId::from(id)),
-            (None, None) => NotificationSubject::StubsSkipped,
-            _ => panic!("notification subject must have at most one of subscription_id or part_id"),
-        };
         Self {
             id: db.id.into(),
             recipient: db.recipient.into(),
             lifecycle: db.lifecycle.parse().expect("valid lifecycle"),
-            kind: db.kind.parse().expect("valid kind"),
-            subject,
+            kind: kind_from_row(&db),
             message: db.message,
-            shop_id: db.shop_id.map(ShopId::from),
-            shop_name: db.shop_name,
-            part_name: db.part_name,
             state: db.state.parse().expect("valid state"),
             created_at: db.created_at,
         }
@@ -63,44 +49,137 @@ fn lifecycle_to_str(l: NotificationLifecycle) -> &'static str {
     }
 }
 
-/// Serializes a kind to its DB string.
-fn kind_to_str(k: NotificationKind) -> &'static str {
-    match k {
-        NotificationKind::SubRequest => "sub_request",
-        NotificationKind::SubResponse => "sub_response",
-        NotificationKind::SubCancelled => "sub_cancelled",
-        NotificationKind::PartRegistered => "part_registered",
-        NotificationKind::PartUnregistered => "part_unregistered",
-        NotificationKind::StubsSkipped => "stubs_skipped",
+/// Reconstructs a `NotificationKind` from a DB row: the `kind` column names
+/// the variant, the id/name columns fill in its data.
+fn kind_from_row(db: &DbNotification) -> NotificationKind {
+    match db.kind.as_str() {
+        "sub_request" => NotificationKind::SubRequest {
+            subscription_id: db
+                .subscription_id
+                .map(SubscriptionId::from)
+                .expect("sub_request kind requires subscription_id"),
+            shop_id: db.shop_id.map(ShopId::from),
+            shop_name: db.shop_name.clone(),
+        },
+        "sub_response" => NotificationKind::SubResponse {
+            subscription_id: db
+                .subscription_id
+                .map(SubscriptionId::from)
+                .expect("sub_response kind requires subscription_id"),
+        },
+        "sub_cancelled" => NotificationKind::SubCancelled {
+            subscription_id: db
+                .subscription_id
+                .map(SubscriptionId::from)
+                .expect("sub_cancelled kind requires subscription_id"),
+            shop_id: db.shop_id.map(ShopId::from),
+            shop_name: db.shop_name.clone(),
+        },
+        "part_registered" => NotificationKind::PartRegistered {
+            part_id: db
+                .part_id
+                .map(PartId::from)
+                .expect("part_registered kind requires part_id"),
+            shop_id: db.shop_id.map(ShopId::from),
+            shop_name: db.shop_name.clone(),
+            part_name: db.part_name.clone(),
+        },
+        "part_unregistered" => NotificationKind::PartUnregistered {
+            part_id: db
+                .part_id
+                .map(PartId::from)
+                .expect("part_unregistered kind requires part_id"),
+            shop_id: db.shop_id.map(ShopId::from),
+            shop_name: db.shop_name.clone(),
+            part_name: db.part_name.clone(),
+        },
+        "stubs_skipped" => NotificationKind::StubsSkipped,
+        other => panic!("unknown notification kind: {other}"),
     }
 }
 
-/// Splits a `NotificationSubject` into its two nullable DB columns.
-fn subject_to_cols(subject: &NotificationSubject) -> (Option<i32>, Option<i32>) {
-    match subject {
-        NotificationSubject::Subscription(id) => (Some(i32::from(*id)), None),
-        NotificationSubject::Part(id) => (None, Some(i32::from(*id))),
-        // The id-less subject writes neither id column (spec #764).
-        NotificationSubject::StubsSkipped => (None, None),
+/// The nullable id/name columns a `NotificationKind` writes to (and reads
+/// back from) the row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KindCols {
+    subscription_id: Option<i32>,
+    part_id: Option<i32>,
+    shop_id: Option<i32>,
+    shop_name: Option<String>,
+    part_name: Option<String>,
+}
+
+/// Extracts a `NotificationKind`'s data into its nullable DB columns.
+fn kind_to_cols(kind: &NotificationKind) -> KindCols {
+    match kind {
+        NotificationKind::SubRequest {
+            subscription_id,
+            shop_id,
+            shop_name,
+        } => KindCols {
+            subscription_id: Some(i32::from(*subscription_id)),
+            part_id: None,
+            shop_id: shop_id.map(i32::from),
+            shop_name: shop_name.clone(),
+            part_name: None,
+        },
+        NotificationKind::SubResponse { subscription_id } => KindCols {
+            subscription_id: Some(i32::from(*subscription_id)),
+            part_id: None,
+            shop_id: None,
+            shop_name: None,
+            part_name: None,
+        },
+        NotificationKind::SubCancelled {
+            subscription_id,
+            shop_id,
+            shop_name,
+        } => KindCols {
+            subscription_id: Some(i32::from(*subscription_id)),
+            part_id: None,
+            shop_id: shop_id.map(i32::from),
+            shop_name: shop_name.clone(),
+            part_name: None,
+        },
+        NotificationKind::PartRegistered {
+            part_id,
+            shop_id,
+            shop_name,
+            part_name,
+        }
+        | NotificationKind::PartUnregistered {
+            part_id,
+            shop_id,
+            shop_name,
+            part_name,
+        } => KindCols {
+            subscription_id: None,
+            part_id: Some(i32::from(*part_id)),
+            shop_id: shop_id.map(i32::from),
+            shop_name: shop_name.clone(),
+            part_name: part_name.clone(),
+        },
+        NotificationKind::StubsSkipped => KindCols {
+            subscription_id: None,
+            part_id: None,
+            shop_id: None,
+            shop_name: None,
+            part_name: None,
+        },
     }
 }
 
 #[async_trait::async_trait]
 impl<'c> NotificationStore for SqlxConn<'c> {
-    #[allow(clippy::too_many_arguments)]
     async fn notification_create(
         &mut self,
         recipient: UserId,
         lifecycle: NotificationLifecycle,
         kind: NotificationKind,
-        subject: NotificationSubject,
         message: Option<String>,
-        shop_id: Option<ShopId>,
-        shop_name: Option<String>,
-        part_name: Option<String>,
     ) -> TbResult<Notification> {
         let id = Uuid::now_v7();
-        let (sub_id, part_id) = subject_to_cols(&subject);
+        let cols = kind_to_cols(&kind);
         sqlx::query_as!(
             DbNotification,
             "INSERT INTO notifications (id, recipient, lifecycle, kind, subscription_id, part_id, message, shop_id, shop_name, part_name, state, created_at)
@@ -109,13 +188,13 @@ impl<'c> NotificationStore for SqlxConn<'c> {
             id,
             i32::from(recipient),
             lifecycle_to_str(lifecycle),
-            kind_to_str(kind),
-            sub_id,
-            part_id,
+            kind.to_string(),
+            cols.subscription_id,
+            cols.part_id,
             message,
-            shop_id.map(i32::from),
-            shop_name,
-            part_name
+            cols.shop_id,
+            cols.shop_name,
+            cols.part_name
         )
         .fetch_one(&mut **self.inner())
         .await
@@ -256,64 +335,89 @@ mod tests {
         Uuid::from_str("018f9c2e-4b3a-7000-8000-000000000001").unwrap()
     }
 
-    fn db_notification(subject: NotificationSubject) -> DbNotification {
-        let (sub_id, part_id) = subject_to_cols(&subject);
-        let kind_str = match subject {
-            NotificationSubject::Subscription(_) => "sub_request",
-            NotificationSubject::Part(_) => "part_registered",
-            NotificationSubject::StubsSkipped => "stubs_skipped",
-        };
+    /// Builds a DB row from a `NotificationKind` by writing its data to the
+    /// row's columns (the create path's column extraction), so the row→domain
+    /// mapping is tested against a realistic row.
+    fn db_notification(kind: NotificationKind) -> DbNotification {
+        let cols = kind_to_cols(&kind);
         DbNotification {
             id: uuid(),
             recipient: 1,
             lifecycle: "persistent".to_string(),
-            kind: kind_str.to_string(),
-            subscription_id: sub_id,
-            part_id,
+            kind: kind.to_string(),
+            subscription_id: cols.subscription_id,
+            part_id: cols.part_id,
             message: Some("test".to_string()),
-            shop_id: None,
-            shop_name: None,
-            part_name: None,
+            shop_id: cols.shop_id,
+            shop_name: cols.shop_name,
+            part_name: cols.part_name,
             state: "new".to_string(),
             created_at: date(),
         }
     }
 
     #[test]
-    fn notification_db_roundtrip_subscription_subject() {
-        let subject = NotificationSubject::Subscription(SubscriptionId::from(42));
-        let db = db_notification(subject);
-        let domain = Notification::from(db);
-        assert_eq!(domain.subject, subject);
+    fn notification_db_roundtrip_sub_request() {
+        let kind = NotificationKind::SubRequest {
+            subscription_id: SubscriptionId::from(42),
+            shop_id: Some(ShopId::from(1)),
+            shop_name: Some("Bike Barn".to_string()),
+        };
+        let domain = Notification::from(db_notification(kind.clone()));
+        assert_eq!(domain.kind, kind);
         assert_eq!(domain.recipient, UserId::from(1));
         assert_eq!(domain.lifecycle, NotificationLifecycle::Persistent);
-        assert_eq!(domain.kind, NotificationKind::SubRequest);
         assert_eq!(domain.state, NotificationState::New);
         assert_eq!(domain.message, Some("test".to_string()));
     }
 
     #[test]
-    fn notification_db_roundtrip_part_subject() {
-        let subject = NotificationSubject::Part(PartId::from(7));
-        let mut db = db_notification(subject);
-        db.kind = "part_registered".to_string();
-        let domain = Notification::from(db);
-        assert_eq!(domain.subject, subject);
-        assert_eq!(domain.kind, NotificationKind::PartRegistered);
+    fn notification_db_roundtrip_sub_response() {
+        let kind = NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(7),
+        };
+        let domain = Notification::from(db_notification(kind.clone()));
+        assert_eq!(domain.kind, kind);
+    }
+
+    #[test]
+    fn notification_db_roundtrip_part_registered() {
+        let kind = NotificationKind::PartRegistered {
+            part_id: PartId::from(7),
+            shop_id: Some(ShopId::from(1)),
+            shop_name: Some("Bike Barn".to_string()),
+            part_name: Some("Main Bike".to_string()),
+        };
+        let domain = Notification::from(db_notification(kind.clone()));
+        assert_eq!(domain.kind, kind);
+    }
+
+    #[test]
+    fn notification_db_roundtrip_stubs_skipped() {
+        let domain = Notification::from(db_notification(NotificationKind::StubsSkipped));
+        assert_eq!(domain.kind, NotificationKind::StubsSkipped);
     }
 
     #[test]
     fn notification_db_roundtrip_transient_lifecycle() {
-        let mut db = db_notification(NotificationSubject::Part(PartId::from(7)));
+        let mut db = db_notification(NotificationKind::PartRegistered {
+            part_id: PartId::from(7),
+            shop_id: None,
+            shop_name: None,
+            part_name: None,
+        });
         db.lifecycle = "transient".to_string();
-        db.kind = "part_registered".to_string();
         let domain = Notification::from(db);
         assert_eq!(domain.lifecycle, NotificationLifecycle::Transient);
     }
 
     #[test]
     fn notification_db_roundtrip_seen_state() {
-        let mut db = db_notification(NotificationSubject::Subscription(SubscriptionId::from(42)));
+        let mut db = db_notification(NotificationKind::SubRequest {
+            subscription_id: SubscriptionId::from(42),
+            shop_id: None,
+            shop_name: None,
+        });
         db.state = "seen".to_string();
         let domain = Notification::from(db);
         assert_eq!(domain.state, NotificationState::Seen);
@@ -332,18 +436,6 @@ mod tests {
     }
 
     #[test]
-    fn kind_from_str_roundtrip() {
-        assert_eq!(
-            "sub_request".parse::<NotificationKind>().unwrap(),
-            NotificationKind::SubRequest
-        );
-        assert_eq!(
-            "part_unregistered".parse::<NotificationKind>().unwrap(),
-            NotificationKind::PartUnregistered
-        );
-    }
-
-    #[test]
     fn state_from_str_roundtrip() {
         assert_eq!(
             "new".parse::<NotificationState>().unwrap(),
@@ -356,17 +448,41 @@ mod tests {
     }
 
     #[test]
-    fn subject_to_cols_subscription() {
-        let (sub, part) =
-            subject_to_cols(&NotificationSubject::Subscription(SubscriptionId::from(9)));
-        assert_eq!(sub, Some(9));
-        assert_eq!(part, None);
+    fn kind_to_cols_sub_request() {
+        let cols = kind_to_cols(&NotificationKind::SubRequest {
+            subscription_id: SubscriptionId::from(9),
+            shop_id: Some(ShopId::from(3)),
+            shop_name: Some("Bike Barn".to_string()),
+        });
+        assert_eq!(cols.subscription_id, Some(9));
+        assert_eq!(cols.part_id, None);
+        assert_eq!(cols.shop_id, Some(3));
+        assert_eq!(cols.shop_name.as_deref(), Some("Bike Barn"));
+        assert_eq!(cols.part_name, None);
     }
 
     #[test]
-    fn subject_to_cols_part() {
-        let (sub, part) = subject_to_cols(&NotificationSubject::Part(PartId::from(5)));
-        assert_eq!(sub, None);
-        assert_eq!(part, Some(5));
+    fn kind_to_cols_part_registered() {
+        let cols = kind_to_cols(&NotificationKind::PartRegistered {
+            part_id: PartId::from(5),
+            shop_id: Some(ShopId::from(3)),
+            shop_name: Some("Bike Barn".to_string()),
+            part_name: Some("Main Bike".to_string()),
+        });
+        assert_eq!(cols.subscription_id, None);
+        assert_eq!(cols.part_id, Some(5));
+        assert_eq!(cols.shop_id, Some(3));
+        assert_eq!(cols.shop_name.as_deref(), Some("Bike Barn"));
+        assert_eq!(cols.part_name.as_deref(), Some("Main Bike"));
+    }
+
+    #[test]
+    fn kind_to_cols_stubs_skipped_writes_nothing() {
+        let cols = kind_to_cols(&NotificationKind::StubsSkipped);
+        assert_eq!(cols.subscription_id, None);
+        assert_eq!(cols.part_id, None);
+        assert_eq!(cols.shop_id, None);
+        assert_eq!(cols.shop_name, None);
+        assert_eq!(cols.part_name, None);
     }
 }

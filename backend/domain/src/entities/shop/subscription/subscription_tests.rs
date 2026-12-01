@@ -2,8 +2,8 @@ use super::*;
 use crate::test_support::MockStore;
 use crate::test_support::fixtures::sample_purchase_date;
 use crate::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
-    NotificationSubject, Part, PartId, PartTypeId, Summary, UsageId,
+    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState, Part,
+    PartId, PartTypeId, Summary, UsageId,
 };
 
 /// A canned `Shop` row: the minimal shape the domain logic needs (id, owner,
@@ -56,27 +56,18 @@ fn part_row(id: PartId, owner: UserId) -> Part {
 }
 
 /// A canned `Notification` row for testing.
-#[allow(clippy::too_many_arguments)]
 fn notification_row(
     recipient: UserId,
     lifecycle: NotificationLifecycle,
     kind: NotificationKind,
-    subject: NotificationSubject,
     message: Option<String>,
-    shop_id: Option<ShopId>,
-    shop_name: Option<String>,
-    part_name: Option<String>,
 ) -> Notification {
     Notification {
         id: NotificationId::new(),
         recipient,
         lifecycle,
         kind,
-        subject,
         message,
-        shop_id,
-        shop_name,
-        part_name,
         state: NotificationState::New,
         created_at: sample_purchase_date(),
     }
@@ -121,12 +112,10 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
     let notification = notification_row(
         subscriber,
         NotificationLifecycle::Persistent,
-        NotificationKind::SubResponse,
-        NotificationSubject::Subscription(SubscriptionId::from(1)),
+        NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(1),
+        },
         Some(welcome_clone.clone()),
-        None,
-        None,
-        None,
     );
 
     let mut store = MockStore::new();
@@ -145,32 +134,31 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
     store
         .expect_subscription_approve()
         .returning(move |_, _| Ok(active.clone()));
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, subscriber);
             assert_eq!(lifecycle, NotificationLifecycle::Persistent);
-            assert_eq!(kind, NotificationKind::SubResponse);
             assert_eq!(
-                subject,
-                NotificationSubject::Subscription(SubscriptionId::from(1))
+                kind,
+                NotificationKind::SubResponse {
+                    subscription_id: SubscriptionId::from(1),
+                }
             );
             assert_eq!(message, Some(welcome_clone.clone()));
-            assert_eq!(n_shop_id, None);
-            assert_eq!(n_shop_name, None);
-            assert_eq!(n_part_name, None);
             Ok(notification.clone())
-        },
-    );
+        });
 
     let summary = shop.subscribe(None, subscriber, &mut store).await?;
 
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, subscriber);
     assert_eq!(notification.lifecycle, NotificationLifecycle::Persistent);
-    assert_eq!(notification.kind, NotificationKind::SubResponse);
     assert_eq!(
-        notification.subject,
-        NotificationSubject::Subscription(SubscriptionId::from(1))
+        notification.kind,
+        NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(1),
+        }
     );
     assert_eq!(notification.message, Some(welcome));
     Ok(())
@@ -194,12 +182,12 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
     let notification = notification_row(
         owner,
         NotificationLifecycle::Persistent,
-        NotificationKind::SubRequest,
-        NotificationSubject::Subscription(SubscriptionId::from(1)),
+        NotificationKind::SubRequest {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: Some(shop),
+            shop_name: Some("Bike Barn".to_string()),
+        },
         Some(request_clone.clone()),
-        Some(shop),
-        Some("Bike Barn".to_string()),
-        None,
     );
 
     let mut store = MockStore::new();
@@ -215,23 +203,22 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
     store
         .expect_subscription_create()
         .returning(move |_, _| Ok(pending.clone()));
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, owner);
             assert_eq!(lifecycle, NotificationLifecycle::Persistent);
-            assert_eq!(kind, NotificationKind::SubRequest);
             assert_eq!(
-                subject,
-                NotificationSubject::Subscription(SubscriptionId::from(1))
+                kind,
+                NotificationKind::SubRequest {
+                    subscription_id: SubscriptionId::from(1),
+                    shop_id: Some(shop),
+                    shop_name: Some("Bike Barn".to_string()),
+                }
             );
             assert_eq!(message, Some(request_clone.clone()));
-            // The sub_request carries the shop id + name (no part).
-            assert_eq!(n_shop_id, Some(shop));
-            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
-            assert_eq!(n_part_name, None);
             Ok(notification.clone())
-        },
-    );
+        });
 
     let summary = shop
         .subscribe(Some(request.clone()), subscriber, &mut store)
@@ -240,7 +227,14 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, owner);
     assert_eq!(notification.lifecycle, NotificationLifecycle::Persistent);
-    assert_eq!(notification.kind, NotificationKind::SubRequest);
+    assert_eq!(
+        notification.kind,
+        NotificationKind::SubRequest {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: Some(shop),
+            shop_name: Some("Bike Barn".to_string()),
+        }
+    );
     assert_eq!(notification.message, Some(request));
     // The subscription request names the shop, so it rides in the summary
     // and the frame routes to the shop's stream.
@@ -401,12 +395,10 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
     let notification = notification_row(
         subscriber,
         NotificationLifecycle::Persistent,
-        NotificationKind::SubResponse,
-        NotificationSubject::Subscription(SubscriptionId::from(1)),
+        NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(1),
+        },
         Some("Welcome!".to_string()),
-        None,
-        None,
-        None,
     );
 
     let mut store = MockStore::new();
@@ -425,22 +417,20 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
             SubscriptionStatus::Active,
         ))
     });
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, subscriber);
             assert_eq!(lifecycle, NotificationLifecycle::Persistent);
-            assert_eq!(kind, NotificationKind::SubResponse);
             assert_eq!(
-                subject,
-                NotificationSubject::Subscription(SubscriptionId::from(1))
+                kind,
+                NotificationKind::SubResponse {
+                    subscription_id: SubscriptionId::from(1),
+                }
             );
             assert_eq!(message, Some("Welcome!".to_string()));
-            assert_eq!(n_shop_id, None);
-            assert_eq!(n_shop_name, None);
-            assert_eq!(n_part_name, None);
             Ok(notification.clone())
-        },
-    );
+        });
 
     // Non-owner cannot approve
     let denied = shop
@@ -454,7 +444,12 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
         .await?;
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, subscriber);
-    assert_eq!(notification.kind, NotificationKind::SubResponse);
+    assert_eq!(
+        notification.kind,
+        NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(1),
+        }
+    );
     assert_eq!(notification.message, Some("Welcome!".into()));
     Ok(())
 }
@@ -506,12 +501,10 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
     let notification = notification_row(
         subscriber,
         NotificationLifecycle::Persistent,
-        NotificationKind::SubResponse,
-        NotificationSubject::Subscription(SubscriptionId::from(1)),
+        NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(1),
+        },
         Some("Nope".to_string()),
-        None,
-        None,
-        None,
     );
 
     let mut store = MockStore::new();
@@ -530,29 +523,32 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
             SubscriptionStatus::Rejected,
         ))
     });
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, subscriber);
             assert_eq!(lifecycle, NotificationLifecycle::Persistent);
-            assert_eq!(kind, NotificationKind::SubResponse);
             assert_eq!(
-                subject,
-                NotificationSubject::Subscription(SubscriptionId::from(1))
+                kind,
+                NotificationKind::SubResponse {
+                    subscription_id: SubscriptionId::from(1),
+                }
             );
             assert_eq!(message, Some("Nope".to_string()));
-            assert_eq!(n_shop_id, None);
-            assert_eq!(n_shop_name, None);
-            assert_eq!(n_part_name, None);
             Ok(notification.clone())
-        },
-    );
+        });
 
     let summary = shop
         .reject_subscription(sub.id, Some("Nope".to_string()), owner, &mut store)
         .await?;
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, subscriber);
-    assert_eq!(notification.kind, NotificationKind::SubResponse);
+    assert_eq!(
+        notification.kind,
+        NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(1),
+        }
+    );
     assert_eq!(notification.message, Some("Nope".into()));
     Ok(())
 }
@@ -605,11 +601,11 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
     let notification = notification_row(
         owner,
         NotificationLifecycle::Persistent,
-        NotificationKind::SubCancelled,
-        NotificationSubject::Subscription(SubscriptionId::from(1)),
-        None,
-        Some(shop),
-        Some("Bike Barn".to_string()),
+        NotificationKind::SubCancelled {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: Some(shop),
+            shop_name: Some("Bike Barn".to_string()),
+        },
         None,
     );
 
@@ -634,23 +630,22 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop, owner, "Bike Barn", false)));
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, owner);
             assert_eq!(lifecycle, NotificationLifecycle::Persistent);
-            assert_eq!(kind, NotificationKind::SubCancelled);
             assert_eq!(
-                subject,
-                NotificationSubject::Subscription(SubscriptionId::from(1))
+                kind,
+                NotificationKind::SubCancelled {
+                    subscription_id: SubscriptionId::from(1),
+                    shop_id: Some(shop),
+                    shop_name: Some("Bike Barn".to_string()),
+                }
             );
             assert_eq!(message, None);
-            // The sub_cancelled carries the shop id + name (no part).
-            assert_eq!(n_shop_id, Some(shop));
-            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
-            assert_eq!(n_part_name, None);
             Ok(notification.clone())
-        },
-    );
+        });
 
     // Shop owner cannot cancel
     let denied = shop.cancel_subscription(sub.id, owner, &mut store).await;
@@ -662,7 +657,14 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
         .await?;
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, owner);
-    assert_eq!(notification.kind, NotificationKind::SubCancelled);
+    assert_eq!(
+        notification.kind,
+        NotificationKind::SubCancelled {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: Some(shop),
+            shop_name: Some("Bike Barn".to_string()),
+        }
+    );
     // The subscription cancellation names the shop, so it rides in the
     // summary and the frame reaches the shop's stream.
     assert_eq!(summary.shops.len(), 1);
@@ -687,11 +689,11 @@ async fn subscription_cancel_active_ok() -> TbResult<()> {
     let notification = notification_row(
         owner,
         NotificationLifecycle::Persistent,
-        NotificationKind::SubCancelled,
-        NotificationSubject::Subscription(SubscriptionId::from(1)),
-        None,
-        Some(shop),
-        Some("Bike Barn".to_string()),
+        NotificationKind::SubCancelled {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: Some(shop),
+            shop_name: Some("Bike Barn".to_string()),
+        },
         None,
     );
 
@@ -705,23 +707,34 @@ async fn subscription_cancel_active_ok() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop, owner, "Bike Barn", false)));
-    store.expect_notification_create().returning(
-        move |recipient, _, kind, _, _, n_shop_id, n_shop_name, _| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, _, kind, _| {
             assert_eq!(recipient, owner);
-            assert_eq!(kind, NotificationKind::SubCancelled);
-            // The sub_cancelled carries the shop id + name (no part).
-            assert_eq!(n_shop_id, Some(shop));
-            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
+            assert_eq!(
+                kind,
+                NotificationKind::SubCancelled {
+                    subscription_id: SubscriptionId::from(1),
+                    shop_id: Some(shop),
+                    shop_name: Some("Bike Barn".to_string()),
+                }
+            );
             Ok(notification.clone())
-        },
-    );
+        });
 
     let summary = shop
         .cancel_subscription(sub.id, subscriber, &mut store)
         .await?;
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, owner);
-    assert_eq!(notification.kind, NotificationKind::SubCancelled);
+    assert_eq!(
+        notification.kind,
+        NotificationKind::SubCancelled {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: Some(shop),
+            shop_name: Some("Bike Barn".to_string()),
+        }
+    );
     Ok(())
 }
 

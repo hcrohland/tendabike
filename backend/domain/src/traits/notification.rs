@@ -1,6 +1,5 @@
 use crate::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationSubject,
-    ShopId, TbResult, UserId,
+    Notification, NotificationId, NotificationKind, NotificationLifecycle, TbResult, UserId,
 };
 
 #[async_trait::async_trait]
@@ -10,17 +9,12 @@ pub trait NotificationStore {
     ///
     /// Used by domain operations as a side effect — never called directly by
     /// the user.
-    #[allow(clippy::too_many_arguments)]
     async fn notification_create(
         &mut self,
         recipient: UserId,
         lifecycle: NotificationLifecycle,
         kind: NotificationKind,
-        subject: NotificationSubject,
         message: Option<String>,
-        shop_id: Option<ShopId>,
-        shop_name: Option<String>,
-        part_name: Option<String>,
     ) -> TbResult<Notification>;
 
     /// Reads a notification by id for the given recipient, applying its

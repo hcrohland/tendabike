@@ -18,8 +18,7 @@ use time::OffsetDateTime;
 /// own `tb_domain` imports — this module is the edge's single door.
 pub(crate) use tb_domain::{
     ActTypeId, Activity, ActivityId, Error, Notification, NotificationKind, NotificationLifecycle,
-    NotificationSubject, Part, PartId, PartTypeId, Session, ShopId, Stat, Store, Summary, TbResult,
-    UserId, UserStat,
+    Part, PartId, PartTypeId, Session, ShopId, Stat, Store, Summary, TbResult, UserId, UserStat,
 };
 
 /// The domain types the crate's test modules need — `test_support` and
@@ -138,7 +137,6 @@ pub trait EntityFacade<C: Send + Sync>: Send + Sync {
         recipient: UserId,
         lifecycle: NotificationLifecycle,
         kind: NotificationKind,
-        subject: NotificationSubject,
         message: Option<String>,
         store: &mut C,
     ) -> TbResult<Notification>;
@@ -238,15 +236,11 @@ impl<C: Store + Sync + 'static> EntityFacade<C> for EntityFacadeImpl {
         recipient: UserId,
         lifecycle: NotificationLifecycle,
         kind: NotificationKind,
-        subject: NotificationSubject,
         message: Option<String>,
         store: &mut C,
     ) -> TbResult<Notification> {
         // The provider only mints the id-less stub-skip notice (spec #764).
-        Notification::create(
-            recipient, lifecycle, kind, subject, message, None, None, None, store,
-        )
-        .await
+        Notification::create(recipient, lifecycle, kind, message, store).await
     }
 }
 

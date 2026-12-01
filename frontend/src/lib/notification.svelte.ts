@@ -16,26 +16,52 @@ import { mapableState, stateValues } from "./mapable.svelte";
 import { getUser } from "./user.svelte";
 import { myfetch, handleError } from "./utils";
 
+/// The wire shape of a notification's kind: an adjacently-tagged union where
+/// the `kind` field is the tag and the `data` object carries the variant's
+/// fields (the Rust `#[serde(tag = "kind", content = "data")]` shape). The
+/// id-less `stubs_skipped` variant carries no `data` object.
+export type NotificationKind =
+  | {
+      kind: "sub_request";
+      data: { subscription_id: number; shop_id?: number; shop_name?: string };
+    }
+  | { kind: "sub_response"; data: { subscription_id: number } }
+  | {
+      kind: "sub_cancelled";
+      data: { subscription_id: number; shop_id?: number; shop_name?: string };
+    }
+  | {
+      kind: "part_registered";
+      data: {
+        part_id: number;
+        shop_id?: number;
+        shop_name?: string;
+        part_name?: string;
+      };
+    }
+  | {
+      kind: "part_unregistered";
+      data: {
+        part_id: number;
+        shop_id?: number;
+        shop_name?: string;
+        part_name?: string;
+      };
+    }
+  | { kind: "stubs_skipped" };
+
+/// The `kind` tag of a notification (the discriminant of the kind union).
+export type NotificationKindName = NotificationKind["kind"];
+
 /// The wire shape of a server notification.
 export type Notification = {
   id: string;
   recipient: number;
   lifecycle: "transient" | "persistent";
-  kind:
-    | "sub_request"
-    | "sub_response"
-    | "sub_cancelled"
-    | "part_registered"
-    | "part_unregistered";
-  subject: unknown;
+  kind: NotificationKind;
   message?: string;
   state: "new" | "seen";
   created_at: string;
-  /// The shop the notification is scoped to (present on the four
-  /// shop-scoped kinds).
-  shop_id?: number;
-  shop_name?: string;
-  part_name?: string;
 };
 
 /// A client-only ephemeral toast.

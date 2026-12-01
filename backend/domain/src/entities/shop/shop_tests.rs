@@ -20,27 +20,18 @@ use crate::test_support::{MockStore, mock_session, mock_session_with_shop};
 use part_type_ids::{BIKE, CHAIN, FRONT_WHEEL, REAR_WHEEL};
 
 /// A canned `Notification` row for testing.
-#[allow(clippy::too_many_arguments)]
 fn notification_row(
     recipient: UserId,
     lifecycle: NotificationLifecycle,
     kind: NotificationKind,
-    subject: NotificationSubject,
     message: Option<String>,
-    shop_id: Option<ShopId>,
-    shop_name: Option<String>,
-    part_name: Option<String>,
 ) -> Notification {
     Notification {
         id: NotificationId::new(),
         recipient,
         lifecycle,
         kind,
-        subject,
         message,
-        shop_id,
-        shop_name,
-        part_name,
         state: NotificationState::New,
         created_at: sample_purchase_date(),
     }
@@ -304,28 +295,23 @@ async fn register_part_ok() -> TbResult<()> {
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", false)));
     // The notification side effect.
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, owner);
             assert_eq!(lifecycle, NotificationLifecycle::Transient);
-            assert_eq!(kind, NotificationKind::PartRegistered);
-            assert_eq!(subject, NotificationSubject::Part(bike));
-            assert_eq!(message, None);
-            assert_eq!(n_shop_id, Some(shop_id));
-            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
-            assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
-            Ok(notification_row(
-                recipient,
-                lifecycle,
+            assert_eq!(
                 kind,
-                subject,
-                message,
-                n_shop_id,
-                n_shop_name,
-                n_part_name,
-            ))
-        },
-    );
+                NotificationKind::PartRegistered {
+                    part_id: bike,
+                    shop_id: Some(shop_id),
+                    shop_name: Some("Bike Barn".to_string()),
+                    part_name: Some("Main Bike".to_string()),
+                }
+            );
+            assert_eq!(message, None);
+            Ok(notification_row(recipient, lifecycle, kind, message))
+        });
 
     let session = mock_session(customer);
     let summary = shop_id.register_part(bike, &session, &mut store).await?;
@@ -377,20 +363,11 @@ async fn register_part_cascades_subparts() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, UserId::from(2), "Bike Barn", false)));
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
-            Ok(notification_row(
-                recipient,
-                lifecycle,
-                kind,
-                subject,
-                message,
-                n_shop_id,
-                n_shop_name,
-                n_part_name,
-            ))
-        },
-    );
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
+            Ok(notification_row(recipient, lifecycle, kind, message))
+        });
 
     let session = mock_session(customer);
     let summary = shop_id.register_part(bike, &session, &mut store).await?;
@@ -529,28 +506,23 @@ async fn unregister_part_by_owner() -> TbResult<()> {
                 .collect())
         });
     // The part owner (actor) unregisters: notify the shop owner.
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, shop_owner);
             assert_eq!(lifecycle, NotificationLifecycle::Transient);
-            assert_eq!(kind, NotificationKind::PartUnregistered);
-            assert_eq!(subject, NotificationSubject::Part(bike));
-            assert_eq!(message, None);
-            assert_eq!(n_shop_id, Some(shop_id));
-            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
-            assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
-            Ok(notification_row(
-                recipient,
-                lifecycle,
+            assert_eq!(
                 kind,
-                subject,
-                message,
-                n_shop_id,
-                n_shop_name,
-                n_part_name,
-            ))
-        },
-    );
+                NotificationKind::PartUnregistered {
+                    part_id: bike,
+                    shop_id: Some(shop_id),
+                    shop_name: Some("Bike Barn".to_string()),
+                    part_name: Some("Main Bike".to_string()),
+                }
+            );
+            assert_eq!(message, None);
+            Ok(notification_row(recipient, lifecycle, kind, message))
+        });
 
     let session = mock_session(customer);
     let summary = shop_id.unregister_part(bike, &session, &mut store).await?;
@@ -598,28 +570,23 @@ async fn unregister_part_by_shop_owner() -> TbResult<()> {
                 .map(|p| part_row(p, customer, BIKE, None))
                 .collect())
         });
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
             assert_eq!(recipient, customer);
             assert_eq!(lifecycle, NotificationLifecycle::Transient);
-            assert_eq!(kind, NotificationKind::PartUnregistered);
-            assert_eq!(subject, NotificationSubject::Part(bike));
-            assert_eq!(message, None);
-            assert_eq!(n_shop_id, Some(shop_id));
-            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
-            assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
-            Ok(notification_row(
-                recipient,
-                lifecycle,
+            assert_eq!(
                 kind,
-                subject,
-                message,
-                n_shop_id,
-                n_shop_name,
-                n_part_name,
-            ))
-        },
-    );
+                NotificationKind::PartUnregistered {
+                    part_id: bike,
+                    shop_id: Some(shop_id),
+                    shop_name: Some("Bike Barn".to_string()),
+                    part_name: Some("Main Bike".to_string()),
+                }
+            );
+            assert_eq!(message, None);
+            Ok(notification_row(recipient, lifecycle, kind, message))
+        });
 
     let shop_session = mock_session_with_shop(owner, shop_id);
     let summary = shop_id
@@ -902,20 +869,11 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
     store.expect_attachment_create().returning(Ok);
     store.expect_services_by_part().returning(|_| Ok(vec![]));
     store.expect_usages_update().returning(|_| Ok(0));
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
-            Ok(notification_row(
-                recipient,
-                lifecycle,
-                kind,
-                subject,
-                message,
-                n_shop_id,
-                n_shop_name,
-                n_part_name,
-            ))
-        },
-    );
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
+            Ok(notification_row(recipient, lifecycle, kind, message))
+        });
 
     // Register the bike to the shop (as the customer).
     let cust_session = mock_session(customer);
@@ -1033,20 +991,11 @@ async fn shop_owner_detaches_from_customer_bike() -> TbResult<()> {
         .returning(|_, _, _| Ok(vec![]));
     store.expect_part_update().returning(Ok);
     store.expect_attachment_create().returning(Ok);
-    store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
-            Ok(notification_row(
-                recipient,
-                lifecycle,
-                kind,
-                subject,
-                message,
-                n_shop_id,
-                n_shop_name,
-                n_part_name,
-            ))
-        },
-    );
+    store
+        .expect_notification_create()
+        .returning(move |recipient, lifecycle, kind, message| {
+            Ok(notification_row(recipient, lifecycle, kind, message))
+        });
 
     // Register the bike to the shop (as the customer).
     let cust_session = mock_session(customer);

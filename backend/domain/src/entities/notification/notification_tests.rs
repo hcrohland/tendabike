@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::test_support::{MockStore, fixtures::test_user};
 use crate::{
     Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
-    NotificationSubject, PartId, ShopId, SubscriptionId, Summary, UserId,
+    PartId, ShopId, SubscriptionId, Summary, UserId,
 };
 
 /// A fixed v7-style UUID for test notifications.
@@ -25,12 +25,12 @@ fn persistent_notification() -> Notification {
         id: test_notification_id(),
         recipient: test_user(),
         lifecycle: NotificationLifecycle::Persistent,
-        kind: NotificationKind::SubRequest,
-        subject: NotificationSubject::Subscription(SubscriptionId::from(1)),
+        kind: NotificationKind::SubRequest {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: Some(ShopId::from(1)),
+            shop_name: Some("Bike Barn".to_string()),
+        },
         message: Some("Please approve".to_string()),
-        shop_id: Some(ShopId::from(1)),
-        shop_name: Some("Bike Barn".to_string()),
-        part_name: None,
         state: NotificationState::New,
         created_at: test_created_at(),
     }
@@ -42,12 +42,13 @@ fn transient_notification() -> Notification {
         id: test_notification_id(),
         recipient: test_user(),
         lifecycle: NotificationLifecycle::Transient,
-        kind: NotificationKind::PartRegistered,
-        subject: NotificationSubject::Part(PartId::from(1)),
+        kind: NotificationKind::PartRegistered {
+            part_id: PartId::from(1),
+            shop_id: Some(ShopId::from(1)),
+            shop_name: Some("Bike Barn".to_string()),
+            part_name: Some("Main Bike".to_string()),
+        },
         message: None,
-        shop_id: Some(ShopId::from(1)),
-        shop_name: Some("Bike Barn".to_string()),
-        part_name: Some("Main Bike".to_string()),
         state: NotificationState::New,
         created_at: test_created_at(),
     }
@@ -72,11 +73,20 @@ fn notification_lifecycle_serde_is_lowercase() {
 }
 
 #[test]
-fn notification_kind_serde_is_snake_case() {
-    let kind = serde_json::to_string(&NotificationKind::SubRequest).unwrap();
-    assert_eq!(kind, "\"sub_request\"");
-    let kind = serde_json::to_string(&NotificationKind::PartRegistered).unwrap();
-    assert_eq!(kind, "\"part_registered\"");
+fn notification_kind_serde_is_adjacently_tagged() {
+    let kind = NotificationKind::SubRequest {
+        subscription_id: SubscriptionId::from(1),
+        shop_id: Some(ShopId::from(2)),
+        shop_name: Some("Velo".to_string()),
+    };
+    let json = serde_json::to_string(&kind).unwrap();
+    assert_eq!(
+        json,
+        r#"{"kind":"sub_request","data":{"subscription_id":1,"shop_id":2,"shop_name":"Velo"}}"#
+    );
+    // The data-less variant serializes with no `data` object.
+    let json = serde_json::to_string(&NotificationKind::StubsSkipped).unwrap();
+    assert_eq!(json, r#"{"kind":"stubs_skipped"}"#);
 }
 
 #[test]
@@ -88,53 +98,50 @@ fn notification_state_serde_is_lowercase() {
 }
 
 #[test]
-fn notification_subject_subscription_serde() {
-    let subject = NotificationSubject::Subscription(SubscriptionId::from(42));
-    let json = serde_json::to_string(&subject).unwrap();
-    assert_eq!(json, r#"{"type":"subscription","id":42}"#);
-    let back: NotificationSubject = serde_json::from_str(&json).unwrap();
-    assert_eq!(subject, back);
-}
-
-#[test]
-fn notification_subject_part_serde() {
-    let subject = NotificationSubject::Part(PartId::from(7));
-    let json = serde_json::to_string(&subject).unwrap();
-    assert_eq!(json, r#"{"type":"part","id":7}"#);
-    let back: NotificationSubject = serde_json::from_str(&json).unwrap();
-    assert_eq!(subject, back);
-}
-
-#[test]
-fn notification_wire_roundtrip_preserves_shop_and_part_names() {
-    // A shop-scoped part notification carries all three plain values.
+fn notification_wire_roundtrip_preserves_kind_data() {
+    // A shop-scoped part notification carries the part and shop data in its kind.
     let notification = transient_notification();
     let json = serde_json::to_string(&notification).unwrap();
     let back: Notification = serde_json::from_str(&json).unwrap();
     assert_eq!(notification, back);
-    assert_eq!(back.shop_id, Some(ShopId::from(1)));
-    assert_eq!(back.shop_name.as_deref(), Some("Bike Barn"));
-    assert_eq!(back.part_name.as_deref(), Some("Main Bike"));
+    match &back.kind {
+        NotificationKind::PartRegistered {
+            shop_id,
+            shop_name,
+            part_name,
+            ..
+        } => {
+            assert_eq!(*shop_id, Some(ShopId::from(1)));
+            assert_eq!(shop_name.as_deref(), Some("Bike Barn"));
+            assert_eq!(part_name.as_deref(), Some("Main Bike"));
+        }
+        _ => panic!("expected part_registered kind"),
+    }
 }
 
 #[test]
-fn notification_wire_roundtrip_preserves_absent_shop_and_part_names() {
-    // A non-shop-scoped notification (e.g. sub_response) carries no shop/part
-    // names: the fields serialize as null and round-trip back to None.
-    let mut notification = persistent_notification();
-    notification.kind = NotificationKind::SubResponse;
-    notification.shop_id = None;
-    notification.shop_name = None;
-    notification.part_name = None;
+fn notification_wire_roundtrip_sub_response_carries_no_shop_data() {
+    // A sub_response notification's kind carries no shop/part data.
+    let notification = Notification {
+        id: test_notification_id(),
+        recipient: test_user(),
+        lifecycle: NotificationLifecycle::Persistent,
+        kind: NotificationKind::SubResponse {
+            subscription_id: SubscriptionId::from(1),
+        },
+        message: None,
+        state: NotificationState::New,
+        created_at: test_created_at(),
+    };
     let json = serde_json::to_string(&notification).unwrap();
-    assert!(json.contains("\"shop_id\":null"));
-    assert!(json.contains("\"shop_name\":null"));
-    assert!(json.contains("\"part_name\":null"));
     let back: Notification = serde_json::from_str(&json).unwrap();
     assert_eq!(notification, back);
-    assert_eq!(back.shop_id, None);
-    assert_eq!(back.shop_name, None);
-    assert_eq!(back.part_name, None);
+    match &back.kind {
+        NotificationKind::SubResponse { subscription_id } => {
+            assert_eq!(*subscription_id, SubscriptionId::from(1));
+        }
+        _ => panic!("expected sub_response kind"),
+    }
 }
 
 // --- Tier B: single-entity CRUD over MockStore ---
@@ -381,32 +388,28 @@ async fn notification_create_delegates_to_store() -> crate::TbResult<()> {
     let mut store = MockStore::new();
     let created = persistent_notification();
     let created_for_assert = created.clone();
+    let kind = NotificationKind::SubRequest {
+        subscription_id: SubscriptionId::from(1),
+        shop_id: Some(ShopId::from(1)),
+        shop_name: Some("Bike Barn".to_string()),
+    };
+    let kind_for_check = kind.clone();
     store
         .expect_notification_create()
-        .withf(
-            move |recipient, lifecycle, kind, subject, message, shop_id, shop_name, part_name| {
-                *recipient == test_user()
-                    && *lifecycle == NotificationLifecycle::Persistent
-                    && *kind == NotificationKind::SubRequest
-                    && *subject == NotificationSubject::Subscription(SubscriptionId::from(1))
-                    && message.as_deref() == Some("Please approve")
-                    && *shop_id == Some(ShopId::from(1))
-                    && shop_name.as_deref() == Some("Bike Barn")
-                    && part_name.is_none()
-            },
-        )
+        .withf(move |recipient, lifecycle, kind, message| {
+            *recipient == test_user()
+                && *lifecycle == NotificationLifecycle::Persistent
+                && *kind == kind_for_check
+                && message.as_deref() == Some("Please approve")
+        })
         .times(1)
-        .returning(move |_, _, _, _, _, _, _, _| Ok(created.clone()));
+        .returning(move |_, _, _, _| Ok(created.clone()));
 
     let result = Notification::create(
         test_user(),
         NotificationLifecycle::Persistent,
-        NotificationKind::SubRequest,
-        NotificationSubject::Subscription(SubscriptionId::from(1)),
+        kind,
         Some("Please approve".to_string()),
-        Some(ShopId::from(1)),
-        Some("Bike Barn".to_string()),
-        None,
         &mut store,
     )
     .await?;

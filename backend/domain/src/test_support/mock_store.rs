@@ -23,11 +23,11 @@
 
 use crate::{
     ActTypeId, Activity, ActivityId, ActivityStore, Attachment, AttachmentStore, Notification,
-    NotificationId, NotificationKind, NotificationLifecycle, NotificationStore,
-    NotificationSubject, OnboardingStatus, Part, PartId, PartNote, PartNoteId, PartNoteStore,
-    PartStore, PartTypeId, Service, ServiceId, ServicePlan, ServicePlanId, ServicePlanStore,
-    ServiceStore, Shop, ShopId, ShopStore, ShopSubscription, Store, SubscriptionId,
-    SubscriptionStatus, TbResult, Usage, UsageId, UsageStore, User, UserId, UserStore,
+    NotificationId, NotificationKind, NotificationLifecycle, NotificationStore, OnboardingStatus,
+    Part, PartId, PartNote, PartNoteId, PartNoteStore, PartStore, PartTypeId, Service, ServiceId,
+    ServicePlan, ServicePlanId, ServicePlanStore, ServiceStore, Shop, ShopId, ShopStore,
+    ShopSubscription, Store, SubscriptionId, SubscriptionStatus, TbResult, Usage, UsageId,
+    UsageStore, User, UserId, UserStore,
 };
 use time::OffsetDateTime;
 
@@ -290,11 +290,7 @@ mockall::mock! {
             recipient: UserId,
             lifecycle: NotificationLifecycle,
             kind: NotificationKind,
-            subject: NotificationSubject,
             message: Option<String>,
-            shop_id: Option<ShopId>,
-            shop_name: Option<String>,
-            part_name: Option<String>,
         ) -> TbResult<Notification>;
         async fn notification_read(
             &mut self,

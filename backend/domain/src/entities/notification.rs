@@ -55,18 +55,10 @@ pub struct Notification {
     pub recipient: UserId,
     /// The lifecycle: decides what a read does
     pub lifecycle: NotificationLifecycle,
-    /// The kind of notification
+    /// The kind of notification: carries the entity/shop/part data inline
     pub kind: NotificationKind,
-    /// The subject reference (subscription or part)
-    pub subject: NotificationSubject,
     /// Optional user-generated text (e.g. a rejection reply)
     pub message: Option<String>,
-    /// The shop this notification is about (shop-scoped kinds only): the id
-    pub shop_id: Option<ShopId>,
-    /// The shop this notification is about (shop-scoped kinds only): the name
-    pub shop_name: Option<String>,
-    /// The part this notification is about (part kinds only): the name
-    pub part_name: Option<String>,
     /// The read state
     pub state: NotificationState,
     /// When the notification was created
@@ -171,20 +163,38 @@ impl std::str::FromStr for NotificationLifecycle {
     }
 }
 
-/// The kind of notification.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// The kind of notification: the entity/shop/part data rides the variant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum NotificationKind {
     /// A subscription request was made.
-    SubRequest,
+    SubRequest {
+        subscription_id: SubscriptionId,
+        shop_id: Option<ShopId>,
+        shop_name: Option<String>,
+    },
     /// A subscription request was responded to (approved or rejected).
-    SubResponse,
+    SubResponse { subscription_id: SubscriptionId },
     /// A subscription was cancelled.
-    SubCancelled,
+    SubCancelled {
+        subscription_id: SubscriptionId,
+        shop_id: Option<ShopId>,
+        shop_name: Option<String>,
+    },
     /// A part was registered to a shop.
-    PartRegistered,
+    PartRegistered {
+        part_id: PartId,
+        shop_id: Option<ShopId>,
+        shop_name: Option<String>,
+        part_name: Option<String>,
+    },
     /// A part was unregistered from a shop.
-    PartUnregistered,
+    PartUnregistered {
+        part_id: PartId,
+        shop_id: Option<ShopId>,
+        shop_name: Option<String>,
+        part_name: Option<String>,
+    },
     /// Stub activities (Strava-sourced, no data) were skipped during a sync
     /// (spec #764): the `message` carries the skip count.
     StubsSkipped,
@@ -193,42 +203,14 @@ pub enum NotificationKind {
 impl std::fmt::Display for NotificationKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::SubRequest => write!(f, "sub_request"),
-            Self::SubResponse => write!(f, "sub_response"),
-            Self::SubCancelled => write!(f, "sub_cancelled"),
-            Self::PartRegistered => write!(f, "part_registered"),
-            Self::PartUnregistered => write!(f, "part_unregistered"),
+            Self::SubRequest { .. } => write!(f, "sub_request"),
+            Self::SubResponse { .. } => write!(f, "sub_response"),
+            Self::SubCancelled { .. } => write!(f, "sub_cancelled"),
+            Self::PartRegistered { .. } => write!(f, "part_registered"),
+            Self::PartUnregistered { .. } => write!(f, "part_unregistered"),
             Self::StubsSkipped => write!(f, "stubs_skipped"),
         }
     }
-}
-
-impl std::str::FromStr for NotificationKind {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "sub_request" => Ok(Self::SubRequest),
-            "sub_response" => Ok(Self::SubResponse),
-            "sub_cancelled" => Ok(Self::SubCancelled),
-            "part_registered" => Ok(Self::PartRegistered),
-            "part_unregistered" => Ok(Self::PartUnregistered),
-            "stubs_skipped" => Ok(Self::StubsSkipped),
-            _ => Err(format!("unknown kind: {s}")),
-        }
-    }
-}
-
-/// The subject of a notification: the entity it refers to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", content = "id", rename_all = "snake_case")]
-pub enum NotificationSubject {
-    /// The notification refers to a subscription.
-    Subscription(SubscriptionId),
-    /// The notification refers to a part.
-    Part(PartId),
-    /// An id-less subject (spec #764): the stub-skip notification refers to
-    /// no single entity — the `message` carries the skip count.
-    StubsSkipped,
 }
 
 /// The read state of a notification.
@@ -283,22 +265,15 @@ impl Notification {
     /// a notification (ADR-0012) — notification creation lives here, not in
     /// the calling entity. `pub` (not `pub(crate)`) because a provider's
     /// entity-op door forwards to it (the icu stub-skip notice, spec #764).
-    #[allow(clippy::too_many_arguments)]
     pub async fn create(
         recipient: UserId,
         lifecycle: NotificationLifecycle,
         kind: NotificationKind,
-        subject: NotificationSubject,
         message: Option<String>,
-        shop_id: Option<ShopId>,
-        shop_name: Option<String>,
-        part_name: Option<String>,
         store: &mut impl NotificationStore,
     ) -> TbResult<Notification> {
         store
-            .notification_create(
-                recipient, lifecycle, kind, subject, message, shop_id, shop_name, part_name,
-            )
+            .notification_create(recipient, lifecycle, kind, message)
             .await
     }
 
