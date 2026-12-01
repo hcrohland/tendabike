@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::{SqlxConn, into_domain, vec_into};
 use tb_domain::{
     Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
-    NotificationStore, NotificationSubject, PartId, SubscriptionId, TbResult, UserId,
+    NotificationStore, NotificationSubject, PartId, ShopId, SubscriptionId, TbResult, UserId,
 };
 
 /// The database's representation of a notification.
@@ -18,6 +18,9 @@ struct DbNotification {
     subscription_id: Option<i32>,
     part_id: Option<i32>,
     message: Option<String>,
+    shop_id: Option<i32>,
+    shop_name: Option<String>,
+    part_name: Option<String>,
     state: String,
     created_at: OffsetDateTime,
 }
@@ -43,6 +46,9 @@ impl From<DbNotification> for Notification {
             kind: db.kind.parse().expect("valid kind"),
             subject,
             message: db.message,
+            shop_id: db.shop_id.map(ShopId::from),
+            shop_name: db.shop_name,
+            part_name: db.part_name,
             state: db.state.parse().expect("valid state"),
             created_at: db.created_at,
         }
@@ -81,6 +87,7 @@ fn subject_to_cols(subject: &NotificationSubject) -> (Option<i32>, Option<i32>) 
 
 #[async_trait::async_trait]
 impl<'c> NotificationStore for SqlxConn<'c> {
+    #[allow(clippy::too_many_arguments)]
     async fn notification_create(
         &mut self,
         recipient: UserId,
@@ -88,13 +95,16 @@ impl<'c> NotificationStore for SqlxConn<'c> {
         kind: NotificationKind,
         subject: NotificationSubject,
         message: Option<String>,
+        shop_id: Option<ShopId>,
+        shop_name: Option<String>,
+        part_name: Option<String>,
     ) -> TbResult<Notification> {
         let id = Uuid::now_v7();
         let (sub_id, part_id) = subject_to_cols(&subject);
         sqlx::query_as!(
             DbNotification,
-            "INSERT INTO notifications (id, recipient, lifecycle, kind, subscription_id, part_id, message, state, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 'new', now())
+            "INSERT INTO notifications (id, recipient, lifecycle, kind, subscription_id, part_id, message, shop_id, shop_name, part_name, state, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'new', now())
              RETURNING *",
             id,
             i32::from(recipient),
@@ -102,7 +112,10 @@ impl<'c> NotificationStore for SqlxConn<'c> {
             kind_to_str(kind),
             sub_id,
             part_id,
-            message
+            message,
+            shop_id.map(i32::from),
+            shop_name,
+            part_name
         )
         .fetch_one(&mut **self.inner())
         .await
@@ -258,6 +271,9 @@ mod tests {
             subscription_id: sub_id,
             part_id,
             message: Some("test".to_string()),
+            shop_id: None,
+            shop_name: None,
+            part_name: None,
             state: "new".to_string(),
             created_at: date(),
         }

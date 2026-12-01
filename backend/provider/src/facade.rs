@@ -242,7 +242,12 @@ impl<C: Store + Sync + 'static> EntityFacade<C> for EntityFacadeImpl {
         message: Option<String>,
         store: &mut C,
     ) -> TbResult<Notification> {
-        Notification::create(recipient, lifecycle, kind, subject, message, store).await
+        // The provider only mints the id-less stub-skip notice (spec #764),
+        // which is not shop-scoped: no shop/part names ride it.
+        Notification::create(
+            recipient, lifecycle, kind, subject, message, None, None, None, store,
+        )
+        .await
     }
 }
 

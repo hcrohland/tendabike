@@ -35,6 +35,9 @@ fn notification() -> Notification {
         kind: NotificationKind::StubsSkipped,
         subject: NotificationSubject::StubsSkipped,
         message: Some("1".to_string()),
+        shop_id: None,
+        shop_name: None,
+        part_name: None,
         state: NotificationState::New,
         created_at: OffsetDateTime::UNIX_EPOCH,
     }

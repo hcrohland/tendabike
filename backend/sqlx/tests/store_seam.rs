@@ -874,6 +874,9 @@ async fn notification_create_roundtrip() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationKind::SubRequest,
                 subject,
                 Some("Please approve".to_string()),
+                Some(tb_domain::ShopId::from(1)),
+                Some("Bike Barn".to_string()),
+                None,
             )
             .await?;
 
@@ -885,6 +888,9 @@ async fn notification_create_roundtrip() -> tb_domain::TbResult<()> {
         assert_eq!(notif.kind, tb_domain::NotificationKind::SubRequest);
         assert_eq!(notif.subject, subject);
         assert_eq!(notif.message, Some("Please approve".to_string()));
+        assert_eq!(notif.shop_id, Some(tb_domain::ShopId::from(1)));
+        assert_eq!(notif.shop_name.as_deref(), Some("Bike Barn"));
+        assert_eq!(notif.part_name, None);
         assert_eq!(notif.state, tb_domain::NotificationState::New);
 
         Ok(())
@@ -906,6 +912,9 @@ async fn notification_read_persistent_marks_seen() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationKind::SubResponse,
                 tb_domain::NotificationSubject::Subscription(tb_domain::SubscriptionId::from(1)),
                 Some("Welcome!".to_string()),
+                None,
+                None,
+                None,
             )
             .await?;
 
@@ -940,6 +949,9 @@ async fn notification_read_transient_deletes_row() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationKind::PartRegistered,
                 tb_domain::NotificationSubject::Part(PartId::from(1)),
                 None,
+                None,
+                None,
+                None,
             )
             .await?;
 
@@ -973,6 +985,9 @@ async fn notification_read_all_mixed_lifecycles() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationKind::SubRequest,
                 tb_domain::NotificationSubject::Subscription(tb_domain::SubscriptionId::from(1)),
                 None,
+                None,
+                None,
+                None,
             )
             .await?;
         let transient = store
@@ -981,6 +996,9 @@ async fn notification_read_all_mixed_lifecycles() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered,
                 tb_domain::NotificationSubject::Part(PartId::from(1)),
+                None,
+                None,
+                None,
                 None,
             )
             .await?;
@@ -1028,6 +1046,9 @@ async fn notification_all_for_user_is_pure_read() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationKind::SubRequest,
                 tb_domain::NotificationSubject::Subscription(tb_domain::SubscriptionId::from(1)),
                 None,
+                None,
+                None,
+                None,
             )
             .await?;
         let n2 = store
@@ -1036,6 +1057,9 @@ async fn notification_all_for_user_is_pure_read() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered,
                 tb_domain::NotificationSubject::Part(PartId::from(1)),
+                None,
+                None,
+                None,
                 None,
             )
             .await?;
@@ -1092,6 +1116,9 @@ async fn notification_delete_removes_row() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationKind::SubRequest,
                 tb_domain::NotificationSubject::Subscription(tb_domain::SubscriptionId::from(1)),
                 None,
+                None,
+                None,
+                None,
             )
             .await?;
 
@@ -1121,6 +1148,9 @@ async fn notification_delete_non_recipient_returns_none() -> tb_domain::TbResult
                 tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest,
                 tb_domain::NotificationSubject::Subscription(tb_domain::SubscriptionId::from(1)),
+                None,
+                None,
+                None,
                 None,
             )
             .await?;

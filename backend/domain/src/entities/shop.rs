@@ -177,6 +177,9 @@ impl ShopId {
 
         // Register the parts to the shop
         let parts = Part::register_to_shop(self, parts, store).await?;
+        // The top-level part is last in the list; its name rides the
+        // notification as a plain value.
+        let part_name = parts.last().map(|p| p.name.clone());
 
         let mut summary = Summary::default();
         summary.parts.upsert_all(parts);
@@ -190,6 +193,9 @@ impl ShopId {
             NotificationKind::PartRegistered,
             NotificationSubject::Part(part_id),
             None,
+            Some(self),
+            Some(shop.name.clone()),
+            part_name,
             store,
         )
         .await?;
@@ -226,11 +232,12 @@ impl ShopId {
         let parts = Part::unregister_from_shop(parts, store).await?;
         // The top-level part is last in the list (parts_for_register pushes
         // subparts first, then the top-level part). Its owner is the part
-        // owner.
+        // owner; its name rides the notification as a plain value.
         let part_owner = parts
             .last()
             .map(|p| p.owner)
             .ok_or_else(|| Error::AnyFailure(anyhow::anyhow!("no parts to unregister")))?;
+        let part_name = parts.last().map(|p| p.name.clone());
 
         let mut summary = Summary::default();
         summary.parts.upsert_all(parts);
@@ -251,6 +258,9 @@ impl ShopId {
                 NotificationKind::PartUnregistered,
                 NotificationSubject::Part(part_id),
                 None,
+                Some(self),
+                Some(shop.name.clone()),
+                part_name,
                 store,
             )
             .await?;
@@ -284,6 +294,9 @@ impl ShopId {
                 NotificationKind::SubResponse,
                 NotificationSubject::Subscription(sub_id),
                 Some(welcome),
+                None,
+                None,
+                None,
                 store,
             )
             .await?
@@ -294,6 +307,9 @@ impl ShopId {
                 NotificationKind::SubRequest,
                 NotificationSubject::Subscription(sub_id),
                 message,
+                Some(self),
+                Some(shop.name.clone()),
+                None,
                 store,
             )
             .await?
@@ -325,6 +341,9 @@ impl ShopId {
             NotificationKind::SubResponse,
             NotificationSubject::Subscription(sub_id),
             message,
+            None,
+            None,
+            None,
             store,
         )
         .await?;
@@ -354,6 +373,9 @@ impl ShopId {
             NotificationKind::SubResponse,
             NotificationSubject::Subscription(sub_id),
             message,
+            None,
+            None,
+            None,
             store,
         )
         .await?;
@@ -381,6 +403,9 @@ impl ShopId {
             NotificationLifecycle::Persistent,
             NotificationKind::SubCancelled,
             NotificationSubject::Subscription(sub_id),
+            None,
+            Some(self),
+            Some(shop.name.clone()),
             None,
             store,
         )

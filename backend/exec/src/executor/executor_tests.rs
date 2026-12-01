@@ -708,6 +708,9 @@ pub(crate) fn summary_with_notification(recipient: UserId) -> Summary {
         kind: NotificationKind::SubRequest,
         subject: NotificationSubject::Subscription(SubscriptionId::from(1)),
         message: None,
+        shop_id: None,
+        shop_name: None,
+        part_name: None,
         state: NotificationState::New,
         created_at: sample_purchase_date(),
     };
@@ -758,6 +761,9 @@ pub(crate) fn notification_part_registered(recipient: UserId) -> Notification {
         kind: NotificationKind::PartRegistered,
         subject: NotificationSubject::Part(PartId::from(1)),
         message: None,
+        shop_id: None,
+        shop_name: None,
+        part_name: None,
         state: NotificationState::New,
         created_at: sample_purchase_date(),
     }

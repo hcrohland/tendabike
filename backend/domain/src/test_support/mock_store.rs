@@ -292,6 +292,9 @@ mockall::mock! {
             kind: NotificationKind,
             subject: NotificationSubject,
             message: Option<String>,
+            shop_id: Option<ShopId>,
+            shop_name: Option<String>,
+            part_name: Option<String>,
         ) -> TbResult<Notification>;
         async fn notification_read(
             &mut self,

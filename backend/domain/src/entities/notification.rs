@@ -34,7 +34,9 @@
 //! `notifications`): the operation's transaction creates the row and adds it
 //! to the returned `Summary`, like any other side effect.
 
-use crate::{Error, IdKeyed, NotificationStore, PartId, SubscriptionId, Summary, TbResult, UserId};
+use crate::{
+    Error, IdKeyed, NotificationStore, PartId, ShopId, SubscriptionId, Summary, TbResult, UserId,
+};
 use derive_more::{Display, From, Into};
 use serde_derive::{Deserialize, Serialize};
 use serde_with::serde_as;
@@ -59,6 +61,12 @@ pub struct Notification {
     pub subject: NotificationSubject,
     /// Optional user-generated text (e.g. a rejection reply)
     pub message: Option<String>,
+    /// The shop this notification is about (shop-scoped kinds only): the id
+    pub shop_id: Option<ShopId>,
+    /// The shop this notification is about (shop-scoped kinds only): the name
+    pub shop_name: Option<String>,
+    /// The part this notification is about (part kinds only): the name
+    pub part_name: Option<String>,
     /// The read state
     pub state: NotificationState,
     /// When the notification was created
@@ -275,16 +283,22 @@ impl Notification {
     /// a notification (ADR-0012) — notification creation lives here, not in
     /// the calling entity. `pub` (not `pub(crate)`) because a provider's
     /// entity-op door forwards to it (the icu stub-skip notice, spec #764).
+    #[allow(clippy::too_many_arguments)]
     pub async fn create(
         recipient: UserId,
         lifecycle: NotificationLifecycle,
         kind: NotificationKind,
         subject: NotificationSubject,
         message: Option<String>,
+        shop_id: Option<ShopId>,
+        shop_name: Option<String>,
+        part_name: Option<String>,
         store: &mut impl NotificationStore,
     ) -> TbResult<Notification> {
         store
-            .notification_create(recipient, lifecycle, kind, subject, message)
+            .notification_create(
+                recipient, lifecycle, kind, subject, message, shop_id, shop_name, part_name,
+            )
             .await
     }
 

@@ -20,12 +20,16 @@ use crate::test_support::{MockStore, mock_session, mock_session_with_shop};
 use part_type_ids::{BIKE, CHAIN, FRONT_WHEEL, REAR_WHEEL};
 
 /// A canned `Notification` row for testing.
+#[allow(clippy::too_many_arguments)]
 fn notification_row(
     recipient: UserId,
     lifecycle: NotificationLifecycle,
     kind: NotificationKind,
     subject: NotificationSubject,
     message: Option<String>,
+    shop_id: Option<ShopId>,
+    shop_name: Option<String>,
+    part_name: Option<String>,
 ) -> Notification {
     Notification {
         id: NotificationId::new(),
@@ -34,6 +38,9 @@ fn notification_row(
         kind,
         subject,
         message,
+        shop_id,
+        shop_name,
+        part_name,
         state: NotificationState::New,
         created_at: sample_purchase_date(),
     }
@@ -298,14 +305,25 @@ async fn register_part_ok() -> TbResult<()> {
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", false)));
     // The notification side effect.
     store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message| {
+        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
             assert_eq!(recipient, owner);
             assert_eq!(lifecycle, NotificationLifecycle::Transient);
             assert_eq!(kind, NotificationKind::PartRegistered);
             assert_eq!(subject, NotificationSubject::Part(bike));
             assert_eq!(message, None);
+            // The notification carries the shop id + name and the part name.
+            assert_eq!(n_shop_id, Some(shop_id));
+            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
+            assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
             Ok(notification_row(
-                recipient, lifecycle, kind, subject, message,
+                recipient,
+                lifecycle,
+                kind,
+                subject,
+                message,
+                n_shop_id,
+                n_shop_name,
+                n_part_name,
             ))
         },
     );
@@ -361,9 +379,16 @@ async fn register_part_cascades_subparts() -> TbResult<()> {
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, UserId::from(2), "Bike Barn", false)));
     store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message| {
+        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
             Ok(notification_row(
-                recipient, lifecycle, kind, subject, message,
+                recipient,
+                lifecycle,
+                kind,
+                subject,
+                message,
+                n_shop_id,
+                n_shop_name,
+                n_part_name,
             ))
         },
     );
@@ -506,14 +531,25 @@ async fn unregister_part_by_owner() -> TbResult<()> {
         });
     // The part owner (actor) unregisters: notify the shop owner.
     store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message| {
+        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
             assert_eq!(recipient, shop_owner);
             assert_eq!(lifecycle, NotificationLifecycle::Transient);
             assert_eq!(kind, NotificationKind::PartUnregistered);
             assert_eq!(subject, NotificationSubject::Part(bike));
             assert_eq!(message, None);
+            // The notification carries the shop id + name and the part name.
+            assert_eq!(n_shop_id, Some(shop_id));
+            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
+            assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
             Ok(notification_row(
-                recipient, lifecycle, kind, subject, message,
+                recipient,
+                lifecycle,
+                kind,
+                subject,
+                message,
+                n_shop_id,
+                n_shop_name,
+                n_part_name,
             ))
         },
     );
@@ -565,14 +601,25 @@ async fn unregister_part_by_shop_owner() -> TbResult<()> {
                 .collect())
         });
     store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message| {
+        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
             assert_eq!(recipient, customer);
             assert_eq!(lifecycle, NotificationLifecycle::Transient);
             assert_eq!(kind, NotificationKind::PartUnregistered);
             assert_eq!(subject, NotificationSubject::Part(bike));
             assert_eq!(message, None);
+            // The notification carries the shop id + name and the part name.
+            assert_eq!(n_shop_id, Some(shop_id));
+            assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
+            assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
             Ok(notification_row(
-                recipient, lifecycle, kind, subject, message,
+                recipient,
+                lifecycle,
+                kind,
+                subject,
+                message,
+                n_shop_id,
+                n_shop_name,
+                n_part_name,
             ))
         },
     );
@@ -859,9 +906,16 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
     store.expect_services_by_part().returning(|_| Ok(vec![]));
     store.expect_usages_update().returning(|_| Ok(0));
     store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message| {
+        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
             Ok(notification_row(
-                recipient, lifecycle, kind, subject, message,
+                recipient,
+                lifecycle,
+                kind,
+                subject,
+                message,
+                n_shop_id,
+                n_shop_name,
+                n_part_name,
             ))
         },
     );
@@ -983,9 +1037,16 @@ async fn shop_owner_detaches_from_customer_bike() -> TbResult<()> {
     store.expect_part_update().returning(Ok);
     store.expect_attachment_create().returning(Ok);
     store.expect_notification_create().returning(
-        move |recipient, lifecycle, kind, subject, message| {
+        move |recipient, lifecycle, kind, subject, message, n_shop_id, n_shop_name, n_part_name| {
             Ok(notification_row(
-                recipient, lifecycle, kind, subject, message,
+                recipient,
+                lifecycle,
+                kind,
+                subject,
+                message,
+                n_shop_id,
+                n_shop_name,
+                n_part_name,
             ))
         },
     );
