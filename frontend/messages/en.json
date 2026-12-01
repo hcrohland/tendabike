@@ -117,6 +117,8 @@
   "attachform_to": "to",
   "attachform_select_part": "Select part",
   "attachform_of": "of",
+  "attachform_position": "at position",
+  "attachform_select_position": "Select position",
   "attachform_at": "at",
   "attachpart_header": "Attach {type} {name} {vendor} {model}",
   "deleteattachment_header": "Do you really want to remove the {type} {name} from {gear} at {date}?",

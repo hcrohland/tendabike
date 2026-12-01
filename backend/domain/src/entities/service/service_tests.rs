@@ -95,6 +95,7 @@ fn att(
         attached,
         gear,
         hook,
+        position: None,
         detached,
         usage: UsageId::new(),
     }

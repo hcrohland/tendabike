@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding the class constructors.
+ * `any` keeps the builders flexible without forcing every caller to cast. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTypes, types, Type, getCategory } from "./types.svelte";
 import { Activity, activities } from "./activity";
@@ -39,6 +42,15 @@ function partTypes(): any[] {
       hooks: [],
       order: 99,
       group: undefined,
+    },
+    {
+      id: 21,
+      name: "light",
+      main: 1,
+      hooks: [1],
+      order: 21,
+      group: "Light",
+      positions: ["front", "rear"],
     },
   ];
 }
@@ -180,6 +192,20 @@ describe("Type.human_name", () => {
     await loadTypes();
     const t = types as Map<Type>;
     expect(t[10].human_name(null)).toBe(t[10].localizedName());
+  });
+});
+
+describe("Type.positions", () => {
+  it("reads the declared positions of a positioned type", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[21].positions).toEqual(["front", "rear"]);
+  });
+
+  it("defaults to no positions when the field is absent", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[10].positions).toEqual([]);
   });
 });
 

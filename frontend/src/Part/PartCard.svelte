@@ -61,7 +61,9 @@
     <div class="flex items-center justify-between gap-1 sm:gap-2">
       <div class="flex items-center gap-1 sm:gap-2 p-1 sm:p-2 min-w-0">
         <span class="text-xs uppercase tb-text-muted shrink-0 truncate">
-          {type.localizedName()}
+          {att.position
+            ? type.labelWithPosition(att.position)
+            : type.localizedName()}
         </span>
         {#if att.isAttached()}
           <span class="font-medium text-sm whitespace-nowrap">

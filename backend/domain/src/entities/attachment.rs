@@ -32,8 +32,8 @@ use crate::traits::{AttachmentStore, PartStore, ServiceStore, UsageStore};
 #[cfg(test)]
 use crate::UserId;
 use crate::{
-    Activity, ActivityStore, Error, IdKeyed, MAX_TIME, Part, PartId, PartTypeId, Service, Session,
-    ShopStore, Summary, TbResult, Usage, UsageId, round_time,
+    Activity, ActivityStore, Error, IdKeyed, MAX_TIME, Part, PartId, PartTypeId, Position, Service,
+    Session, ShopStore, Summary, TbResult, Usage, UsageId, round_time,
 };
 use time::OffsetDateTime;
 
@@ -53,6 +53,11 @@ pub struct Attachment {
     pub gear: PartId,
     /// the hook on that gear
     pub hook: PartTypeId,
+    /// The position of this attachment's place in the assembly: set for
+    /// positioned types (one of the type's declared positions), absent for
+    /// every other row. A property of the mounting, not the part.
+    #[serde(default)]
+    pub position: Option<Position>,
     /// when it was removed again, "none" means "still attached"
     #[serde(with = "time::serde::rfc3339")]
     pub detached: OffsetDateTime,
@@ -111,6 +116,7 @@ impl Attachment {
         attached: OffsetDateTime,
         gear: PartId,
         hook: PartTypeId,
+        position: Option<Position>,
         detached: OffsetDateTime,
     ) -> Self {
         Self {
@@ -118,6 +124,7 @@ impl Attachment {
             attached,
             gear,
             hook,
+            position,
             detached,
             usage: UsageId::new(),
         }
@@ -149,7 +156,18 @@ impl Attachment {
     ) -> TbResult<OffsetDateTime> {
         debug!("-- moving {} to {}", self.part_id, gear);
         *summary += self.detach(time, store).await?;
-        attach_one(self.part_id, time, gear, self.hook, summary, store).await
+        // A shifted part keeps the position of its own row: re-mounting is
+        // not lossy.
+        attach_one(
+            self.part_id,
+            time,
+            gear,
+            self.hook,
+            self.position,
+            summary,
+            store,
+        )
+        .await
     }
 
     /// change detached time for attachment
@@ -422,6 +440,7 @@ async fn attach_one(
     time: OffsetDateTime,
     gear: PartId,
     hook: PartTypeId,
+    position: Option<Position>,
     summary: &mut Summary,
     store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
 ) -> TbResult<OffsetDateTime> {
@@ -478,7 +497,7 @@ async fn attach_one(
             *summary += prev.detach(end, store).await?
         }
         _ => {
-            *summary += Attachment::new(part_id, time, gear, hook, end)
+            *summary += Attachment::new(part_id, time, gear, hook, position, end)
                 .create(store)
                 .await?;
         }
@@ -497,12 +516,14 @@ async fn attach_one(
 /// hook at the attach time, so the new attachment replaces it, and it cuts
 /// the new attachment off at the successor's start when another part of the
 /// same type takes the hook later.
+#[allow(clippy::too_many_arguments)] // the attach event's full shape, one argument each
 pub async fn attach_assembly(
     user: &dyn Session,
     part: PartId,
     time: OffsetDateTime,
     gear: PartId,
     hook: PartTypeId,
+    position: Option<Position>,
     all: bool,
     store: &mut (
              impl ActivityStore + AttachmentStore + PartStore + ServiceStore + ShopStore + UsageStore
@@ -531,6 +552,21 @@ pub async fn attach_assembly(
                 .unwrap_or_else(|_| format!("unknown type {geartypeid}"))
         )));
     };
+    // Position validation against the type's declared positions: a positioned
+    // type requires one of them; a non-positioned type rejects a position.
+    if parttype.positions.is_empty() {
+        if position.is_some() {
+            return Err(Error::BadRequest(format!(
+                "Type {} has no position",
+                parttype.name
+            )));
+        }
+    } else if !position.is_some_and(|p| parttype.positions.contains(&p)) {
+        return Err(Error::BadRequest(format!(
+            "Type {} requires a position",
+            parttype.name
+        )));
+    }
 
     // Flat row model (ADR-0003): rows are stored against the assembly's
     // top-level gear. The part the caller physically mounted onto may itself
@@ -564,7 +600,7 @@ pub async fn attach_assembly(
 
     // reattach the assembly
     debug!("- attaching assembly {} to {}", part.id, gear);
-    let end = attach_one(part.id, time, gear, hook, &mut summary, store).await?;
+    let end = attach_one(part.id, time, gear, hook, position, &mut summary, store).await?;
     if all {
         let subparts = subattachments(part.id, part.id, time, store).await?;
         for attachment in subparts {
@@ -580,6 +616,7 @@ pub async fn attach_assembly(
                     end,
                     part.id,
                     attachment.hook,
+                    attachment.position,
                     &mut summary,
                     store,
                 )

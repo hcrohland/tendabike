@@ -18,6 +18,22 @@ pub(super) static PARTTYPES: LazyLock<BTreeMap<PartTypeId, PartType>> = LazyLock
     for t in types {
         m.insert(t.id, t);
     }
+    // The light type is development-only: it proves the position machinery
+    // (a positioned type) in development builds without shipping it to end
+    // users — absent from the registry in release builds.
+    #[cfg(debug_assertions)]
+    m.insert(
+        PartTypeId::from_id(21),
+        PartType {
+            id: PartTypeId::from_id(21),
+            name: "light".to_string(),
+            main: PartTypeId::from_id(1),
+            hooks: vec![PartTypeId::from_id(1)],
+            order: 21,
+            group: Some("Light".to_string()),
+            positions: vec![crate::Position::Front, crate::Position::Rear],
+        },
+    );
     m
 });
 

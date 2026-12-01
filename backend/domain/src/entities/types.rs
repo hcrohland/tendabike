@@ -28,7 +28,7 @@ use derive_more::{Display, From, Into};
 use serde_derive::{Deserialize, Serialize};
 
 mod objects;
-use crate::TbResult;
+use crate::{Position, TbResult};
 use objects::{ACTTYPES, PARTTYPES};
 
 #[derive(
@@ -67,6 +67,11 @@ pub struct PartType {
     pub order: i32,
     /// Potential group
     pub group: Option<String>,
+    /// The positions this type's parts can occupy: empty for types without a
+    /// position (the common case); non-empty for positioned types, whose
+    /// attachments must carry one of the declared positions.
+    #[serde(default)]
+    pub positions: Vec<Position>,
 }
 
 impl PartType {

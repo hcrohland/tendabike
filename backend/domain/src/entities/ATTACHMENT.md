@@ -10,14 +10,15 @@ The attachment entity models a **temporal, hierarchical relationship** between p
 
 ### `Attachment` (`domain/src/entities/attachment.rs:39-55`)
 
-| Field      | Type             | Description                                                                                           |
-| ---------- | ---------------- | ----------------------------------------------------------------------------------------------------- |
-| `part_id`  | `PartId`         | The sub-part being attached (e.g., a chain)                                                           |
-| `attached` | `OffsetDateTime` | When the part was installed                                                                           |
-| `gear`     | `PartId`         | The top-level part of the assembly the part is in (itself while loose) — see the flat row model below |
-| `hook`     | `PartTypeId`     | The type of the part it is mounted on directly (a tire's row carries the wheel type)                  |
-| `detached` | `OffsetDateTime` | When the part was removed — `MAX_TIME` (year 9100) means "still attached"                             |
-| `usage`    | `UsageId`        | UUID referencing a usage record that aggregates activity metrics                                       |
+| Field      | Type                | Description                                                                                           |
+| ---------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
+| `part_id`  | `PartId`            | The sub-part being attached (e.g., a chain)                                                           |
+| `attached` | `OffsetDateTime`    | When the part was installed                                                                           |
+| `gear`     | `PartId`            | The top-level part of the assembly the part is in (itself while loose) — see the flat row model below |
+| `hook`     | `PartTypeId`        | The type of the part it is mounted on directly (a tire's row carries the wheel type)                  |
+| `position` | `Option<Position>`  | The position of the row's place in the assembly (`front`/`rear`): set for positioned types (declared per type in the registry), `None` for every other row — a property of the mounting, not the part |
+| `detached` | `OffsetDateTime`    | When the part was removed — `MAX_TIME` (year 9100) means "still attached"                             |
+| `usage`    | `UsageId`           | UUID referencing a usage record that aggregates activity metrics                                       |
 
 **Composite primary key**: `(part_id, attached)` — the timeline is append-only via new rows.
 
@@ -41,11 +42,12 @@ Extends `Attachment` with denormalized `name` and `what` (type ID) fields to sim
 
 ## Part Type System & Hierarchy
 
-Attachments are governed by the **PartType** registry (`domain/src/entities/types.rs:57-71`) which defines:
+Attachments are governed by the **PartType** registry (`domain/src/entities/types.rs`) which defines:
 
 - **`id`** — unique type identifier (e.g., chain = 4)
 - **`main`** — which gear type this part belongs to (always 1 = Bike for bike components)
 - **`hooks`** — which part types this can attach to
+- **`positions`** — which positions (front/rear) this type's parts can occupy; empty for types without a position, non-empty for positioned types (today only the development-only `light` type)
 
 The hierarchy looks like:
 
@@ -78,7 +80,7 @@ Bike (main=1, hooks=[])
 
 The main public function for installing a part. It:
 
-1. **Validates** that the part type's `hooks` list includes the target gear type
+1. **Validates** that the part type's `hooks` list includes the target gear type, and the position against the type's declared `positions`: a positioned type requires one of them, a non-positioned type rejects a position
 2. **Detaches** any existing attachment of this part (if already attached elsewhere)
 3. **Detaches** any part currently occupying the target hook on the gear (replacement behavior)
 4. Calls `attach_one()` which:
@@ -154,6 +156,7 @@ CREATE TABLE attachments (
     attached timestamp with time zone,     -- PART OF PK
     gear integer NOT NULL REFERENCES parts(id),
     hook integer NOT NULL,                  -- PartTypeId value
+    position text CHECK (position IN ('front', 'rear')),  -- mount position, for positioned types
     detached timestamp with time zone NOT NULL,
     usage uuid NOT NULL DEFAULT gen_random_uuid(),
     PRIMARY KEY (part_id, attached)         -- temporal primary key
@@ -196,6 +199,7 @@ struct AttachEvent {
     part_id: PartId,           // the part to attach/detach
     time: OffsetDateTime,      // operation timestamp
     hook: PartTypeId,          // which hook on the gear
+    position: Option<Position>,// the position for positioned types (absent otherwise)
     all: bool,                 // detach entire assembly including subparts
 }
 ```
@@ -224,6 +228,7 @@ class Attachment {
   attached: Date;       // installed date
   gear: number;         // parent gear ID
   hook: number;         // hook type
+  position?: string;    // mount position ("front"/"rear") for positioned types
   detached: Date;       // removed date (or far future)
   what: number;         // part type ID (denormalized)
   name: string;         // part name (denormalized)
@@ -233,6 +238,7 @@ class Attachment {
   isAttached(time?: Date): boolean    // is this part on the bike at time?
   isDetached(): boolean               // has been removed?
   isEmpty(): boolean                  // detached == attached (deleted)
+  positionLabel(): string             // the position word of the row's place
   activities(acts: Map<Activity>): ... // filter activities in attachment period
 }
 ```

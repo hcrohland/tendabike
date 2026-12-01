@@ -32,6 +32,10 @@ pub mod part_type_ids {
     pub const BRAKE_PAD: PartTypeId = PartTypeId::from_id(6);
     pub const FRONT_BRAKE: PartTypeId = PartTypeId::from_id(7);
     pub const REAR_BRAKE: PartTypeId = PartTypeId::from_id(8);
+    /// The development-only light type: a positioned type proving the
+    /// position machinery (present in debug builds, absent in release).
+    #[cfg(debug_assertions)]
+    pub const LIGHT: PartTypeId = PartTypeId::from_id(21);
 }
 
 // --- Summary assertions ---

@@ -1,5 +1,9 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- The entity class
+ * constructor takes the loose wire shape (the stream frame's JSON), the
+ * same pattern as every other entity class. */
 import { Activity, activities as allActivities } from "./activity";
 import { parts, type Part } from "./part";
+import { localizePosition, types } from "./types.svelte";
 import { mapableState, stateValues } from "./mapable.svelte";
 import { fmtRange, maxDate } from "./utils";
 
@@ -8,6 +12,9 @@ export class Attachment {
   attached: Date;
   gear: number;
   hook: number;
+  // the position of this attachment's place in the assembly ("front" /
+  // "rear") for positioned types; absent for every other row
+  position?: string;
   detached: Date;
   what: number;
   name: string;
@@ -19,11 +26,21 @@ export class Attachment {
     this.attached = new Date(data.attached);
     this.gear = data.gear;
     this.hook = data.hook;
+    this.position = data.position;
     this.detached = new Date(data.detached);
     this.what = data.what;
     this.name = data.name;
     this.idx = this.part_id + "/" + this.attached.getTime();
     this.usage = data.usage;
+  }
+
+  /** The position word of this attachment's place in the assembly: the
+   * attachment's own position for positioned types (e.g. "front" for a
+   * front light), else the hook type's prefix (a tire's front/rear comes
+   * from the wheel it is on); "" when neither applies. */
+  positionLabel(): string {
+    if (this.position) return localizePosition(this.position);
+    return types[this.hook]?.localizedPrefix() ?? "";
   }
 
   fmtTime() {

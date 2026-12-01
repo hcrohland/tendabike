@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ButtonGroup, InputAddon, Select } from "flowbite-svelte";
   import DateTime from "../Widgets/DateTime.svelte";
-  import { types } from "../lib/types.svelte";
+  import { localizePosition, types } from "../lib/types.svelte";
   import { Part } from "../lib/part";
   import { prev_attach_time } from "../lib/attachment";
   import SelectPart from "../Widgets/SelectPart.svelte";
@@ -12,11 +12,13 @@
     time = $bindable(),
     gear = $bindable(),
     hook = $bindable(),
+    position = $bindable(),
   }: {
     part: Part;
     time: Date;
     gear?: number | undefined;
     hook?: number | undefined;
+    position?: string | undefined;
   } = $props();
 
   let type = $derived(part.type());
@@ -54,6 +56,24 @@
     <SelectPart {type} bind:part={gear} />
   </ButtonGroup>
 </div>
+{#if type.positions.length > 0}
+  <div>
+    <ButtonGroup>
+      <InputAddon>{m.attachform_position()}</InputAddon>
+      <Select
+        name="position"
+        required
+        bind:value={position}
+        placeholder={m.attachform_select_position()}
+        classes={{ select: "rounded-none" }}
+      >
+        {#each type.positions as p}
+          <option value={p}>{localizePosition(p)}</option>
+        {/each}
+      </Select>
+    </ButtonGroup>
+  </div>
+{/if}
 <ButtonGroup>
   <InputAddon>{m.attachform_at()}</InputAddon>
   <DateTime bind:date={time} {prevdate} />

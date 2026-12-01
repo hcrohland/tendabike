@@ -677,7 +677,7 @@ async fn service_plan_snooze_gear_scoped_generic_coherent_part() -> TbResult<()>
 
     let gear_row = part_row(gear, test_user());
     let part_value = part_row(part, test_user());
-    let att = Attachment::new(part, sample_purchase_date(), gear, hook, MAX_TIME);
+    let att = Attachment::new(part, sample_purchase_date(), gear, hook, None, MAX_TIME);
 
     let mut store = MockStore::new();
     store
@@ -722,7 +722,14 @@ async fn service_plan_snooze_gear_scoped_generic_wrong_gear_rejected() -> TbResu
     let gear_row = part_row(gear, test_user());
     let part_value = part_row(part, test_user());
     // the part is mounted on a different gear than the plan's
-    let att = Attachment::new(part, sample_purchase_date(), other_gear, hook, MAX_TIME);
+    let att = Attachment::new(
+        part,
+        sample_purchase_date(),
+        other_gear,
+        hook,
+        None,
+        MAX_TIME,
+    );
 
     let mut store = MockStore::new();
     store

@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- The entity class
+ * constructor takes the loose wire shape (the stream frame's JSON), the
+ * same pattern as every other entity class. */
 import { by, mapableState, stateValues } from "./mapable.svelte";
 import { handleError, myfetch } from "./utils";
 import { attachments as allAttachments, type Attachment } from "./attachment";
@@ -60,8 +63,14 @@ export class Part {
     await new AttEvent(this.id!, date, all, 0, 0).detach();
   }
 
-  async attach(date: Date, all: boolean, gear: number, hook: number) {
-    await new AttEvent(this.id!, date, all, gear, hook).attach();
+  async attach(
+    date: Date,
+    all: boolean,
+    gear: number,
+    hook: number,
+    position?: string,
+  ) {
+    await new AttEvent(this.id!, date, all, gear, hook, position).attach();
   }
 
   async dispose(date: Date, all: boolean) {
@@ -126,6 +135,10 @@ class AttEvent {
   time: Date;
   gear: number;
   hook: number;
+  // the position for positioned types (e.g. "front"); undefined for every
+  // other type — JSON.stringify drops the field, so the wire carries no
+  // position key
+  position?: string;
   all: boolean;
   constructor(
     part: number,
@@ -133,6 +146,7 @@ class AttEvent {
     all: boolean = true,
     gear: number = 0,
     hook: number = 0,
+    position?: string,
   ) {
     if (part == undefined) {
       console.error("part not defined: ", part);
@@ -142,6 +156,7 @@ class AttEvent {
     this.time = time;
     this.gear = gear;
     this.hook = hook;
+    this.position = position;
     this.all = all;
   }
 

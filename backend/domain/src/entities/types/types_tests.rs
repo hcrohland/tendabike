@@ -4,7 +4,10 @@ use crate::Error;
 #[test]
 fn part_type_all_ordered_nonempty() {
     let types = PartType::all_ordered();
-    assert_eq!(types.len(), 29);
+    // The development-only light type (the position machinery's proof type)
+    // is present in debug builds and absent in release.
+    let expected = if cfg!(debug_assertions) { 30 } else { 29 };
+    assert_eq!(types.len(), expected);
 }
 
 #[test]
@@ -26,6 +29,48 @@ fn parttypeid_get_valid() {
 fn parttypeid_get_invalid() {
     let err = PartTypeId::from_id(999).get().unwrap_err();
     assert!(matches!(err, Error::NotFound(_)));
+}
+
+/// The development-only light type (id 21): a positioned type that proves
+/// the position machinery end to end — present in debug builds, absent in
+/// release, declaring front and rear.
+#[cfg(debug_assertions)]
+#[test]
+fn light_type_is_positioned() {
+    let light = PartTypeId::from_id(21).get().unwrap();
+    assert_eq!(light.name, "light");
+    assert_eq!(light.main, PartTypeId::from_id(1));
+    assert_eq!(light.hooks, vec![PartTypeId::from_id(1)]);
+    assert_eq!(light.positions, vec![Position::Front, Position::Rear]);
+}
+
+/// The light type is development-only: it is not part of the registry in
+/// release builds, so end users never see it.
+#[cfg(not(debug_assertions))]
+#[test]
+fn light_type_absent_in_release() {
+    let err = PartTypeId::from_id(21).get().unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)));
+}
+
+/// Only the light type is positioned: every other type declares no
+/// positions.
+#[test]
+fn only_the_light_type_is_positioned() {
+    for t in PartType::all_ordered() {
+        let positioned = !t.positions.is_empty();
+        if cfg!(debug_assertions) {
+            assert_eq!(
+                positioned,
+                t.id == PartTypeId::from_id(21),
+                "type {} ({})",
+                t.id,
+                t.name
+            );
+        } else {
+            assert!(!positioned, "type {} ({}) declares positions", t.id, t.name);
+        }
+    }
 }
 
 #[test]

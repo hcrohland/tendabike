@@ -117,6 +117,8 @@
   "attachform_to": "a",
   "attachform_select_part": "Teil uswähle",
   "attachform_of": "vo",
+  "attachform_position": "a Position",
+  "attachform_select_position": "Position uswähle",
   "attachform_at": "am",
   "attachpart_header": "{type} {name} {vendor} {model} iibaue",
   "deleteattachment_header": "Wottsch würkli {type} {name} vo {gear} am {date} entferne?",

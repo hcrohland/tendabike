@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { types } from "../lib/types.svelte";
   import UsageChips from "../Usage/UsageChips.svelte";
   import PartLink from "./PartLink.svelte";
   import { parts } from "../lib/part";
@@ -32,7 +31,7 @@
             <PartLink part={parts[att.gear]} />
           </span>
           <span class="text-xs tb-text-muted shrink-0">
-            {types[att.hook].localizedPrefix()}
+            {att.positionLabel()}
           </span>
           <span class="text-xs tb-text-muted shrink-0">
             · {att.fmtTime()}

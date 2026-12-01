@@ -117,6 +117,8 @@
   "attachform_to": "an",
   "attachform_select_part": "Teil auswählen",
   "attachform_of": "von",
+  "attachform_position": "an Position",
+  "attachform_select_position": "Position auswählen",
   "attachform_at": "am",
   "attachpart_header": "{type} {name} {vendor} {model} einbauen",
   "deleteattachment_header": "Möchtest du {type} {name} wirklich von {gear} am {date} entfernen?",

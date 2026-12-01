@@ -32,6 +32,11 @@
         "ordinal": 5,
         "name": "usage",
         "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "position",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -48,7 +53,8 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
   "hash": "96c7d646b1e6215f510b0fd1118cab4bb56b5631ed58778cfce2a0985df56f2f"

@@ -177,6 +177,7 @@ fn att(
         attached,
         gear,
         hook,
+        position: None,
         detached,
         usage: UsageId::from(Uuid::now_v7()),
     }
@@ -464,6 +465,53 @@ async fn concurrent_first_logins_produce_exactly_one_admin() -> tb_domain::TbRes
 // ---------------------------------------------------------------------------
 // Attachment: store-path rules
 // ---------------------------------------------------------------------------
+
+/// The position column roundtrips on real Postgres: a row written with a
+/// position reads it back, and a row written without one reads back `None`
+/// (the NULL column). The store I/O is independent of the type registry —
+/// `parts.what` is a plain id — so the positioned part uses the light type's
+/// id directly (a development-only type in the domain registry).
+#[tokio::test]
+#[ignore]
+async fn attachment_position_roundtrip() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let bike = create_part("Bike 1", "TendaBike", "Standard", BIKE, &mut store).await;
+        let light = create_part(
+            "Test Light",
+            "TendaBike",
+            "Front",
+            PartTypeId::from_id(21),
+            &mut store,
+        )
+        .await;
+        let chain = create_part("Test Chain", "Shimano", "CN-M510", CHAIN, &mut store).await;
+
+        let t1 = attachment_time();
+        let light_att = att(light.id, t1, bike.id, BIKE, MAX_TIME);
+        let light_att = Attachment {
+            position: Some(tb_domain::Position::Front),
+            ..light_att
+        };
+        AttachmentStore::attachment_create(&mut store, light_att).await?;
+        AttachmentStore::attachment_create(&mut store, att(chain.id, t1, bike.id, BIKE, MAX_TIME))
+            .await?;
+
+        let read_light = store
+            .attachment_get_by_part_and_time(light.id, t1)
+            .await?
+            .expect("the light row");
+        assert_eq!(read_light.position, Some(tb_domain::Position::Front));
+
+        let read_chain = store
+            .attachment_get_by_part_and_time(chain.id, t1)
+            .await?
+            .expect("the chain row");
+        assert_eq!(read_chain.position, None);
+
+        Ok(())
+    })
+    .await
+}
 
 /// An attachment delete addresses its row by part + attach time — the
 /// database's key — so a stale gear field in the argument does not change

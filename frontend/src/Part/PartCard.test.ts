@@ -8,6 +8,7 @@ import { usages } from "../lib/usage";
 import {
   expectSurface,
   partData,
+  resp,
   standardUsage,
   typesFetch,
 } from "../test/helpers";
@@ -30,12 +31,14 @@ describe("PartCard", () => {
     name: string,
     attached = "2024-01-01T00:00:00Z",
     detached = "2999-01-01T00:00:00Z",
+    position?: string,
   ) {
     return new Attachment({
       part_id: partId,
       attached,
       gear,
       hook: 1,
+      position,
       detached,
       what: 10,
       name,
@@ -110,5 +113,48 @@ describe("PartCard", () => {
     fireEvent.click(showMore!);
     flushSync();
     expectSurface(container.querySelector(".opacity-70"), "primary");
+  });
+
+  it("renders the position in the type label for a positioned attachment", async () => {
+    // Load the positioned light type on top of the base fixture
+    const lightFetch = vi.fn();
+    lightFetch
+      .mockResolvedValueOnce(
+        resp([
+          { id: 10, name: "Wheel", main: 1, hooks: [1], order: 1 },
+          {
+            id: 21,
+            name: "light",
+            main: 1,
+            hooks: [1],
+            order: 21,
+            group: "Light",
+            positions: ["front", "rear"],
+          },
+        ]),
+      )
+      .mockResolvedValueOnce(resp([]));
+    vi.stubGlobal("fetch", lightFetch);
+    await getTypes();
+
+    parts.setMap([new Part(partData({ id: 7, what: 21 }))]);
+    usages.setMap([standardUsage()]);
+    const { container } = render(PartCard, {
+      attachments: [
+        att(
+          7,
+          9,
+          "Light",
+          "2024-01-01T00:00:00Z",
+          "2999-01-01T00:00:00Z",
+          "front",
+        ),
+      ],
+      type: types[21],
+      children: [],
+    });
+    // the header's type label composes position + name: "front light"
+    const label = container.querySelector("span.text-xs.uppercase");
+    expect(label?.textContent).toBe("front light");
   });
 });

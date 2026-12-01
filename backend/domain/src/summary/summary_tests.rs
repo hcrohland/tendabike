@@ -20,6 +20,7 @@ fn detail(part: i32) -> AttachmentDetail {
         datetime!(2024-01-01 12:00 UTC),
         PartId::from(part + 1_000),
         PartTypeId::from_id(1),
+        None,
         MAX_TIME,
     );
     let mut v = serde_json::to_value(att).unwrap();
