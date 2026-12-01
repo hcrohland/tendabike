@@ -15,7 +15,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{IcuSpec, OnBehalf, Session, TbResult};
 use crate::facade::{
-    ActTypeId, Activity, ActivityId, Error, Notification, NotificationKind, PartId, Summary, UserId,
+    ActTypeId, Activity, ActivityId, Error, Notification, NotificationKind, NotificationLifecycle,
+    PartId, Summary, UserId,
 };
 use crate::store::Store;
 use crate::{EntityFacade, IcuActivityId, ProviderActivityId};
@@ -239,6 +240,7 @@ pub(crate) async fn stub_notice<D: EntityFacade<S>, S: Store<IcuSpec>>(
     facade
         .create_notification(
             user_id,
+            NotificationLifecycle::Transient,
             NotificationKind::StubsSkipped,
             Some(skipped.to_string()),
             store,

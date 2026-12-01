@@ -1,6 +1,8 @@
 use super::super::test_support::{activity_json, icu_user, setup, stub_activity_json};
 use super::*;
-use crate::facade::{ActivityId, Notification, NotificationKind, NotificationState, Summary};
+use crate::facade::{
+    ActivityId, Notification, NotificationKind, NotificationLifecycle, NotificationState, Summary,
+};
 use crate::test_support::icu_webhook_secret;
 use crate::test_support::{queue, queue_error};
 use time::OffsetDateTime;
@@ -28,6 +30,7 @@ fn notification() -> Notification {
     Notification {
         id: uuid::Uuid::now_v7().into(),
         recipient: UserId::from(1),
+        lifecycle: NotificationLifecycle::Transient,
         kind: NotificationKind::StubsSkipped,
         message: Some("1".to_string()),
         state: NotificationState::New,
@@ -115,7 +118,7 @@ async fn process_stub_emits_one_notice() {
     // The one per-event notice: the facade's create_notification returns it.
     facade
         .expect_create_notification()
-        .returning(|_r, _k, message, _store| {
+        .returning(|_r, _l, _k, message, _store| {
             assert_eq!(
                 message.as_deref(),
                 Some("1"),

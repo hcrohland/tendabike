@@ -38,95 +38,34 @@ use crate::{
     Error, IdKeyed, NotificationStore, PartId, ShopId, SubscriptionId, Summary, TbResult, UserId,
 };
 use derive_more::{Display, From, Into};
-use serde::{Deserialize, Serialize};
+use serde_derive::{Deserialize, Serialize};
 use serde_with::serde_as;
 use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 /// A message addressed to a single recipient, created as a side effect of a
 /// domain operation — never directly by the user.
-///
-/// The `lifecycle` is not stored: it is derived from the `kind` at
-/// serialization time (subscription kinds are persistent, part kinds and
-/// stubs-skipped are transient).
-#[derive(Clone, Debug, PartialEq)]
+#[serde_as]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Notification {
     /// The primary key
     pub id: NotificationId,
     /// The recipient
     pub recipient: UserId,
+    /// The lifecycle: decides what a read does
+    pub lifecycle: NotificationLifecycle,
     /// The kind of notification: carries the entity/shop/part data inline.
     /// Flattened into the JSON: `kind` is the tag string, `data` the payload.
+    #[serde(flatten)]
     pub kind: NotificationKind,
     /// Optional user-generated text (e.g. a rejection reply)
     pub message: Option<String>,
     /// The read state
     pub state: NotificationState,
     /// When the notification was created
+    #[serde_as(as = "Rfc3339")]
     pub created_at: OffsetDateTime,
-}
-
-/// Wire representation for serialization: adds the derived `lifecycle` field
-/// and flattens the `kind` into the top-level JSON.
-#[derive(Serialize)]
-#[serde_as]
-struct NotificationWire {
-    id: NotificationId,
-    recipient: UserId,
-    lifecycle: NotificationLifecycle,
-    #[serde(flatten)]
-    kind: NotificationKind,
-    message: Option<String>,
-    state: NotificationState,
-    #[serde_as(as = "Rfc3339")]
-    created_at: OffsetDateTime,
-}
-
-impl Serialize for Notification {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        NotificationWire {
-            id: self.id,
-            recipient: self.recipient,
-            lifecycle: self.kind.lifecycle(),
-            kind: self.kind.clone(),
-            message: self.message.clone(),
-            state: self.state,
-            created_at: self.created_at,
-        }
-        .serialize(serializer)
-    }
-}
-
-/// Wire representation for deserialization: accepts the `lifecycle` field
-/// from the wire but discards it (it is derived from `kind`).
-#[derive(Deserialize)]
-#[serde_as]
-struct NotificationWireDe {
-    id: NotificationId,
-    recipient: UserId,
-    lifecycle: NotificationLifecycle,
-    #[serde(flatten)]
-    kind: NotificationKind,
-    message: Option<String>,
-    state: NotificationState,
-    #[serde_as(as = "Rfc3339")]
-    created_at: OffsetDateTime,
-}
-
-impl<'de> Deserialize<'de> for Notification {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = NotificationWireDe::deserialize(deserializer)?;
-        // The lifecycle is derived from the kind; the wire value is discarded.
-        let _ = wire.lifecycle;
-        Ok(Notification {
-            id: wire.id,
-            recipient: wire.recipient,
-            kind: wire.kind,
-            message: wire.message,
-            state: wire.state,
-            created_at: wire.created_at,
-        })
-    }
 }
 
 impl IdKeyed for Notification {
@@ -172,7 +111,7 @@ impl NotificationId {
             .await?
             .ok_or_else(|| Error::NotFound(self.to_string()))?;
         let mut summary = Summary::default();
-        match notification.kind.lifecycle() {
+        match notification.lifecycle {
             NotificationLifecycle::Persistent => {
                 summary.notifications.upsert(notification);
             }
@@ -213,6 +152,17 @@ pub enum NotificationLifecycle {
     Transient,
     /// A read marks it `seen`; it stays in the history.
     Persistent,
+}
+
+impl std::str::FromStr for NotificationLifecycle {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "transient" => Ok(Self::Transient),
+            "persistent" => Ok(Self::Persistent),
+            _ => Err(format!("unknown lifecycle: {s}")),
+        }
+    }
 }
 
 /// The kind of notification: the entity/shop/part data rides the variant.
@@ -264,19 +214,6 @@ impl NotificationKind {
             Self::StubsSkipped => "stubs_skipped",
         }
     }
-
-    /// The lifecycle this kind implies: subscription kinds are persistent,
-    /// part kinds and stubs-skipped are transient.
-    pub const fn lifecycle(&self) -> NotificationLifecycle {
-        match self {
-            Self::SubRequest { .. } => NotificationLifecycle::Persistent,
-            Self::SubResponse { .. } => NotificationLifecycle::Persistent,
-            Self::SubCancelled { .. } => NotificationLifecycle::Persistent,
-            Self::PartRegistered { .. } => NotificationLifecycle::Transient,
-            Self::PartUnregistered { .. } => NotificationLifecycle::Transient,
-            Self::StubsSkipped => NotificationLifecycle::Transient,
-        }
-    }
 }
 
 /// The read state of a notification.
@@ -314,7 +251,7 @@ impl Notification {
         let notifications = store.notification_read_all(recipient).await?;
         let mut summary = Summary::default();
         for notification in notifications {
-            match notification.kind.lifecycle() {
+            match notification.lifecycle {
                 NotificationLifecycle::Persistent => {
                     summary.notifications.upsert(notification);
                 }
@@ -333,11 +270,14 @@ impl Notification {
     /// entity-op door forwards to it (the icu stub-skip notice, spec #764).
     pub async fn create(
         recipient: UserId,
+        lifecycle: NotificationLifecycle,
         kind: NotificationKind,
         message: Option<String>,
         store: &mut impl NotificationStore,
     ) -> TbResult<Notification> {
-        store.notification_create(recipient, kind, message).await
+        store
+            .notification_create(recipient, lifecycle, kind, message)
+            .await
     }
 
     /// All of a user's notifications as a plain list (no lifecycle applied).

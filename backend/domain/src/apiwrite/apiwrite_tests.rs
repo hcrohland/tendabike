@@ -775,10 +775,11 @@ async fn shop_register_and_unregister_part_dispatch() -> TbResult<()> {
         .returning(move |_| Ok(vec![part_row(part, test_user())]));
     store
         .expect_notification_create()
-        .returning(move |recipient, kind, message| {
+        .returning(move |recipient, lifecycle, kind, message| {
             Ok(crate::Notification {
                 id: crate::NotificationId::new(),
                 recipient,
+                lifecycle,
                 kind,
                 message,
                 state: crate::NotificationState::New,

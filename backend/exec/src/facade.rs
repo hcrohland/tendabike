@@ -48,8 +48,9 @@ pub(crate) use tb_domain::{
 /// re-exported above reach the tests through this same door.
 #[cfg(test)]
 pub(crate) use tb_domain::{
-    Notification, NotificationId, NotificationKind, NotificationState, OnboardingStatus,
-    PartTypeId, Service, ServiceId, SubscriptionId, Usage, UsageId, User, UserState,
+    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
+    OnboardingStatus, PartTypeId, Service, ServiceId, SubscriptionId, Usage, UsageId, User,
+    UserState,
     test_support::{
         fixtures::sample_purchase_date, mock_session, mock_session_with_shop, part_type_ids::CHAIN,
         sole_live,

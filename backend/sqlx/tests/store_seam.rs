@@ -872,12 +872,17 @@ async fn notification_create_roundtrip() -> tb_domain::TbResult<()> {
             shop_name: "Bike Barn".to_string(),
         };
         let notif = store
-            .notification_create(recipient, kind.clone(), Some("Please approve".to_string()))
+            .notification_create(
+                recipient,
+                tb_domain::NotificationLifecycle::Persistent,
+                kind.clone(),
+                Some("Please approve".to_string()),
+            )
             .await?;
 
         assert_eq!(notif.recipient, recipient);
         assert_eq!(
-            notif.kind.lifecycle(),
+            notif.lifecycle,
             tb_domain::NotificationLifecycle::Persistent
         );
         assert_eq!(notif.kind, kind);
@@ -899,6 +904,7 @@ async fn notification_read_persistent_marks_seen() -> tb_domain::TbResult<()> {
         let notif = store
             .notification_create(
                 recipient,
+                tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubResponse {
                     subscription_id: tb_domain::SubscriptionId::from(1),
                 },
@@ -910,10 +916,7 @@ async fn notification_read_persistent_marks_seen() -> tb_domain::TbResult<()> {
         let read = read.expect("notification should be found for recipient");
         assert_eq!(read.id, notif.id);
         assert_eq!(read.state, tb_domain::NotificationState::Seen);
-        assert_eq!(
-            read.kind.lifecycle(),
-            tb_domain::NotificationLifecycle::Persistent
-        );
+        assert_eq!(read.lifecycle, tb_domain::NotificationLifecycle::Persistent);
 
         // The row still exists (persistent stays in history).
         let all = store.notification_all_for_user(recipient).await?;
@@ -936,6 +939,7 @@ async fn notification_read_transient_deletes_row() -> tb_domain::TbResult<()> {
         let notif = store
             .notification_create(
                 recipient,
+                tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered {
                     part_id: PartId::from(1),
                     shop_id: tb_domain::ShopId::from(1),
@@ -949,10 +953,7 @@ async fn notification_read_transient_deletes_row() -> tb_domain::TbResult<()> {
         let read = store.notification_read(notif.id, recipient).await?;
         let read = read.expect("notification should be found for recipient");
         assert_eq!(read.id, notif.id);
-        assert_eq!(
-            read.kind.lifecycle(),
-            tb_domain::NotificationLifecycle::Transient
-        );
+        assert_eq!(read.lifecycle, tb_domain::NotificationLifecycle::Transient);
 
         // The row is gone (transient is deleted on read).
         let all = store.notification_all_for_user(recipient).await?;
@@ -975,6 +976,7 @@ async fn notification_read_all_mixed_lifecycles() -> tb_domain::TbResult<()> {
         let persistent = store
             .notification_create(
                 recipient,
+                tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
                     shop_id: tb_domain::ShopId::from(1),
@@ -986,6 +988,7 @@ async fn notification_read_all_mixed_lifecycles() -> tb_domain::TbResult<()> {
         let transient = store
             .notification_create(
                 recipient,
+                tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered {
                     part_id: PartId::from(1),
                     shop_id: tb_domain::ShopId::from(1),
@@ -1011,10 +1014,7 @@ async fn notification_read_all_mixed_lifecycles() -> tb_domain::TbResult<()> {
             .iter()
             .find(|n| n.id == transient.id)
             .expect("transient notification in read_all");
-        assert_eq!(
-            t.kind.lifecycle(),
-            tb_domain::NotificationLifecycle::Transient
-        );
+        assert_eq!(t.lifecycle, tb_domain::NotificationLifecycle::Transient);
 
         // After read_all: persistent stays (seen), transient is gone.
         let remaining = store.notification_all_for_user(recipient).await?;
@@ -1038,6 +1038,7 @@ async fn notification_all_for_user_is_pure_read() -> tb_domain::TbResult<()> {
         let n1 = store
             .notification_create(
                 recipient,
+                tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
                     shop_id: tb_domain::ShopId::from(1),
@@ -1049,6 +1050,7 @@ async fn notification_all_for_user_is_pure_read() -> tb_domain::TbResult<()> {
         let n2 = store
             .notification_create(
                 recipient,
+                tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered {
                     part_id: PartId::from(1),
                     shop_id: tb_domain::ShopId::from(1),
@@ -1107,6 +1109,7 @@ async fn notification_delete_removes_row() -> tb_domain::TbResult<()> {
         let notif = store
             .notification_create(
                 recipient,
+                tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
                     shop_id: tb_domain::ShopId::from(1),
@@ -1139,6 +1142,7 @@ async fn notification_delete_non_recipient_returns_none() -> tb_domain::TbResult
         let notif = store
             .notification_create(
                 owner,
+                tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
                     shop_id: tb_domain::ShopId::from(1),

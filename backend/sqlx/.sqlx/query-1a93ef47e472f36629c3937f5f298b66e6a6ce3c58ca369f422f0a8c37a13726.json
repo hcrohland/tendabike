@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO notifications (id, recipient, kind, subscription_id, part_id, message, shop_id, shop_name, part_name, state, created_at)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'new', now())\n             RETURNING *",
+  "query": "INSERT INTO notifications (id, recipient, lifecycle, kind, subscription_id, part_id, message, shop_id, shop_name, part_name, state, created_at)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'new', now())\n             RETURNING *",
   "describe": {
     "columns": [
       {
@@ -15,46 +15,51 @@
       },
       {
         "ordinal": 2,
-        "name": "kind",
+        "name": "lifecycle",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
         "name": "subscription_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "part_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "message",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "state",
         "type_info": "Text"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "shop_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "shop_name",
         "type_info": "Text"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "part_name",
         "type_info": "Text"
       }
@@ -63,6 +68,7 @@
       "Left": [
         "Uuid",
         "Int4",
+        "Text",
         "Text",
         "Int4",
         "Int4",
@@ -76,6 +82,7 @@
       false,
       false,
       false,
+      false,
       true,
       true,
       true,
@@ -86,5 +93,5 @@
       true
     ]
   },
-  "hash": "7ff35946b2c866237b6e7eab7b9e53c3708c8bb03115a16b81b7f8cf846b9352"
+  "hash": "1a93ef47e472f36629c3937f5f298b66e6a6ce3c58ca369f422f0a8c37a13726"
 }

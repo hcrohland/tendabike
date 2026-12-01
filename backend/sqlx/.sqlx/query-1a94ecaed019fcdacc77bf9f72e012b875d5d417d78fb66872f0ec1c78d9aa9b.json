@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE notifications SET state = 'seen'\n             WHERE recipient = $1 AND kind IN ('sub_request', 'sub_response', 'sub_cancelled') AND state = 'new'\n             RETURNING *",
+  "query": "UPDATE notifications SET state = 'seen'\n             WHERE recipient = $1 AND lifecycle = 'persistent' AND state = 'new'\n             RETURNING *",
   "describe": {
     "columns": [
       {
@@ -15,46 +15,51 @@
       },
       {
         "ordinal": 2,
-        "name": "kind",
+        "name": "lifecycle",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
         "name": "subscription_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "part_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "message",
         "type_info": "Text"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "state",
         "type_info": "Text"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "shop_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "shop_name",
         "type_info": "Text"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "part_name",
         "type_info": "Text"
       }
@@ -68,6 +73,7 @@
       false,
       false,
       false,
+      false,
       true,
       true,
       true,
@@ -78,5 +84,5 @@
       true
     ]
   },
-  "hash": "b119addc4dcf531c918286b67fa9cf6ad34b72daaa87dea92ca433943ad84e19"
+  "hash": "1a94ecaed019fcdacc77bf9f72e012b875d5d417d78fb66872f0ec1c78d9aa9b"
 }
