@@ -27,8 +27,8 @@ fn persistent_notification() -> Notification {
         lifecycle: NotificationLifecycle::Persistent,
         kind: NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(1),
-            shop_id: Some(ShopId::from(1)),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         },
         message: Some("Please approve".to_string()),
         state: NotificationState::New,
@@ -44,9 +44,9 @@ fn transient_notification() -> Notification {
         lifecycle: NotificationLifecycle::Transient,
         kind: NotificationKind::PartRegistered {
             part_id: PartId::from(1),
-            shop_id: Some(ShopId::from(1)),
-            shop_name: Some("Bike Barn".to_string()),
-            part_name: Some("Main Bike".to_string()),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
+            part_name: "Main Bike".to_string(),
         },
         message: None,
         state: NotificationState::New,
@@ -76,8 +76,8 @@ fn notification_lifecycle_serde_is_lowercase() {
 fn notification_kind_serde_is_adjacently_tagged() {
     let kind = NotificationKind::SubRequest {
         subscription_id: SubscriptionId::from(1),
-        shop_id: Some(ShopId::from(2)),
-        shop_name: Some("Velo".to_string()),
+        shop_id: ShopId::from(2),
+        shop_name: "Velo".to_string(),
     };
     let json = serde_json::to_string(&kind).unwrap();
     assert_eq!(
@@ -111,9 +111,9 @@ fn notification_wire_roundtrip_preserves_kind_data() {
             part_name,
             ..
         } => {
-            assert_eq!(*shop_id, Some(ShopId::from(1)));
-            assert_eq!(shop_name.as_deref(), Some("Bike Barn"));
-            assert_eq!(part_name.as_deref(), Some("Main Bike"));
+            assert_eq!(*shop_id, ShopId::from(1));
+            assert_eq!(shop_name.as_str(), "Bike Barn");
+            assert_eq!(part_name.as_str(), "Main Bike");
         }
         _ => panic!("expected part_registered kind"),
     }
@@ -390,8 +390,8 @@ async fn notification_create_delegates_to_store() -> crate::TbResult<()> {
     let created_for_assert = created.clone();
     let kind = NotificationKind::SubRequest {
         subscription_id: SubscriptionId::from(1),
-        shop_id: Some(ShopId::from(1)),
-        shop_name: Some("Bike Barn".to_string()),
+        shop_id: ShopId::from(1),
+        shop_name: "Bike Barn".to_string(),
     };
     let kind_for_check = kind.clone();
     store

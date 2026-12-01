@@ -304,9 +304,9 @@ async fn register_part_ok() -> TbResult<()> {
                 kind,
                 NotificationKind::PartRegistered {
                     part_id: bike,
-                    shop_id: Some(shop_id),
-                    shop_name: Some("Bike Barn".to_string()),
-                    part_name: Some("Main Bike".to_string()),
+                    shop_id,
+                    shop_name: "Bike Barn".to_string(),
+                    part_name: "Main Bike".to_string(),
                 }
             );
             assert_eq!(message, None);
@@ -515,9 +515,9 @@ async fn unregister_part_by_owner() -> TbResult<()> {
                 kind,
                 NotificationKind::PartUnregistered {
                     part_id: bike,
-                    shop_id: Some(shop_id),
-                    shop_name: Some("Bike Barn".to_string()),
-                    part_name: Some("Main Bike".to_string()),
+                    shop_id,
+                    shop_name: "Bike Barn".to_string(),
+                    part_name: "Main Bike".to_string(),
                 }
             );
             assert_eq!(message, None);
@@ -579,9 +579,9 @@ async fn unregister_part_by_shop_owner() -> TbResult<()> {
                 kind,
                 NotificationKind::PartUnregistered {
                     part_id: bike,
-                    shop_id: Some(shop_id),
-                    shop_name: Some("Bike Barn".to_string()),
-                    part_name: Some("Main Bike".to_string()),
+                    shop_id,
+                    shop_name: "Bike Barn".to_string(),
+                    part_name: "Main Bike".to_string(),
                 }
             );
             assert_eq!(message, None);

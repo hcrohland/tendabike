@@ -868,8 +868,8 @@ async fn notification_create_roundtrip() -> tb_domain::TbResult<()> {
         let recipient = UserId::from(1);
         let kind = tb_domain::NotificationKind::SubRequest {
             subscription_id: tb_domain::SubscriptionId::from(1),
-            shop_id: Some(tb_domain::ShopId::from(1)),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: tb_domain::ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         };
         let notif = store
             .notification_create(
@@ -942,9 +942,9 @@ async fn notification_read_transient_deletes_row() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered {
                     part_id: PartId::from(1),
-                    shop_id: None,
-                    shop_name: None,
-                    part_name: None,
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
+                    part_name: "Test Part".to_string(),
                 },
                 None,
             )
@@ -979,8 +979,8 @@ async fn notification_read_all_mixed_lifecycles() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
-                    shop_id: None,
-                    shop_name: None,
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
                 },
                 None,
             )
@@ -991,9 +991,9 @@ async fn notification_read_all_mixed_lifecycles() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered {
                     part_id: PartId::from(1),
-                    shop_id: None,
-                    shop_name: None,
-                    part_name: None,
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
+                    part_name: "Test Part".to_string(),
                 },
                 None,
             )
@@ -1041,8 +1041,8 @@ async fn notification_all_for_user_is_pure_read() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
-                    shop_id: None,
-                    shop_name: None,
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
                 },
                 None,
             )
@@ -1053,9 +1053,9 @@ async fn notification_all_for_user_is_pure_read() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Transient,
                 tb_domain::NotificationKind::PartRegistered {
                     part_id: PartId::from(1),
-                    shop_id: None,
-                    shop_name: None,
-                    part_name: None,
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
+                    part_name: "Test Part".to_string(),
                 },
                 None,
             )
@@ -1112,8 +1112,8 @@ async fn notification_delete_removes_row() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
-                    shop_id: None,
-                    shop_name: None,
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
                 },
                 None,
             )
@@ -1145,8 +1145,8 @@ async fn notification_delete_non_recipient_returns_none() -> tb_domain::TbResult
                 tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubRequest {
                     subscription_id: tb_domain::SubscriptionId::from(1),
-                    shop_id: None,
-                    shop_name: None,
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
                 },
                 None,
             )

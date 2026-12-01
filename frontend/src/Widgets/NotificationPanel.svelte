@@ -18,11 +18,11 @@
   let { close } = $props();
 
   function title(n: Notification): string {
-    switch (n.kind.kind) {
+    switch (n.kind) {
       case "sub_request":
         return m.notif_title_sub_request();
       case "sub_response": {
-        const sub = subscriptions[String(n.kind.data.subscription_id)];
+        const sub = subscriptions[String(n.data?.subscription_id)];
         if (sub?.status === "active") return m.notif_title_sub_approved();
         if (sub?.status === "rejected") return m.notif_title_sub_rejected();
         return m.notif_title_sub_response();
@@ -44,25 +44,25 @@
     if (n.message) return n.message;
     // For the four shop-scoped kinds, read the names directly from the kind's
     // data (they are present even when the entity is not in client state).
-    switch (n.kind.kind) {
+    switch (n.kind) {
       case "sub_request":
-        return m.notif_body_sub_request({ shop: n.kind.data.shop_name ?? "" });
+        return m.notif_body_sub_request({ shop: n.data?.shop_name ?? "" });
       case "sub_cancelled":
         return m.notif_body_sub_cancelled({
-          shop: n.kind.data.shop_name ?? "",
+          shop: n.data?.shop_name ?? "",
         });
       case "part_registered":
         return m.notif_body_part_registered({
-          part: n.kind.data.part_name ?? "",
-          shop: n.kind.data.shop_name ?? "",
+          part: n.data?.part_name ?? "",
+          shop: n.data?.shop_name ?? "",
         });
       case "part_unregistered":
         return m.notif_body_part_unregistered({
-          part: n.kind.data.part_name ?? "",
-          shop: n.kind.data.shop_name ?? "",
+          part: n.data?.part_name ?? "",
+          shop: n.data?.shop_name ?? "",
         });
       case "sub_response": {
-        const sub = subscriptions[String(n.kind.data.subscription_id)];
+        const sub = subscriptions[String(n.data?.subscription_id)];
         if (sub?.status === "active") return m.notif_body_sub_approved();
         if (sub?.status === "rejected") return m.notif_body_sub_rejected();
         return m.notif_body_sub_response();
@@ -90,7 +90,7 @@
   /// shop-owner kinds, the requester tab for a response); part notifications
   /// are informational (no target).
   function targetFor(n: Notification): { route: string } | null {
-    switch (n.kind.kind) {
+    switch (n.kind) {
       case "sub_request":
       case "sub_cancelled":
         return { route: "/shops?tab=my-shops" };

@@ -179,7 +179,7 @@ impl ShopId {
         let parts = Part::register_to_shop(self, parts, store).await?;
         // The top-level part is last in the list; its name rides the
         // notification as a plain value.
-        let part_name = parts.last().map(|p| p.name.clone());
+        let part_name = parts.last().expect("parts is non-empty").name.clone();
 
         let mut summary = Summary::default();
         summary.parts.upsert_all(parts);
@@ -192,8 +192,8 @@ impl ShopId {
             NotificationLifecycle::Transient,
             NotificationKind::PartRegistered {
                 part_id,
-                shop_id: Some(self),
-                shop_name: Some(shop.name.clone()),
+                shop_id: self,
+                shop_name: shop.name.clone(),
                 part_name,
             },
             None,
@@ -238,7 +238,7 @@ impl ShopId {
             .last()
             .map(|p| p.owner)
             .ok_or_else(|| Error::AnyFailure(anyhow::anyhow!("no parts to unregister")))?;
-        let part_name = parts.last().map(|p| p.name.clone());
+        let part_name = parts.last().expect("parts is non-empty").name.clone();
 
         let mut summary = Summary::default();
         summary.parts.upsert_all(parts);
@@ -258,8 +258,8 @@ impl ShopId {
                 NotificationLifecycle::Transient,
                 NotificationKind::PartUnregistered {
                     part_id,
-                    shop_id: Some(self),
-                    shop_name: Some(shop.name.clone()),
+                    shop_id: self,
+                    shop_name: shop.name.clone(),
                     part_name,
                 },
                 None,
@@ -306,8 +306,8 @@ impl ShopId {
                 NotificationLifecycle::Persistent,
                 NotificationKind::SubRequest {
                     subscription_id: sub_id,
-                    shop_id: Some(self),
-                    shop_name: Some(shop.name.clone()),
+                    shop_id: self,
+                    shop_name: shop.name.clone(),
                 },
                 message,
                 store,
@@ -399,8 +399,8 @@ impl ShopId {
             NotificationLifecycle::Persistent,
             NotificationKind::SubCancelled {
                 subscription_id: sub_id,
-                shop_id: Some(self),
-                shop_name: Some(shop.name.clone()),
+                shop_id: self,
+                shop_name: shop.name.clone(),
             },
             None,
             store,

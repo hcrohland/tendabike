@@ -58,8 +58,11 @@ fn kind_from_row(db: &DbNotification) -> NotificationKind {
                 .subscription_id
                 .map(SubscriptionId::from)
                 .expect("sub_request kind requires subscription_id"),
-            shop_id: db.shop_id.map(ShopId::from),
-            shop_name: db.shop_name.clone(),
+            shop_id: ShopId::from(db.shop_id.expect("sub_request kind requires shop_id")),
+            shop_name: db
+                .shop_name
+                .clone()
+                .expect("sub_request kind requires shop_name"),
         },
         "sub_response" => NotificationKind::SubResponse {
             subscription_id: db
@@ -72,26 +75,41 @@ fn kind_from_row(db: &DbNotification) -> NotificationKind {
                 .subscription_id
                 .map(SubscriptionId::from)
                 .expect("sub_cancelled kind requires subscription_id"),
-            shop_id: db.shop_id.map(ShopId::from),
-            shop_name: db.shop_name.clone(),
+            shop_id: ShopId::from(db.shop_id.expect("sub_cancelled kind requires shop_id")),
+            shop_name: db
+                .shop_name
+                .clone()
+                .expect("sub_cancelled kind requires shop_name"),
         },
         "part_registered" => NotificationKind::PartRegistered {
             part_id: db
                 .part_id
                 .map(PartId::from)
                 .expect("part_registered kind requires part_id"),
-            shop_id: db.shop_id.map(ShopId::from),
-            shop_name: db.shop_name.clone(),
-            part_name: db.part_name.clone(),
+            shop_id: ShopId::from(db.shop_id.expect("part_registered kind requires shop_id")),
+            shop_name: db
+                .shop_name
+                .clone()
+                .expect("part_registered kind requires shop_name"),
+            part_name: db
+                .part_name
+                .clone()
+                .expect("part_registered kind requires part_name"),
         },
         "part_unregistered" => NotificationKind::PartUnregistered {
             part_id: db
                 .part_id
                 .map(PartId::from)
                 .expect("part_unregistered kind requires part_id"),
-            shop_id: db.shop_id.map(ShopId::from),
-            shop_name: db.shop_name.clone(),
-            part_name: db.part_name.clone(),
+            shop_id: ShopId::from(db.shop_id.expect("part_unregistered kind requires shop_id")),
+            shop_name: db
+                .shop_name
+                .clone()
+                .expect("part_unregistered kind requires shop_name"),
+            part_name: db
+                .part_name
+                .clone()
+                .expect("part_unregistered kind requires part_name"),
         },
         "stubs_skipped" => NotificationKind::StubsSkipped,
         other => panic!("unknown notification kind: {other}"),
@@ -119,8 +137,8 @@ fn kind_to_cols(kind: &NotificationKind) -> KindCols {
         } => KindCols {
             subscription_id: Some(i32::from(*subscription_id)),
             part_id: None,
-            shop_id: shop_id.map(i32::from),
-            shop_name: shop_name.clone(),
+            shop_id: Some(i32::from(*shop_id)),
+            shop_name: Some(shop_name.clone()),
             part_name: None,
         },
         NotificationKind::SubResponse { subscription_id } => KindCols {
@@ -137,8 +155,8 @@ fn kind_to_cols(kind: &NotificationKind) -> KindCols {
         } => KindCols {
             subscription_id: Some(i32::from(*subscription_id)),
             part_id: None,
-            shop_id: shop_id.map(i32::from),
-            shop_name: shop_name.clone(),
+            shop_id: Some(i32::from(*shop_id)),
+            shop_name: Some(shop_name.clone()),
             part_name: None,
         },
         NotificationKind::PartRegistered {
@@ -155,9 +173,9 @@ fn kind_to_cols(kind: &NotificationKind) -> KindCols {
         } => KindCols {
             subscription_id: None,
             part_id: Some(i32::from(*part_id)),
-            shop_id: shop_id.map(i32::from),
-            shop_name: shop_name.clone(),
-            part_name: part_name.clone(),
+            shop_id: Some(i32::from(*shop_id)),
+            shop_name: Some(shop_name.clone()),
+            part_name: Some(part_name.clone()),
         },
         NotificationKind::StubsSkipped => KindCols {
             subscription_id: None,
@@ -188,7 +206,7 @@ impl<'c> NotificationStore for SqlxConn<'c> {
             id,
             i32::from(recipient),
             lifecycle_to_str(lifecycle),
-            kind.to_string(),
+            kind.name(),
             cols.subscription_id,
             cols.part_id,
             message,
@@ -344,7 +362,7 @@ mod tests {
             id: uuid(),
             recipient: 1,
             lifecycle: "persistent".to_string(),
-            kind: kind.to_string(),
+            kind: kind.name().to_string(),
             subscription_id: cols.subscription_id,
             part_id: cols.part_id,
             message: Some("test".to_string()),
@@ -360,8 +378,8 @@ mod tests {
     fn notification_db_roundtrip_sub_request() {
         let kind = NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(42),
-            shop_id: Some(ShopId::from(1)),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         };
         let domain = Notification::from(db_notification(kind.clone()));
         assert_eq!(domain.kind, kind);
@@ -384,9 +402,9 @@ mod tests {
     fn notification_db_roundtrip_part_registered() {
         let kind = NotificationKind::PartRegistered {
             part_id: PartId::from(7),
-            shop_id: Some(ShopId::from(1)),
-            shop_name: Some("Bike Barn".to_string()),
-            part_name: Some("Main Bike".to_string()),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
+            part_name: "Main Bike".to_string(),
         };
         let domain = Notification::from(db_notification(kind.clone()));
         assert_eq!(domain.kind, kind);
@@ -402,9 +420,9 @@ mod tests {
     fn notification_db_roundtrip_transient_lifecycle() {
         let mut db = db_notification(NotificationKind::PartRegistered {
             part_id: PartId::from(7),
-            shop_id: None,
-            shop_name: None,
-            part_name: None,
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
+            part_name: "Main Bike".to_string(),
         });
         db.lifecycle = "transient".to_string();
         let domain = Notification::from(db);
@@ -415,8 +433,8 @@ mod tests {
     fn notification_db_roundtrip_seen_state() {
         let mut db = db_notification(NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(42),
-            shop_id: None,
-            shop_name: None,
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         });
         db.state = "seen".to_string();
         let domain = Notification::from(db);
@@ -451,8 +469,8 @@ mod tests {
     fn kind_to_cols_sub_request() {
         let cols = kind_to_cols(&NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(9),
-            shop_id: Some(ShopId::from(3)),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: ShopId::from(3),
+            shop_name: "Bike Barn".to_string(),
         });
         assert_eq!(cols.subscription_id, Some(9));
         assert_eq!(cols.part_id, None);
@@ -465,9 +483,9 @@ mod tests {
     fn kind_to_cols_part_registered() {
         let cols = kind_to_cols(&NotificationKind::PartRegistered {
             part_id: PartId::from(5),
-            shop_id: Some(ShopId::from(3)),
-            shop_name: Some("Bike Barn".to_string()),
-            part_name: Some("Main Bike".to_string()),
+            shop_id: ShopId::from(3),
+            shop_name: "Bike Barn".to_string(),
+            part_name: "Main Bike".to_string(),
         });
         assert_eq!(cols.subscription_id, None);
         assert_eq!(cols.part_id, Some(5));

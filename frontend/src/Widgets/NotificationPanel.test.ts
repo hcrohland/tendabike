@@ -4,7 +4,8 @@ import { goto } from "$app/navigation";
 import { notifications } from "../lib/notification.svelte";
 import type {
   Notification,
-  NotificationKind,
+  NotificationKindData,
+  NotificationKindName,
 } from "../lib/notification.svelte";
 import { Part, parts } from "../lib/part";
 import { shops, setShop } from "../lib/shop.svelte";
@@ -43,17 +44,18 @@ const user = {
 
 function seedNotification(
   overrides: {
-    kind?: string;
-    data?: Record<string, unknown>;
-  } & Partial<Omit<Notification, "kind">> = {},
+    kind?: NotificationKindName;
+    data?: NotificationKindData;
+  } & Partial<Omit<Notification, "kind" | "data">> = {},
 ) {
-  const { kind = "sub_request", data = {}, ...rest } = overrides;
+  const { kind = "sub_request", data, ...rest } = overrides;
   notifications.setMap([
     {
       id: "n1",
       recipient: 1,
       lifecycle: "persistent",
-      kind: { kind, data } as NotificationKind,
+      kind,
+      data,
       state: "new",
       created_at: "2026-01-01T00:00:00Z",
       ...rest,

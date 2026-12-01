@@ -1539,8 +1539,8 @@ async fn delete_user_with_notifications() {
     let mut conn = seam.pool.begin().await.expect("a transaction");
     sqlx::query(
         "INSERT INTO notifications \
-         (id, recipient, lifecycle, kind, subscription_id, message) \
-         VALUES (gen_random_uuid(), $1, 'persistent', 'sub_request', 0, 'msg')",
+         (id, recipient, lifecycle, kind, subscription_id, shop_id, shop_name, message) \
+         VALUES (gen_random_uuid(), $1, 'persistent', 'sub_request', 0, 0, 'Test Shop', 'msg')",
     )
     .bind(i32::from(user))
     .execute(&mut **conn)

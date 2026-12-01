@@ -184,8 +184,8 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
         NotificationLifecycle::Persistent,
         NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(1),
-            shop_id: Some(shop),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: shop,
+            shop_name: "Bike Barn".to_string(),
         },
         Some(request_clone.clone()),
     );
@@ -212,8 +212,8 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
                 kind,
                 NotificationKind::SubRequest {
                     subscription_id: SubscriptionId::from(1),
-                    shop_id: Some(shop),
-                    shop_name: Some("Bike Barn".to_string()),
+                    shop_id: shop,
+                    shop_name: "Bike Barn".to_string(),
                 }
             );
             assert_eq!(message, Some(request_clone.clone()));
@@ -231,8 +231,8 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
         notification.kind,
         NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(1),
-            shop_id: Some(shop),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: shop,
+            shop_name: "Bike Barn".to_string(),
         }
     );
     assert_eq!(notification.message, Some(request));
@@ -603,8 +603,8 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
         NotificationLifecycle::Persistent,
         NotificationKind::SubCancelled {
             subscription_id: SubscriptionId::from(1),
-            shop_id: Some(shop),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: shop,
+            shop_name: "Bike Barn".to_string(),
         },
         None,
     );
@@ -639,8 +639,8 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
                 kind,
                 NotificationKind::SubCancelled {
                     subscription_id: SubscriptionId::from(1),
-                    shop_id: Some(shop),
-                    shop_name: Some("Bike Barn".to_string()),
+                    shop_id: shop,
+                    shop_name: "Bike Barn".to_string(),
                 }
             );
             assert_eq!(message, None);
@@ -661,8 +661,8 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
         notification.kind,
         NotificationKind::SubCancelled {
             subscription_id: SubscriptionId::from(1),
-            shop_id: Some(shop),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: shop,
+            shop_name: "Bike Barn".to_string(),
         }
     );
     // The subscription cancellation names the shop, so it rides in the
@@ -691,8 +691,8 @@ async fn subscription_cancel_active_ok() -> TbResult<()> {
         NotificationLifecycle::Persistent,
         NotificationKind::SubCancelled {
             subscription_id: SubscriptionId::from(1),
-            shop_id: Some(shop),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: shop,
+            shop_name: "Bike Barn".to_string(),
         },
         None,
     );
@@ -715,8 +715,8 @@ async fn subscription_cancel_active_ok() -> TbResult<()> {
                 kind,
                 NotificationKind::SubCancelled {
                     subscription_id: SubscriptionId::from(1),
-                    shop_id: Some(shop),
-                    shop_name: Some("Bike Barn".to_string()),
+                    shop_id: shop,
+                    shop_name: "Bike Barn".to_string(),
                 }
             );
             Ok(notification.clone())
@@ -731,8 +731,8 @@ async fn subscription_cancel_active_ok() -> TbResult<()> {
         notification.kind,
         NotificationKind::SubCancelled {
             subscription_id: SubscriptionId::from(1),
-            shop_id: Some(shop),
-            shop_name: Some("Bike Barn".to_string()),
+            shop_id: shop,
+            shop_name: "Bike Barn".to_string(),
         }
     );
     Ok(())

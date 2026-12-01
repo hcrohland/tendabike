@@ -3,7 +3,6 @@ import { refresh, updateSummary, type Summary } from "./user.svelte";
 import { getShop } from "./shop.svelte";
 import {
   type Notification,
-  type NotificationKind,
   type NotificationKindName,
 } from "./notification.svelte";
 
@@ -121,7 +120,7 @@ export function onNotification(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const off = onFrame((frame) => {
     const matches = Object.values(frame.notifications).some(
-      (n) => n !== null && wanted.has(n.kind.kind),
+      (n) => n !== null && wanted.has(n.kind),
     );
     if (!matches) return;
     if (timer !== undefined) clearTimeout(timer);
@@ -137,15 +136,15 @@ export function onNotification(
 }
 
 /// The shop id a notification is scoped to, if any: the four shop-scoped
-/// kinds carry it in their kind's `data`; the others (sub_response,
+/// kinds carry it in their data; the others (sub_response,
 /// stubs_skipped) do not.
-function kindShopId(kind: NotificationKind): number | undefined {
-  switch (kind.kind) {
+function kindShopId(n: Notification): number | undefined {
+  switch (n.kind) {
     case "sub_request":
     case "sub_cancelled":
     case "part_registered":
     case "part_unregistered":
-      return kind.data.shop_id;
+      return n.data?.shop_id;
     case "sub_response":
     case "stubs_skipped":
       return undefined;
@@ -163,7 +162,7 @@ export function frameTouchesShop(
   return (
     id != null &&
     Object.values(frame.notifications).some(
-      (n) => n !== null && kindShopId(n.kind) === id,
+      (n) => n !== null && kindShopId(n) === id,
     )
   );
 }

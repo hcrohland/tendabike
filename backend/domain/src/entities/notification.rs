@@ -55,7 +55,9 @@ pub struct Notification {
     pub recipient: UserId,
     /// The lifecycle: decides what a read does
     pub lifecycle: NotificationLifecycle,
-    /// The kind of notification: carries the entity/shop/part data inline
+    /// The kind of notification: carries the entity/shop/part data inline.
+    /// Flattened into the JSON: `kind` is the tag string, `data` the payload.
+    #[serde(flatten)]
     pub kind: NotificationKind,
     /// Optional user-generated text (e.g. a rejection reply)
     pub message: Option<String>,
@@ -170,45 +172,46 @@ pub enum NotificationKind {
     /// A subscription request was made.
     SubRequest {
         subscription_id: SubscriptionId,
-        shop_id: Option<ShopId>,
-        shop_name: Option<String>,
+        shop_id: ShopId,
+        shop_name: String,
     },
     /// A subscription request was responded to (approved or rejected).
     SubResponse { subscription_id: SubscriptionId },
     /// A subscription was cancelled.
     SubCancelled {
         subscription_id: SubscriptionId,
-        shop_id: Option<ShopId>,
-        shop_name: Option<String>,
+        shop_id: ShopId,
+        shop_name: String,
     },
     /// A part was registered to a shop.
     PartRegistered {
         part_id: PartId,
-        shop_id: Option<ShopId>,
-        shop_name: Option<String>,
-        part_name: Option<String>,
+        shop_id: ShopId,
+        shop_name: String,
+        part_name: String,
     },
     /// A part was unregistered from a shop.
     PartUnregistered {
         part_id: PartId,
-        shop_id: Option<ShopId>,
-        shop_name: Option<String>,
-        part_name: Option<String>,
+        shop_id: ShopId,
+        shop_name: String,
+        part_name: String,
     },
     /// Stub activities (Strava-sourced, no data) were skipped during a sync
     /// (spec #764): the `message` carries the skip count.
     StubsSkipped,
 }
 
-impl std::fmt::Display for NotificationKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl NotificationKind {
+    /// The kind's wire name (e.g. "sub_request").
+    pub const fn name(&self) -> &'static str {
         match self {
-            Self::SubRequest { .. } => write!(f, "sub_request"),
-            Self::SubResponse { .. } => write!(f, "sub_response"),
-            Self::SubCancelled { .. } => write!(f, "sub_cancelled"),
-            Self::PartRegistered { .. } => write!(f, "part_registered"),
-            Self::PartUnregistered { .. } => write!(f, "part_unregistered"),
-            Self::StubsSkipped => write!(f, "stubs_skipped"),
+            Self::SubRequest { .. } => "sub_request",
+            Self::SubResponse { .. } => "sub_response",
+            Self::SubCancelled { .. } => "sub_cancelled",
+            Self::PartRegistered { .. } => "part_registered",
+            Self::PartUnregistered { .. } => "part_unregistered",
+            Self::StubsSkipped => "stubs_skipped",
         }
     }
 }

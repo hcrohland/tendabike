@@ -707,8 +707,8 @@ pub(crate) fn summary_with_notification(recipient: UserId) -> Summary {
         lifecycle: NotificationLifecycle::Persistent,
         kind: NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(1),
-            shop_id: None,
-            shop_name: None,
+            shop_id: ShopId::from(1),
+            shop_name: "Test Shop".to_string(),
         },
         message: None,
         state: NotificationState::New,
@@ -760,9 +760,9 @@ pub(crate) fn notification_part_registered(recipient: UserId) -> Notification {
         lifecycle: NotificationLifecycle::Transient,
         kind: NotificationKind::PartRegistered {
             part_id: PartId::from(1),
-            shop_id: None,
-            shop_name: None,
-            part_name: None,
+            shop_id: ShopId::from(1),
+            shop_name: "Test Shop".to_string(),
+            part_name: "Test Part".to_string(),
         },
         message: None,
         state: NotificationState::New,

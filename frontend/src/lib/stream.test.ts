@@ -435,7 +435,8 @@ describe("stream: frame listeners", () => {
       notifications: {
         "1": {
           id: "1",
-          kind: { kind: "sub_response", data: { subscription_id: 1 } },
+          kind: "sub_response",
+          data: { subscription_id: 1 },
         },
       },
     });

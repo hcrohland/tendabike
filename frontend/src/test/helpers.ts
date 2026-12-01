@@ -149,9 +149,8 @@ export function theStream(): FakeES {
   return FakeES.instances[FakeES.instances.length - 1];
 }
 
-/// A stream-frame notification fixture: the adjacently-tagged kind shape
-/// (`{ kind, data }`), where `data` carries the variant's fields (e.g.
-/// `shop_id` for the shop-scoped kinds).
+/// A stream-frame notification fixture: the flattened kind shape
+/// (`kind` is the tag string, `data` carries the variant's fields).
 export function notif(
   id: string,
   kind: string,
@@ -162,7 +161,8 @@ export function notif(
     id,
     recipient: 1,
     lifecycle: "persistent",
-    kind: { kind, data },
+    kind,
+    data,
     state: "new",
     created_at: "2026-01-01T00:00:00Z",
     ...overrides,
