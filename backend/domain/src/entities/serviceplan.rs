@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    Attachment, AttachmentStore, Error, IdKeyed, PartId, PartStore, PartTypeId, Service,
+    Attachment, AttachmentStore, Error, IdKeyed, PartId, PartStore, PartTypeId, Position, Service,
     ServicePlanStore, ServiceStore, Session, ShopStore, Summary, TbResult, UserId,
 };
 #[cfg(test)]
@@ -141,6 +141,11 @@ pub struct ServicePlan {
     pub what: PartTypeId,
     /// where it is attached
     pub hook: Option<PartTypeId>,
+    /// The position this plan targets: refines the hook for positioned types.
+    /// A plan with a position targets only that position of the part type;
+    /// a plan with no position covers the whole type.
+    #[serde(default)]
+    pub position: Option<Position>,
     pub name: String,
     /// Time until service
     pub days: Option<i32>,
@@ -206,6 +211,18 @@ impl ServicePlan {
         user: &dyn Session,
         store: &mut (impl PartStore + ServicePlanStore),
     ) -> TbResult<Self> {
+        // Validate the position against the type's declared positions: a
+        // positioned type must carry one of its declared positions (or none,
+        // to cover the whole type); a non-positioned type must carry none.
+        if let Some(pos) = self.position {
+            let parttype = self.what.get()?;
+            if !parttype.positions.contains(&pos) {
+                return Err(Error::BadRequest(format!(
+                    "position {pos} is not valid for type {}",
+                    parttype.name
+                )));
+            }
+        }
         self.id = ServicePlanId::new();
         self.uid = match self.part {
             Some(_) => None,
@@ -228,6 +245,7 @@ impl ServicePlan {
         self.part = plan.part;
         self.what = plan.what;
         self.hook = plan.hook;
+        self.position = plan.position;
         self.uid = plan.uid;
         // any edit of the plan resets all of its snoozes
         self.snoozes = HashMap::new();

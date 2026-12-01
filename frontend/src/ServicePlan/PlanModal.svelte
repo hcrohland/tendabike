@@ -9,9 +9,11 @@
     id: string | undefined;
     part: number | null;
     name: string;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     limits: any;
     what: number | null;
     hook: number | null;
+    position: string | null;
     header: string;
     no_gear: boolean;
     safePlan: (p: ServicePlan) => void;
@@ -23,6 +25,7 @@
     limits: {},
     what: null,
     hook: null,
+    position: null,
     header: "",
     no_gear: false,
     safePlan: () => {},
@@ -31,6 +34,8 @@
   const sethook = (type: Type, h: number | undefined) => {
     modal.what = type.id;
     modal.hook = h as number | null;
+    // reset position when the type changes: the new type may not be positioned
+    modal.position = null;
   };
 
   /**
@@ -85,6 +90,7 @@
     modal.name = p.name;
     modal.what = p.what;
     modal.hook = p.hook;
+    modal.position = p.position;
     modal.limits = p.to_object();
     modal.header = config.header;
     modal.no_gear = config.no_gear;
@@ -103,6 +109,7 @@
 
 <script lang="ts">
   import { ButtonGroup, Input, InputAddon } from "flowbite-svelte";
+  import { localizePosition } from "../lib/types.svelte";
   import TypeForm from "../Widgets/TypeForm.svelte";
   import GearForm from "../Widgets/GearForm.svelte";
   import PlanLimits from "./PlanLimits.svelte";
@@ -117,6 +124,7 @@
       what: modal.what,
       name: modal.name,
       hook: modal.hook,
+      position: modal.position,
     });
     modal.safePlan(newplan);
     modal.open = false;
@@ -137,6 +145,17 @@
       <InputAddon>{m.attachform_of()}</InputAddon>
       <GearForm bind:gear={modal.part} />
     </ButtonGroup>
+  {/if}
+  {#if modal.what && types[modal.what].positions.length > 0}
+    <select
+      class="w-full rounded-md border border-tb-300 px-3 py-1.5 text-sm"
+      bind:value={modal.position}
+    >
+      <option value="">{m.planform_position_any()}</option>
+      {#each types[modal.what].positions as pos}
+        <option value={pos}>{localizePosition(pos)}</option>
+      {/each}
+    </select>
   {/if}
   <Input
     type="text"

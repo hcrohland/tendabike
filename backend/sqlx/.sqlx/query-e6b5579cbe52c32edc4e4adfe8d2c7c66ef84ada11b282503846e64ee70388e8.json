@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO service_plans (id, part, what, hook, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n             RETURNING *",
+  "query": "INSERT INTO service_plans (id, part, what, hook, position, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)\n             RETURNING *",
   "describe": {
     "columns": [
       {
@@ -72,6 +72,11 @@
         "ordinal": 13,
         "name": "snoozes",
         "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 14,
+        "name": "position",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -80,6 +85,7 @@
         "Int4",
         "Int4",
         "Int4",
+        "Text",
         "Text",
         "Int4",
         "Int4",
@@ -106,8 +112,9 @@
       true,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "e6dfaa28140eca13026d79f3bbf355012864157cc4626b08183c35dbf8ca2d2e"
+  "hash": "e6b5579cbe52c32edc4e4adfe8d2c7c66ef84ada11b282503846e64ee70388e8"
 }

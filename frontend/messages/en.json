@@ -201,6 +201,7 @@
   "updateplan_header_hook_part": "Update service plan for {hook} of {name}",
   "updateplan_header_part": "Update service plan for {name}",
   "updateplan_header_generic": "Update service plan for {hook} of {any}",
+  "planform_position_any": "Any position",
   "deleteplan_header": "Do you really want to delete Service Plan \"{name}\"?",
   "category_any_nom_1": "any bike",
   "category_any_nom_301": "any shoe",

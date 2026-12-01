@@ -11,6 +11,7 @@ struct DbServicePlan {
     pub part: Option<i32>,
     what: i32,
     hook: Option<i32>,
+    position: Option<String>,
     name: String,
     pub days: Option<i32>,
     pub hours: Option<i32>,
@@ -31,6 +32,7 @@ impl From<ServicePlan> for DbServicePlan {
             part,
             what,
             hook,
+            position,
             name,
             days,
             hours,
@@ -47,6 +49,7 @@ impl From<ServicePlan> for DbServicePlan {
             part: part.map(Into::into),
             what: what.into(),
             hook: hook.map(Into::into),
+            position: position.map(|p| p.to_string()),
             name,
             days,
             hours,
@@ -69,6 +72,7 @@ impl From<DbServicePlan> for ServicePlan {
             part,
             what,
             hook,
+            position,
             name,
             days,
             hours,
@@ -85,6 +89,11 @@ impl From<DbServicePlan> for ServicePlan {
             part: part.map(Into::into),
             what: what.into(),
             hook: hook.map(Into::into),
+            position: match position.as_deref() {
+                Some("front") => Some(tb_domain::Position::Front),
+                Some("rear") => Some(tb_domain::Position::Rear),
+                _ => None,
+            },
             name,
             days,
             hours,
@@ -106,13 +115,14 @@ impl<'c> tb_domain::ServicePlanStore for SqlxConn<'c> {
         let plan = DbServicePlan::from(plan);
         sqlx::query_as!(
             DbServicePlan,
-            "INSERT INTO service_plans (id, part, what, hook, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            "INSERT INTO service_plans (id, part, what, hook, position, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
              RETURNING *",
             plan.id,
             plan.part,
             plan.what,
             plan.hook,
+            plan.position,
             plan.name,
             plan.days,
             plan.hours,
@@ -147,15 +157,16 @@ impl<'c> tb_domain::ServicePlanStore for SqlxConn<'c> {
         sqlx::query_as!(
             DbServicePlan,
             "UPDATE service_plans
-             SET part = $2, what = $3, hook = $4, name = $5, days = $6, hours = $7,
-                 km = $8, climb = $9, descend = $10, rides = $11, uid = $12, energy = $13,
-                 snoozes = $14
+             SET part = $2, what = $3, hook = $4, position = $5, name = $6, days = $7, hours = $8,
+                 km = $9, climb = $10, descend = $11, rides = $12, uid = $13, energy = $14,
+                 snoozes = $15
              WHERE id = $1
              RETURNING *",
             plan.id,
             plan.part,
             plan.what,
             plan.hook,
+            plan.position,
             plan.name,
             plan.days,
             plan.hours,
@@ -254,6 +265,7 @@ mod tests {
             part,
             what: PartTypeId::from(6),
             hook,
+            position: None,
             name: "Lube chain".to_string(),
             days: Some(30),
             hours: Some(50),

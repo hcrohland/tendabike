@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE service_plans\n             SET part = $2, what = $3, hook = $4, name = $5, days = $6, hours = $7,\n                 km = $8, climb = $9, descend = $10, rides = $11, uid = $12, energy = $13,\n                 snoozes = $14\n             WHERE id = $1\n             RETURNING *",
+  "query": "UPDATE service_plans\n             SET part = $2, what = $3, hook = $4, position = $5, name = $6, days = $7, hours = $8,\n                 km = $9, climb = $10, descend = $11, rides = $12, uid = $13, energy = $14,\n                 snoozes = $15\n             WHERE id = $1\n             RETURNING *",
   "describe": {
     "columns": [
       {
@@ -72,6 +72,11 @@
         "ordinal": 13,
         "name": "snoozes",
         "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 14,
+        "name": "position",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -80,6 +85,7 @@
         "Int4",
         "Int4",
         "Int4",
+        "Text",
         "Text",
         "Int4",
         "Int4",
@@ -106,8 +112,9 @@
       true,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "0b2567d81ca0980bd3a5c7ac13d491b4b01ae0ef19ccd7a13f751c5745ed1190"
+  "hash": "90c6323f3d471f4138a2fba21df945921f0b1f99180b6aa1e5e1a21107289cc9"
 }

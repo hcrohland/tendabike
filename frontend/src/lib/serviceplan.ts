@@ -32,6 +32,7 @@ export class Limits {
   /// energy in kilJoule
   kJ: number | null;
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   constructor(data: any) {
     this.days = parseInt(data.days) || null;
     this.hours = parseInt(data.hours) || null;
@@ -52,6 +53,7 @@ export class Limits {
     "kJ",
   ];
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   static valid(l: any) {
     return (
       is_set(l.days) ||
@@ -68,6 +70,7 @@ export class Limits {
     return { ...this };
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   set_from_object(a: any) {
     Object.assign(this, a);
   }
@@ -84,17 +87,23 @@ export class ServicePlan extends Limits {
   what: number;
   /// where it is attached
   hook: number | null;
+  /// The position this plan targets: refines the hook for positioned types.
+  /// A plan with a position targets only that position of the part type;
+  /// a plan with no position covers the whole type.
+  position: string | null;
   name: string;
   /// The accumulated snooze fraction per part: snoozing a (part, plan)
   /// extends the plan's effective limits for that part by this fraction.
   /// The plan owns the state; any edit of the plan resets it to empty.
   snoozes: Record<number, number>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   constructor(data: any) {
     super(data);
     this.id = data.id || "00000000-0000-0000-0000-000000000000";
     this.part = data.part;
     this.what = data.what;
     this.hook = data.hook || null;
+    this.position = data.position || null;
 
     this.name = data.name || "";
     this.snoozes = data.snoozes || {};

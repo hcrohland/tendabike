@@ -12,6 +12,7 @@ fn sample_plan(part: Option<PartId>, name: &str, uid: Option<UserId>) -> Service
         part,
         what: PartTypeId::from(1),
         hook: None,
+        position: None,
         name: name.to_string(),
         days: Some(30),
         hours: None,
@@ -84,6 +85,7 @@ async fn service_plan_create_specific_part() -> TbResult<()> {
         part: Some(part),
         what: PartTypeId::from(2),
         hook: None,
+        position: None,
         name: "Service Plan".to_string(),
         days: Some(30),
         hours: None,
@@ -116,6 +118,7 @@ async fn service_plan_create_generic_plan() -> TbResult<()> {
         part: None,
         what: PartTypeId::from(3),
         hook: Some(PartTypeId::from(1)),
+        position: None,
         name: "Generic Plan".to_string(),
         days: Some(60),
         hours: None,
@@ -148,6 +151,7 @@ async fn service_plan_create_sets_what_to_part_type() -> TbResult<()> {
         part: Some(part),
         what: PartTypeId::from(99),
         hook: None,
+        position: None,
         name: "Wrong What".to_string(),
         days: Some(10),
         hours: None,
@@ -176,6 +180,7 @@ async fn service_plan_update_preserves_immutable_fields() -> TbResult<()> {
         part: None,
         what: PartTypeId::from(5),
         hook: Some(PartTypeId::from(7)),
+        position: None,
         name: "Original".to_string(),
         days: Some(30),
         hours: None,
@@ -200,6 +205,7 @@ async fn service_plan_update_preserves_immutable_fields() -> TbResult<()> {
         part: None,
         what: PartTypeId::from(99),
         hook: Some(PartTypeId::from(99)),
+        position: None,
         name: "Updated".to_string(),
         days: Some(60),
         hours: None,
@@ -231,6 +237,7 @@ async fn service_plan_update_requires_ownership_specific() -> TbResult<()> {
         part: Some(part),
         what: PartTypeId::from(1),
         hook: None,
+        position: None,
         name: "Owned Plan".to_string(),
         days: Some(30),
         hours: None,
@@ -258,6 +265,7 @@ async fn service_plan_update_requires_ownership_specific() -> TbResult<()> {
         part: Some(part),
         what: PartTypeId::from(99),
         hook: None,
+        position: None,
         name: "Hacked".to_string(),
         days: Some(1),
         hours: None,
@@ -284,6 +292,7 @@ async fn service_plan_update_requires_ownership_generic() -> TbResult<()> {
         part: None,
         what: PartTypeId::from(1),
         hook: None,
+        position: None,
         name: "Generic Owned".to_string(),
         days: Some(30),
         hours: None,
@@ -307,6 +316,7 @@ async fn service_plan_update_requires_ownership_generic() -> TbResult<()> {
         part: None,
         what: PartTypeId::from(99),
         hook: None,
+        position: None,
         name: "Hacked".to_string(),
         days: Some(1),
         hours: None,
@@ -789,5 +799,67 @@ async fn service_plan_delete_unlinks_part_owner_via_shop_session() -> TbResult<(
     assert_eq!(res.len(), 1);
     assert_eq!(res[0].id, service_id);
     assert!(res[0].plans.is_empty());
+    Ok(())
+}
+
+// === ServicePlan — position validation ===
+
+/// SP-40: creating a generic plan with a valid position for a positioned type
+/// (the dev-only light type) succeeds.
+#[tokio::test]
+async fn service_plan_create_with_valid_position() -> TbResult<()> {
+    let mut store = MockStore::new();
+    let plan = ServicePlan {
+        id: ServicePlanId::new(),
+        part: None,
+        what: PartTypeId::from(21), // light type (dev-only, positioned)
+        hook: Some(PartTypeId::from(1)),
+        position: Some(Position::Front),
+        name: "Front light service".to_string(),
+        days: Some(90),
+        hours: None,
+        km: None,
+        climb: None,
+        descend: None,
+        rides: None,
+        uid: None,
+        energy: None,
+        snoozes: HashMap::new(),
+    };
+    store.expect_serviceplan_create().returning(Ok);
+
+    let created = ServicePlan::create(plan, &test_session(), &mut store).await?;
+
+    assert_eq!(created.position, Some(Position::Front));
+    assert_eq!(created.what, PartTypeId::from(21));
+    Ok(())
+}
+
+/// SP-41: creating a plan with a position not in the type's declared set is
+/// rejected.
+#[tokio::test]
+async fn service_plan_create_with_invalid_position_rejected() -> TbResult<()> {
+    let mut store = MockStore::new();
+    // The chain type (id 4) has no declared positions, so any position is invalid.
+    let plan = ServicePlan {
+        id: ServicePlanId::new(),
+        part: None,
+        what: PartTypeId::from(4), // chain (non-positioned)
+        hook: Some(PartTypeId::from(1)),
+        position: Some(Position::Front),
+        name: "Invalid position".to_string(),
+        days: Some(30),
+        hours: None,
+        km: None,
+        climb: None,
+        descend: None,
+        rides: None,
+        uid: None,
+        energy: None,
+        snoozes: HashMap::new(),
+    };
+
+    let result = ServicePlan::create(plan, &test_session(), &mut store).await;
+    assert!(matches!(result, Err(Error::BadRequest(_))));
     Ok(())
 }

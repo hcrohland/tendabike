@@ -201,6 +201,7 @@
   "updateplan_header_hook_part": "Wartungsplan für {hook} von {name} aktualisieren",
   "updateplan_header_part": "Wartungsplan für {name} aktualisieren",
   "updateplan_header_generic": "Wartungsplan für {hook} von {any} aktualisieren",
+  "planform_position_any": "Beliebige Position",
   "deleteplan_header": "Möchtest du den Wartungsplan \"{name}\" wirklich löschen?",
   "category_any_nom_1": "beliebiges Bike",
   "category_any_nom_301": "beliebiger Schuh",

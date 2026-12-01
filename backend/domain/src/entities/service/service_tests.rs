@@ -128,6 +128,7 @@ fn plan_row(id: ServicePlanId, part: PartId) -> ServicePlan {
         part: Some(part),
         what: CHAIN,
         hook: None,
+        position: None,
         name: "Plan".to_string(),
         days: None,
         hours: None,
