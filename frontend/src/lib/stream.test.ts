@@ -11,7 +11,7 @@ import {
 } from "./stream";
 import { parts } from "./part";
 import { stateValues } from "./mapable.svelte";
-import { setUser, getUser } from "./user.svelte";
+import { setUser, getUser, type Summary } from "./user.svelte";
 import { Shop, setShop } from "./shop.svelte";
 import {
   FakeES,
@@ -381,7 +381,7 @@ describe("stream: frame listeners", () => {
     for (const off of unregisters.splice(0)) off();
   });
 
-  function register(listener: (frame: any) => void) {
+  function register(listener: (frame: Summary) => void) {
     unregisters.push(onFrame(listener));
   }
 
@@ -389,7 +389,7 @@ describe("stream: frame listeners", () => {
     startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
-    const seen: any[] = [];
+    const seen: Summary[] = [];
     register((frame) => seen.push(frame));
     const frame = summary({ parts: { "7": { id: 7, name: "Framed" } } });
     theStream().fireMessage(JSON.stringify(frame));
@@ -400,8 +400,8 @@ describe("stream: frame listeners", () => {
     startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
-    const seen1: any[] = [];
-    const seen2: any[] = [];
+    const seen1: Summary[] = [];
+    const seen2: Summary[] = [];
     register((frame) => seen1.push(frame));
     register((frame) => seen2.push(frame));
     const frame = summary({});
@@ -414,7 +414,7 @@ describe("stream: frame listeners", () => {
     startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
     markHydrated();
-    const seen: any[] = [];
+    const seen: Summary[] = [];
     const off = onFrame((frame) => seen.push(frame));
     theStream().fireMessage(JSON.stringify(summary({})));
     expect(seen).toHaveLength(1);
@@ -429,10 +429,16 @@ describe("stream: frame listeners", () => {
     // flush applies it through the same handler.
     startStream(() => {}, fakeStreamFactory);
     theStream().fireOpen();
-    const seen: any[] = [];
+    const seen: Summary[] = [];
     register((frame) => seen.push(frame));
     const frame = summary({
-      notifications: { "1": { id: "1", kind: "sub_response" } },
+      notifications: {
+        "1": {
+          id: "1",
+          kind: "sub_response",
+          data: { subscription_id: 1 },
+        },
+      },
     });
     theStream().fireMessage(JSON.stringify(frame));
     expect(seen).toHaveLength(0);
@@ -469,7 +475,7 @@ describe("stream: shared door helper (onNotification)", () => {
     vi.useRealTimers();
   });
 
-  function fireFrame(frame: any) {
+  function fireFrame(frame: Summary) {
     theStream().fireMessage(JSON.stringify(frame));
   }
 
@@ -481,7 +487,7 @@ describe("stream: shared door helper (onNotification)", () => {
     unregisters.push(onNotification(["sub_response"], cb));
     const frame = summary({
       notifications: {
-        "1": notif("1", "sub_response", { lifecycle: "transient" }),
+        "1": notif("1", "sub_response", {}, { lifecycle: "transient" }),
       },
     });
     fireFrame(frame);
@@ -501,8 +507,8 @@ describe("stream: shared door helper (onNotification)", () => {
     fireFrame(
       summary({
         notifications: {
-          "1": notif("1", "sub_request", { lifecycle: "transient" }),
-          "2": notif("2", "part_registered", { lifecycle: "transient" }),
+          "1": notif("1", "sub_request", {}, { lifecycle: "transient" }),
+          "2": notif("2", "part_registered", {}, { lifecycle: "transient" }),
         },
       }),
     );
@@ -530,13 +536,13 @@ describe("stream: shared door helper (onNotification)", () => {
     // A burst: approving several requests at once lands as separate frames.
     const first = summary({
       notifications: {
-        "1": notif("1", "sub_request", { lifecycle: "transient" }),
+        "1": notif("1", "sub_request", {}, { lifecycle: "transient" }),
       },
       shops: { "10": { id: 10, name: "S" } },
     });
     const trailing = summary({
       notifications: {
-        "3": notif("3", "sub_cancelled", { lifecycle: "transient" }),
+        "3": notif("3", "sub_cancelled", {}, { lifecycle: "transient" }),
       },
       shops: { "10": { id: 10, name: "S" } },
     });
@@ -558,7 +564,7 @@ describe("stream: shared door helper (onNotification)", () => {
     fireFrame(
       summary({
         notifications: {
-          "1": notif("1", "sub_response", { lifecycle: "transient" }),
+          "1": notif("1", "sub_response", {}, { lifecycle: "transient" }),
         },
       }),
     );
@@ -567,7 +573,7 @@ describe("stream: shared door helper (onNotification)", () => {
     fireFrame(
       summary({
         notifications: {
-          "2": notif("2", "sub_response", { lifecycle: "transient" }),
+          "2": notif("2", "sub_response", {}, { lifecycle: "transient" }),
         },
       }),
     );
@@ -584,7 +590,7 @@ describe("stream: shared door helper (onNotification)", () => {
     fireFrame(
       summary({
         notifications: {
-          "1": notif("1", "sub_response", { lifecycle: "transient" }),
+          "1": notif("1", "sub_response", {}, { lifecycle: "transient" }),
         },
       }),
     );
@@ -595,7 +601,7 @@ describe("stream: shared door helper (onNotification)", () => {
     fireFrame(
       summary({
         notifications: {
-          "2": notif("2", "sub_response", { lifecycle: "transient" }),
+          "2": notif("2", "sub_response", {}, { lifecycle: "transient" }),
         },
       }),
     );

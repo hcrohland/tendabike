@@ -47,6 +47,21 @@
         "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "shop_id",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "shop_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "part_name",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -63,7 +78,10 @@
       true,
       true,
       false,
-      false
+      false,
+      true,
+      true,
+      true
     ]
   },
   "hash": "a6df1cded311205191c6bdb354e74ad9a56f0f671eb82413586cb8dec1dd97de"

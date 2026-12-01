@@ -2,6 +2,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { goto } from "$app/navigation";
 import { notifications } from "../lib/notification.svelte";
+import type {
+  Notification,
+  NotificationKindData,
+  NotificationKindName,
+} from "../lib/notification.svelte";
 import { Part, parts } from "../lib/part";
 import { shops, setShop } from "../lib/shop.svelte";
 import { setUser } from "../lib/user.svelte";
@@ -37,17 +42,23 @@ const user = {
   provider: "strava",
 } as const;
 
-function seedNotification(overrides: Partial<any> = {}) {
+function seedNotification(
+  overrides: {
+    kind?: NotificationKindName;
+    data?: NotificationKindData;
+  } & Partial<Omit<Notification, "kind" | "data">> = {},
+) {
+  const { kind = "sub_request", data, ...rest } = overrides;
   notifications.setMap([
     {
       id: "n1",
       recipient: 1,
       lifecycle: "persistent",
-      kind: "sub_request",
-      subject: null,
+      kind,
+      data,
       state: "new",
       created_at: "2026-01-01T00:00:00Z",
-      ...overrides,
+      ...rest,
     },
   ]);
 }
@@ -79,14 +90,51 @@ describe("NotificationPanel body precedence", () => {
     ).toBeTruthy();
   });
 
-  it("shows the part's name in a part notification's body", () => {
-    seedPart(5, "Wheel");
+  it("shows the part name and shop name in a part notification's body", () => {
     seedNotification({
       kind: "part_registered",
-      subject: { type: "part", id: 5 },
+      data: { part_id: 5, shop_name: "Velo Shop", part_name: "Front Tire" },
     });
     render(NotificationPanel, { close: () => {} });
-    expect(screen.getByText("Wheel")).toBeTruthy();
+    expect(
+      screen.getByText("Front Tire registered into Velo Shop."),
+    ).toBeTruthy();
+  });
+
+  it("shows the part name and shop name even when the part is absent from client state", () => {
+    // No part seeded in client state — the names come from the notification.
+    seedNotification({
+      kind: "part_registered",
+      data: { part_id: 999, shop_name: "Velo Shop", part_name: "Front Tire" },
+    });
+    render(NotificationPanel, { close: () => {} });
+    expect(
+      screen.getByText("Front Tire registered into Velo Shop."),
+    ).toBeTruthy();
+  });
+
+  it("shows the shop name in a subscription-request body", () => {
+    seedNotification({
+      kind: "sub_request",
+      data: { shop_name: "Velo Shop" },
+    });
+    render(NotificationPanel, { close: () => {} });
+    expect(
+      screen.getByText(
+        "A user requested to subscribe to Velo Shop. Review their request and respond.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("shows the shop name in a subscription-cancelled body", () => {
+    seedNotification({
+      kind: "sub_cancelled",
+      data: { shop_name: "Velo Shop" },
+    });
+    render(NotificationPanel, { close: () => {} });
+    expect(
+      screen.getByText("A subscription for Velo Shop was cancelled."),
+    ).toBeTruthy();
   });
 
   it("falls back to the kind-based body when no message is present", () => {
@@ -97,18 +145,19 @@ describe("NotificationPanel body precedence", () => {
     ).toBeTruthy();
   });
 
-  it("prefers the message over the part name when both are present", () => {
-    seedPart(5, "Wheel");
+  it("prefers the message over the kind-based body when both are present", () => {
     seedNotification({
       kind: "part_registered",
-      subject: { type: "part", id: 5 },
+      data: { part_id: 5, shop_name: "Velo Shop", part_name: "Front Tire" },
       message: "Your wheel was registered to a shop",
     });
     render(NotificationPanel, { close: () => {} });
     expect(
       screen.getByText("Your wheel was registered to a shop"),
     ).toBeTruthy();
-    expect(screen.queryByText("Wheel")).toBeNull();
+    expect(
+      screen.queryByText("Front Tire registered into Velo Shop."),
+    ).toBeNull();
   });
 });
 
@@ -144,7 +193,7 @@ describe("NotificationPanel navigation", () => {
     seedPart(5, "Wheel", 10);
     seedNotification({
       kind: "part_registered",
-      subject: { type: "part", id: 5 },
+      data: { part_id: 5 },
     });
     render(NotificationPanel, { close: () => {} });
     fireEvent.click(screen.getByText("Part registered"));
@@ -155,7 +204,7 @@ describe("NotificationPanel navigation", () => {
     seedPart(5, "Wheel", null);
     seedNotification({
       kind: "part_unregistered",
-      subject: { type: "part", id: 5 },
+      data: { part_id: 5 },
     });
     render(NotificationPanel, { close: () => {} });
     fireEvent.click(screen.getByText("Part unregistered"));
@@ -204,7 +253,7 @@ describe("NotificationPanel delete", () => {
     seedNotification({
       kind: "part_registered",
       lifecycle: "transient",
-      subject: { type: "part", id: 5 },
+      data: { part_id: 5 },
     });
     render(NotificationPanel, { close: () => {} });
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();

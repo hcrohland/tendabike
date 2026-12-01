@@ -37,9 +37,9 @@ use crate::{
     attach_assembly, detach_assembly,
 };
 use crate::{
-    AttachmentStore, Error, IdKeyed, Notification, NotificationKind, NotificationLifecycle,
-    NotificationStore, NotificationSubject, Part, PartId, PartStore, Session, ShopStore, Summary,
-    TbResult, UserId, UserPublic, UserStore, is_attached, subparts,
+    AttachmentStore, Error, IdKeyed, Notification, NotificationKind, NotificationStore, Part,
+    PartId, PartStore, Session, ShopStore, Summary, TbResult, UserId, UserPublic, UserStore,
+    is_attached, subparts,
 };
 
 pub mod subscription;
@@ -177,6 +177,9 @@ impl ShopId {
 
         // Register the parts to the shop
         let parts = Part::register_to_shop(self, parts, store).await?;
+        // The top-level part is last in the list; its name rides the
+        // notification as a plain value.
+        let part_name = parts.last().expect("parts is non-empty").name.clone();
 
         let mut summary = Summary::default();
         summary.parts.upsert_all(parts);
@@ -186,9 +189,12 @@ impl ShopId {
         let shop = store.shop_get(self).await?;
         let notification = Notification::create(
             shop.owner,
-            NotificationLifecycle::Transient,
-            NotificationKind::PartRegistered,
-            NotificationSubject::Part(part_id),
+            NotificationKind::PartRegistered {
+                part_id,
+                shop_id: self,
+                shop_name: shop.name.clone(),
+                part_name,
+            },
             None,
             store,
         )
@@ -226,11 +232,12 @@ impl ShopId {
         let parts = Part::unregister_from_shop(parts, store).await?;
         // The top-level part is last in the list (parts_for_register pushes
         // subparts first, then the top-level part). Its owner is the part
-        // owner.
+        // owner; its name rides the notification as a plain value.
         let part_owner = parts
             .last()
             .map(|p| p.owner)
             .ok_or_else(|| Error::AnyFailure(anyhow::anyhow!("no parts to unregister")))?;
+        let part_name = parts.last().expect("parts is non-empty").name.clone();
 
         let mut summary = Summary::default();
         summary.parts.upsert_all(parts);
@@ -247,9 +254,12 @@ impl ShopId {
         if let Some(recipient) = recipient {
             let notification = Notification::create(
                 recipient,
-                NotificationLifecycle::Transient,
-                NotificationKind::PartUnregistered,
-                NotificationSubject::Part(part_id),
+                NotificationKind::PartUnregistered {
+                    part_id,
+                    shop_id: self,
+                    shop_name: shop.name.clone(),
+                    part_name,
+                },
                 None,
                 store,
             )
@@ -280,9 +290,9 @@ impl ShopId {
             let welcome = format!("Welcome to {}", shop.name);
             Notification::create(
                 user,
-                NotificationLifecycle::Persistent,
-                NotificationKind::SubResponse,
-                NotificationSubject::Subscription(sub_id),
+                NotificationKind::SubResponse {
+                    subscription_id: sub_id,
+                },
                 Some(welcome),
                 store,
             )
@@ -290,9 +300,11 @@ impl ShopId {
         } else {
             Notification::create(
                 shop.owner,
-                NotificationLifecycle::Persistent,
-                NotificationKind::SubRequest,
-                NotificationSubject::Subscription(sub_id),
+                NotificationKind::SubRequest {
+                    subscription_id: sub_id,
+                    shop_id: self,
+                    shop_name: shop.name.clone(),
+                },
                 message,
                 store,
             )
@@ -321,9 +333,9 @@ impl ShopId {
         let subscription = store.subscription_get(sub_id).await?;
         let notification = Notification::create(
             subscription.user_id,
-            NotificationLifecycle::Persistent,
-            NotificationKind::SubResponse,
-            NotificationSubject::Subscription(sub_id),
+            NotificationKind::SubResponse {
+                subscription_id: sub_id,
+            },
             message,
             store,
         )
@@ -350,9 +362,9 @@ impl ShopId {
         let subscription = store.subscription_get(sub_id).await?;
         let notification = Notification::create(
             subscription.user_id,
-            NotificationLifecycle::Persistent,
-            NotificationKind::SubResponse,
-            NotificationSubject::Subscription(sub_id),
+            NotificationKind::SubResponse {
+                subscription_id: sub_id,
+            },
             message,
             store,
         )
@@ -378,9 +390,11 @@ impl ShopId {
         let shop = store.shop_get(self).await?;
         let notification = Notification::create(
             shop.owner,
-            NotificationLifecycle::Persistent,
-            NotificationKind::SubCancelled,
-            NotificationSubject::Subscription(sub_id),
+            NotificationKind::SubCancelled {
+                subscription_id: sub_id,
+                shop_id: self,
+                shop_name: shop.name.clone(),
+            },
             None,
             store,
         )

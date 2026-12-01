@@ -16,18 +16,35 @@ import { mapableState, stateValues } from "./mapable.svelte";
 import { getUser } from "./user.svelte";
 import { myfetch, handleError } from "./utils";
 
-/// The wire shape of a server notification.
+/// The `kind` tag of a notification (the discriminant of the kind union).
+export type NotificationKindName =
+  | "sub_request"
+  | "sub_response"
+  | "sub_cancelled"
+  | "part_registered"
+  | "part_unregistered"
+  | "stubs_skipped";
+
+/// The data payload of a notification kind (the `data` field in the JSON).
+/// Present for all kinds except `stubs_skipped`. Fields are non-optional:
+/// the Rust type guarantees them.
+export type NotificationKindData = {
+  subscription_id?: number;
+  shop_id?: number;
+  shop_name?: string;
+  part_id?: number;
+  part_name?: string;
+};
+
+/// The wire shape of a server notification. The kind is flattened into the
+/// notification: `kind` is the tag string and `data` carries the variant's
+/// fields (matching the Rust `#[serde(flatten)]` on the adjacently-tagged enum).
 export type Notification = {
   id: string;
   recipient: number;
   lifecycle: "transient" | "persistent";
-  kind:
-    | "sub_request"
-    | "sub_response"
-    | "sub_cancelled"
-    | "part_registered"
-    | "part_unregistered";
-  subject: unknown;
+  kind: NotificationKindName;
+  data?: NotificationKindData;
   message?: string;
   state: "new" | "seen";
   created_at: string;

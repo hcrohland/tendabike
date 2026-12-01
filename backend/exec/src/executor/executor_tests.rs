@@ -43,9 +43,9 @@ use std::time::Duration;
 
 use crate::facade::{
     ApiRead, ApiWrite, CHAIN, Error, GearItem, Notification, NotificationId, NotificationKind,
-    NotificationLifecycle, NotificationState, NotificationSubject, OnboardingStatus, Part, PartId,
-    PartTypeId, ReadOutcome, Service, ServiceId, Shop, ShopId, SubscriptionId, Summary, TbResult,
-    Usage, UsageId, User, UserId, UserState, WriteOutcome, mock_session, mock_session_with_shop,
+    NotificationLifecycle, NotificationState, OnboardingStatus, Part, PartId, PartTypeId,
+    ReadOutcome, Service, ServiceId, Shop, ShopId, SubscriptionId, Summary, TbResult, Usage,
+    UsageId, User, UserId, UserState, WriteOutcome, mock_session, mock_session_with_shop,
     sample_purchase_date, sole_live,
 };
 use tb_provider::{Probe, ProviderLane};
@@ -705,8 +705,11 @@ pub(crate) fn summary_with_notification(recipient: UserId) -> Summary {
         id: NotificationId::from(Uuid::now_v7()),
         recipient,
         lifecycle: NotificationLifecycle::Persistent,
-        kind: NotificationKind::SubRequest,
-        subject: NotificationSubject::Subscription(SubscriptionId::from(1)),
+        kind: NotificationKind::SubRequest {
+            subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Test Shop".to_string(),
+        },
         message: None,
         state: NotificationState::New,
         created_at: sample_purchase_date(),
@@ -755,8 +758,12 @@ pub(crate) fn notification_part_registered(recipient: UserId) -> Notification {
         id: NotificationId::from(Uuid::now_v7()),
         recipient,
         lifecycle: NotificationLifecycle::Transient,
-        kind: NotificationKind::PartRegistered,
-        subject: NotificationSubject::Part(PartId::from(1)),
+        kind: NotificationKind::PartRegistered {
+            part_id: PartId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Test Shop".to_string(),
+            part_name: "Test Part".to_string(),
+        },
         message: None,
         state: NotificationState::New,
         created_at: sample_purchase_date(),

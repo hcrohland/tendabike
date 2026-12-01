@@ -23,7 +23,7 @@ function seedNotification() {
       recipient: 1,
       lifecycle: "persistent",
       kind: "part_registered",
-      subject: null,
+      data: { part_id: 5 },
       state: "new",
       created_at: "2026-01-01T00:00:00Z",
     },

@@ -34,7 +34,9 @@
 //! `notifications`): the operation's transaction creates the row and adds it
 //! to the returned `Summary`, like any other side effect.
 
-use crate::{Error, IdKeyed, NotificationStore, PartId, SubscriptionId, Summary, TbResult, UserId};
+use crate::{
+    Error, IdKeyed, NotificationStore, PartId, ShopId, SubscriptionId, Summary, TbResult, UserId,
+};
 use derive_more::{Display, From, Into};
 use serde_derive::{Deserialize, Serialize};
 use serde_with::serde_as;
@@ -53,10 +55,10 @@ pub struct Notification {
     pub recipient: UserId,
     /// The lifecycle: decides what a read does
     pub lifecycle: NotificationLifecycle,
-    /// The kind of notification
+    /// The kind of notification: carries the entity/shop/part data inline.
+    /// Flattened into the JSON: `kind` is the tag string, `data` the payload.
+    #[serde(flatten)]
     pub kind: NotificationKind,
-    /// The subject reference (subscription or part)
-    pub subject: NotificationSubject,
     /// Optional user-generated text (e.g. a rejection reply)
     pub message: Option<String>,
     /// The read state
@@ -163,64 +165,69 @@ impl std::str::FromStr for NotificationLifecycle {
     }
 }
 
-/// The kind of notification.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// The kind of notification: the entity/shop/part data rides the variant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "snake_case")]
 pub enum NotificationKind {
     /// A subscription request was made.
-    SubRequest,
+    SubRequest {
+        subscription_id: SubscriptionId,
+        shop_id: ShopId,
+        shop_name: String,
+    },
     /// A subscription request was responded to (approved or rejected).
-    SubResponse,
+    SubResponse { subscription_id: SubscriptionId },
     /// A subscription was cancelled.
-    SubCancelled,
+    SubCancelled {
+        subscription_id: SubscriptionId,
+        shop_id: ShopId,
+        shop_name: String,
+    },
     /// A part was registered to a shop.
-    PartRegistered,
+    PartRegistered {
+        part_id: PartId,
+        shop_id: ShopId,
+        shop_name: String,
+        part_name: String,
+    },
     /// A part was unregistered from a shop.
-    PartUnregistered,
+    PartUnregistered {
+        part_id: PartId,
+        shop_id: ShopId,
+        shop_name: String,
+        part_name: String,
+    },
     /// Stub activities (Strava-sourced, no data) were skipped during a sync
     /// (spec #764): the `message` carries the skip count.
     StubsSkipped,
 }
 
-impl std::fmt::Display for NotificationKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl NotificationKind {
+    /// The kind's wire name (e.g. "sub_request").
+    pub const fn name(&self) -> &'static str {
         match self {
-            Self::SubRequest => write!(f, "sub_request"),
-            Self::SubResponse => write!(f, "sub_response"),
-            Self::SubCancelled => write!(f, "sub_cancelled"),
-            Self::PartRegistered => write!(f, "part_registered"),
-            Self::PartUnregistered => write!(f, "part_unregistered"),
-            Self::StubsSkipped => write!(f, "stubs_skipped"),
+            Self::SubRequest { .. } => "sub_request",
+            Self::SubResponse { .. } => "sub_response",
+            Self::SubCancelled { .. } => "sub_cancelled",
+            Self::PartRegistered { .. } => "part_registered",
+            Self::PartUnregistered { .. } => "part_unregistered",
+            Self::StubsSkipped => "stubs_skipped",
         }
     }
-}
 
-impl std::str::FromStr for NotificationKind {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "sub_request" => Ok(Self::SubRequest),
-            "sub_response" => Ok(Self::SubResponse),
-            "sub_cancelled" => Ok(Self::SubCancelled),
-            "part_registered" => Ok(Self::PartRegistered),
-            "part_unregistered" => Ok(Self::PartUnregistered),
-            "stubs_skipped" => Ok(Self::StubsSkipped),
-            _ => Err(format!("unknown kind: {s}")),
+    /// The lifecycle this kind implies: subscription kinds are persistent,
+    /// part kinds are transient.
+    pub const fn lifecycle(&self) -> NotificationLifecycle {
+        match self {
+            Self::SubRequest { .. } | Self::SubResponse { .. } | Self::SubCancelled { .. } => {
+                NotificationLifecycle::Persistent
+            }
+            Self::PartRegistered { .. } | Self::PartUnregistered { .. } => {
+                NotificationLifecycle::Transient
+            }
+            Self::StubsSkipped => NotificationLifecycle::Transient,
         }
     }
-}
-
-/// The subject of a notification: the entity it refers to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", content = "id", rename_all = "snake_case")]
-pub enum NotificationSubject {
-    /// The notification refers to a subscription.
-    Subscription(SubscriptionId),
-    /// The notification refers to a part.
-    Part(PartId),
-    /// An id-less subject (spec #764): the stub-skip notification refers to
-    /// no single entity — the `message` carries the skip count.
-    StubsSkipped,
 }
 
 /// The read state of a notification.
@@ -271,20 +278,20 @@ impl Notification {
     }
 
     /// Creates a notification: the store assigns the id and timestamps it.
+    /// The lifecycle is derived from the kind — callers never pass it.
     /// This is the single door every side-effecting operation uses to create
     /// a notification (ADR-0012) — notification creation lives here, not in
     /// the calling entity. `pub` (not `pub(crate)`) because a provider's
     /// entity-op door forwards to it (the icu stub-skip notice, spec #764).
     pub async fn create(
         recipient: UserId,
-        lifecycle: NotificationLifecycle,
         kind: NotificationKind,
-        subject: NotificationSubject,
         message: Option<String>,
         store: &mut impl NotificationStore,
     ) -> TbResult<Notification> {
+        let lifecycle = kind.lifecycle();
         store
-            .notification_create(recipient, lifecycle, kind, subject, message)
+            .notification_create(recipient, lifecycle, kind, message)
             .await
     }
 

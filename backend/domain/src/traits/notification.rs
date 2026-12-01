@@ -1,6 +1,5 @@
 use crate::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationSubject,
-    TbResult, UserId,
+    Notification, NotificationId, NotificationKind, NotificationLifecycle, TbResult, UserId,
 };
 
 #[async_trait::async_trait]
@@ -15,7 +14,6 @@ pub trait NotificationStore {
         recipient: UserId,
         lifecycle: NotificationLifecycle,
         kind: NotificationKind,
-        subject: NotificationSubject,
         message: Option<String>,
     ) -> TbResult<Notification>;
 
