@@ -68,7 +68,11 @@ export class Type {
       .sort(by("last_used"));
   }
 
-  human_name(hook: number | null) {
+  human_name(hook: number | null, position?: string | null) {
+    // A positioned type composes its label from the mounting position (the
+    // attachment's / plan's position), not from a hook prefix: the position
+    // is a property of the mounting, recorded on the row.
+    if (position) return this.labelWithPosition(position);
     if (hook != null && this.hooks.length > 1) {
       return this.labelWithPosition(types[hook].prefix);
     }

@@ -61,7 +61,7 @@
       let part = parts[p.part];
       if (part.isGear() && p.hook != null) {
         header = m.updateplan_header_hook_part({
-          hook: types[p.what].human_name(p.hook),
+          hook: types[p.what].human_name(p.hook, p.position),
           name: part.name,
         });
       } else {
@@ -69,7 +69,7 @@
       }
     } else {
       header = m.updateplan_header_generic({
-        hook: types[p.what].human_name(p.hook),
+        hook: types[p.what].human_name(p.hook, p.position),
         any: getCategory()!.localizedAnyDative(),
       });
     }

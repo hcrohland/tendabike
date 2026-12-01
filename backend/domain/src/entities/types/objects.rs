@@ -185,31 +185,28 @@ const PARTLIST: &str = r#"
     "name": "brake pad",
     "main": 1,
     "hooks": [
-      7,
-      8
+      7
     ],
     "order": 4,
-    "group": "Brakes"
+    "group": "Brakes",
+    "positions": [
+      "front",
+      "rear"
+    ]
   },
   {
     "id": 7,
-    "name": "front brake",
+    "name": "brake",
     "main": 1,
     "hooks": [
       1
     ],
     "order": 2,
-    "group": "Brakes"
-  },
-  {
-    "id": 8,
-    "name": "rear brake",
-    "main": 1,
-    "hooks": [
-      1
-    ],
-    "order": 3,
-    "group": "Brakes"
+    "group": "Brakes",
+    "positions": [
+      "front",
+      "rear"
+    ]
   },
   {
     "id": 9,

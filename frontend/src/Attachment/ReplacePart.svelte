@@ -6,7 +6,7 @@
 
   const modal = $state<{
     open: boolean;
-    part: any;
+    part: Part;
     oldpart: Part;
     type: Type | undefined;
     prefix: string;
@@ -17,7 +17,7 @@
     single: boolean;
   }>({
     open: false,
-    part: undefined,
+    part: new Part({}),
     oldpart: new Part({}),
     type: undefined,
     prefix: "",
@@ -34,18 +34,19 @@
     modal.gear = attl.gear;
     modal.mindate = attl.attached;
     modal.type = modal.oldpart.type();
-    modal.prefix = types[attl.hook].prefix;
+    // A positioned type (e.g. a brake pad) labels from the attachment's
+    // position; a non-positioned type (e.g. a tire) falls back to the hook's
+    // prefix (the wheel it is on).
+    modal.prefix = attl.position ?? types[attl.hook].prefix;
     modal.single = !modal.type.is_hook();
-    modal.part = {
-      ...new Part({
-        owner: getUser()?.id,
-        what: modal.oldpart.what,
-        name: modal.oldpart.name,
-        vendor: modal.oldpart.vendor,
-        model: modal.oldpart.model,
-        purchase: attl.isDetached() ? attl.detached : new Date(),
-      }),
-    };
+    modal.part = new Part({
+      owner: getUser()?.id,
+      what: modal.oldpart.what,
+      name: modal.oldpart.name,
+      vendor: modal.oldpart.vendor,
+      model: modal.oldpart.model,
+      purchase: attl.isDetached() ? attl.detached : new Date(),
+    });
     modal.dispose = false;
     modal.open = true;
   };

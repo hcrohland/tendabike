@@ -5,8 +5,9 @@ use crate::Error;
 fn part_type_all_ordered_nonempty() {
     let types = PartType::all_ordered();
     // The development-only light and bulb types (the position machinery's
-    // proof types) are present in debug builds and absent in release.
-    let expected = if cfg!(debug_assertions) { 31 } else { 29 };
+    // proof types) are present in debug builds and absent in release. The
+    // retired rear-brake type (id 8) is a gap, not counted.
+    let expected = if cfg!(debug_assertions) { 30 } else { 28 };
     assert_eq!(types.len(), expected);
 }
 
@@ -76,22 +77,80 @@ fn bulb_type_absent_in_release() {
     assert!(matches!(err, Error::NotFound(_)));
 }
 
-/// Only the light and bulb types are positioned: every other type declares
-/// no positions.
+/// The brake is a single positioned part type (id 7, the former "front
+/// brake"): front/rear is a mounting position, not a separate type.
 #[test]
-fn only_light_and_bulb_are_positioned() {
+fn brake_type_is_positioned() {
+    let brake = PartTypeId::from_id(7).get().unwrap();
+    assert_eq!(brake.name, "brake");
+    assert_eq!(brake.main, PartTypeId::from_id(1));
+    assert_eq!(brake.hooks, vec![PartTypeId::from_id(1)]);
+    assert_eq!(brake.positions, vec![Position::Front, Position::Rear]);
+}
+
+/// The brake pad is a positioned sub-type (id 6) that mounts on the single
+/// brake type (id 7) and inherits its position.
+#[test]
+fn brake_pad_type_is_positioned_on_brake() {
+    let pad = PartTypeId::from_id(6).get().unwrap();
+    assert_eq!(pad.name, "brake pad");
+    assert_eq!(pad.main, PartTypeId::from_id(1));
+    assert_eq!(pad.hooks, vec![PartTypeId::from_id(7)]);
+    assert_eq!(pad.positions, vec![Position::Front, Position::Rear]);
+}
+
+/// The separate rear-brake type (id 8) is retired: its id is a gap, not
+/// renumbered, so no part type resolves to it.
+#[test]
+fn rear_brake_type_is_retired() {
+    let err = PartTypeId::from_id(8).get().unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)));
+}
+
+/// The tire (id 3) and the brake rotor (id 15) are untouched by the brake
+/// re-model: they stay non-positioned and keep hooking onto the wheels.
+#[test]
+fn tire_and_rotor_are_untouched() {
+    let tire = PartTypeId::from_id(3).get().unwrap();
+    assert_eq!(
+        tire.hooks,
+        vec![PartTypeId::from_id(2), PartTypeId::from_id(5)]
+    );
+    assert!(tire.positions.is_empty());
+
+    let rotor = PartTypeId::from_id(15).get().unwrap();
+    assert_eq!(
+        rotor.hooks,
+        vec![PartTypeId::from_id(2), PartTypeId::from_id(5)]
+    );
+    assert!(rotor.positions.is_empty());
+}
+
+/// The brake, the brake pad, and (in debug builds) the light and bulb are the
+/// only positioned types: every other type declares no positions.
+#[test]
+fn only_brake_pad_light_and_bulb_are_positioned() {
     for t in PartType::all_ordered() {
         let positioned = !t.positions.is_empty();
         if cfg!(debug_assertions) {
             assert_eq!(
                 positioned,
-                t.id == PartTypeId::from_id(21) || t.id == PartTypeId::from_id(22),
+                t.id == PartTypeId::from_id(6)
+                    || t.id == PartTypeId::from_id(7)
+                    || t.id == PartTypeId::from_id(21)
+                    || t.id == PartTypeId::from_id(22),
                 "type {} ({})",
                 t.id,
                 t.name
             );
         } else {
-            assert!(!positioned, "type {} ({}) declares positions", t.id, t.name);
+            assert_eq!(
+                positioned,
+                t.id == PartTypeId::from_id(6) || t.id == PartTypeId::from_id(7),
+                "type {} ({}) declares positions",
+                t.id,
+                t.name
+            );
         }
     }
 }

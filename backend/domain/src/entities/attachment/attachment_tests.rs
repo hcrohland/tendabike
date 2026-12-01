@@ -943,6 +943,229 @@ mod position {
         assert_eq!(att.a.position, Some(Position::Rear));
         Ok(())
     }
+
+    /// Attaching a brake (the single positioned type, id 7) with one of its
+    /// declared positions records the position on the attachment row.
+    #[tokio::test]
+    async fn attach_brake_with_front_position_stores_position() -> TbResult<()> {
+        let part = PartId::from(4);
+        let gear = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            Ok(if id == part {
+                part_row(id, test_user(), BRAKE, UsageId::new())
+            } else {
+                part_row(id, test_user(), BIKE, UsageId::new())
+            })
+        });
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(|_, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            part,
+            attachment_time(),
+            gear,
+            BIKE,
+            Some(Position::Front),
+            false,
+            &mut store,
+        )
+        .await?;
+
+        let att = sole_live(&summary.attachments);
+        assert_eq!(att.a.part_id, part);
+        assert_eq!(att.a.position, Some(Position::Front));
+        Ok(())
+    }
+
+    /// A brake is positioned: attaching it without a position fails, because
+    /// its parent (the bike) carries no position to inherit.
+    #[tokio::test]
+    async fn attach_brake_without_position_fails() -> TbResult<()> {
+        let part = PartId::from(4);
+        let gear = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            Ok(if id == part {
+                part_row(id, test_user(), BRAKE, UsageId::new())
+            } else {
+                part_row(id, test_user(), BIKE, UsageId::new())
+            })
+        });
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(|_, _| Ok(None));
+
+        let result = attach_assembly(
+            &test_session(),
+            part,
+            attachment_time(),
+            gear,
+            BIKE,
+            None,
+            false,
+            &mut store,
+        )
+        .await;
+        assert!(
+            matches!(&result, Err(Error::BadRequest(msg)) if msg.contains("position")),
+            "expected a position error, got {result:?}"
+        );
+        Ok(())
+    }
+
+    /// Attaching a brake pad to a front brake inherits the brake's front
+    /// position: the pad's attachment row carries the position (sub-part
+    /// inheritance).
+    #[tokio::test]
+    async fn attach_brake_pad_to_front_brake_inherits_front_position() -> TbResult<()> {
+        let pad = PartId::from(3);
+        let brake = PartId::from(2);
+        let bike = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            Ok(if id == pad {
+                part_row(id, test_user(), BRAKE_PAD, UsageId::new())
+            } else if id == brake {
+                part_row(id, test_user(), BRAKE, UsageId::new())
+            } else {
+                part_row(id, test_user(), BIKE, UsageId::new())
+            })
+        });
+        // The brake is attached to the bike with position Front; the pad and
+        // bike have no attachment rows at the attach time.
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(move |part_id, _| {
+                if part_id == brake {
+                    Ok(Some(Attachment::new(
+                        brake,
+                        attachment_time(),
+                        bike,
+                        BRAKE,
+                        Some(Position::Front),
+                        MAX_TIME,
+                    )))
+                } else {
+                    Ok(None)
+                }
+            });
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(|_, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            pad,
+            attachment_time(),
+            brake,
+            BRAKE,
+            None, // no position provided — inherited from the brake
+            false,
+            &mut store,
+        )
+        .await?;
+
+        let att = sole_live(&summary.attachments);
+        assert_eq!(att.a.part_id, pad);
+        assert_eq!(att.a.position, Some(Position::Front));
+        Ok(())
+    }
+
+    /// Attaching a brake pad to a rear brake inherits the brake's rear
+    /// position.
+    #[tokio::test]
+    async fn attach_brake_pad_to_rear_brake_inherits_rear_position() -> TbResult<()> {
+        let pad = PartId::from(3);
+        let brake = PartId::from(2);
+        let bike = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            Ok(if id == pad {
+                part_row(id, test_user(), BRAKE_PAD, UsageId::new())
+            } else if id == brake {
+                part_row(id, test_user(), BRAKE, UsageId::new())
+            } else {
+                part_row(id, test_user(), BIKE, UsageId::new())
+            })
+        });
+        // The brake is attached to the bike with position Rear.
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(move |part_id, _| {
+                if part_id == brake {
+                    Ok(Some(Attachment::new(
+                        brake,
+                        attachment_time(),
+                        bike,
+                        BRAKE,
+                        Some(Position::Rear),
+                        MAX_TIME,
+                    )))
+                } else {
+                    Ok(None)
+                }
+            });
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(|_, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            pad,
+            attachment_time(),
+            brake,
+            BRAKE,
+            None, // no position provided — inherited from the brake
+            false,
+            &mut store,
+        )
+        .await?;
+
+        let att = sole_live(&summary.attachments);
+        assert_eq!(att.a.part_id, pad);
+        assert_eq!(att.a.position, Some(Position::Rear));
+        Ok(())
+    }
 }
 
 // === Suite 3: detach_assembly ===

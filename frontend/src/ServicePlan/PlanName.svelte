@@ -20,10 +20,10 @@
   {#if plan.hook}
     {#if plan.part}
       <a href="/part/{part_at_hook(plan.part, plan.what, plan.hook)}">
-        {types[plan.what].human_name(plan.hook)}
+        {types[plan.what].human_name(plan.hook, plan.position)}
       </a>
     {:else}
-      {types[plan.what].human_name(plan.hook)}
+      {types[plan.what].human_name(plan.hook, plan.position)}
     {/if}
     {#if isTemplate(plan)}
       {m.attachform_of()} {getCategory()!.localizedAnyDative()}

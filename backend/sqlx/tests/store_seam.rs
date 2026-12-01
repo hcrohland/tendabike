@@ -513,6 +513,223 @@ async fn attachment_position_roundtrip() -> tb_domain::TbResult<()> {
     .await
 }
 
+/// The brake-consolidation migration re-points existing front/rear brake data
+/// onto the single positioned brake type (id 7) and back-fills the position
+/// from the old type (front-type -> front, rear-type -> rear), across parts,
+/// attachment rows, and service plans. The rear-brake type (id 8) is retired;
+/// its id is a gap. The re-pointing statements mirror
+/// `migrations/*_brake_position.up.sql`; they run here against rows the test
+/// inserts in the pre-migration shape, since the migration itself already ran
+/// (on an empty database) during the one-time scratch setup.
+#[tokio::test]
+#[ignore]
+async fn brake_consolidation_migration_repoints_and_backfills() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let t1 = attachment_time();
+        let bike = create_part("Bike 1", "TendaBike", "Standard", BIKE, &mut store).await;
+        // Pre-migration shape: the front and rear brake are separate types
+        // (7 and 8), and the brake pad hooks onto whichever brake it is on.
+        let front_brake = create_part(
+            "Front Brake",
+            "Shimano",
+            "BR-R571",
+            PartTypeId::from_id(7),
+            &mut store,
+        )
+        .await;
+        let rear_brake = create_part(
+            "Rear Brake",
+            "Shimano",
+            "BR-R571",
+            PartTypeId::from_id(8),
+            &mut store,
+        )
+        .await;
+        let front_pad = create_part(
+            "Front Pads",
+            "Shimano",
+            "J03C",
+            PartTypeId::from_id(6),
+            &mut store,
+        )
+        .await;
+        let rear_pad = create_part(
+            "Rear Pads",
+            "Shimano",
+            "J03C",
+            PartTypeId::from_id(6),
+            &mut store,
+        )
+        .await;
+
+        // Attachment rows in the pre-migration shape: no position back-filled,
+        // the brake pads hooked onto their specific brake type.
+        AttachmentStore::attachment_create(
+            &mut store,
+            att(front_brake.id, t1, bike.id, BIKE, MAX_TIME),
+        )
+        .await?;
+        AttachmentStore::attachment_create(
+            &mut store,
+            att(rear_brake.id, t1, bike.id, BIKE, MAX_TIME),
+        )
+        .await?;
+        AttachmentStore::attachment_create(
+            &mut store,
+            att(
+                front_pad.id,
+                t1,
+                front_brake.id,
+                PartTypeId::from_id(7),
+                MAX_TIME,
+            ),
+        )
+        .await?;
+        AttachmentStore::attachment_create(
+            &mut store,
+            att(
+                rear_pad.id,
+                t1,
+                rear_brake.id,
+                PartTypeId::from_id(8),
+                MAX_TIME,
+            ),
+        )
+        .await?;
+
+        // Service plans targeting the old front/rear brake types.
+        let front_plan = Uuid::now_v7();
+        let rear_plan = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO service_plans (id, what, name) VALUES ($1, 7, 'Front brake service')",
+        )
+        .bind(front_plan)
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query(
+            "INSERT INTO service_plans (id, what, name) VALUES ($1, 8, 'Rear brake service')",
+        )
+        .bind(rear_plan)
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+
+        // Apply the migration's re-pointing + back-fill (mirrors the up file).
+        sqlx::query(
+            "UPDATE attachments a SET position = 'front' FROM parts p
+             WHERE a.part_id = p.id AND p.what = 7 AND a.position IS NULL",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query(
+            "UPDATE attachments a SET position = 'rear' FROM parts p
+             WHERE a.part_id = p.id AND p.what = 8 AND a.position IS NULL",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query(
+            "UPDATE attachments SET position = 'front' WHERE hook = 7 AND position IS NULL",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query("UPDATE attachments SET position = 'rear' WHERE hook = 8 AND position IS NULL")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query("UPDATE parts SET what = 7 WHERE what = 8")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query("UPDATE attachments SET hook = 7 WHERE hook = 8")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query(
+            "UPDATE service_plans SET position = 'front' WHERE what = 7 AND position IS NULL",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query(
+            "UPDATE service_plans SET position = 'rear' WHERE what = 8 AND position IS NULL",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query("UPDATE service_plans SET what = 7 WHERE what = 8")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+
+        // Parts: both brakes are now the single brake type; no rear brake (8)
+        // remains.
+        assert_eq!(
+            store.partid_get_part(front_brake.id).await?.what,
+            PartTypeId::from_id(7)
+        );
+        assert_eq!(
+            store.partid_get_part(rear_brake.id).await?.what,
+            PartTypeId::from_id(7)
+        );
+
+        // Brake-part attachment rows: the position is back-filled from the old
+        // type.
+        assert_eq!(
+            store
+                .attachment_get_by_part_and_time(front_brake.id, t1)
+                .await?
+                .expect("front brake row")
+                .position,
+            Some(tb_domain::Position::Front)
+        );
+        assert_eq!(
+            store
+                .attachment_get_by_part_and_time(rear_brake.id, t1)
+                .await?
+                .expect("rear brake row")
+                .position,
+            Some(tb_domain::Position::Rear)
+        );
+
+        // Brake-pad attachment rows: re-pointed to the single brake hook with
+        // the position back-filled.
+        let front_pad_att = store
+            .attachment_get_by_part_and_time(front_pad.id, t1)
+            .await?
+            .expect("front pad row");
+        assert_eq!(front_pad_att.hook, PartTypeId::from_id(7));
+        assert_eq!(front_pad_att.position, Some(tb_domain::Position::Front));
+        let rear_pad_att = store
+            .attachment_get_by_part_and_time(rear_pad.id, t1)
+            .await?
+            .expect("rear pad row");
+        assert_eq!(rear_pad_att.hook, PartTypeId::from_id(7));
+        assert_eq!(rear_pad_att.position, Some(tb_domain::Position::Rear));
+
+        // Service plans: re-pointed to the single brake type with the position
+        // preserved.
+        let by_id: std::collections::HashMap<Uuid, (i32, Option<String>)> =
+            sqlx::query_as("SELECT id, what, position FROM service_plans WHERE id IN ($1, $2)")
+                .bind(front_plan)
+                .bind(rear_plan)
+                .fetch_all(&mut **store)
+                .await
+                .map_err(db_err)?
+                .into_iter()
+                .map(|(id, what, position)| (id, (what, position)))
+                .collect();
+        assert_eq!(by_id[&front_plan], (7, Some("front".to_string())));
+        assert_eq!(by_id[&rear_plan], (7, Some("rear".to_string())));
+
+        Ok(())
+    })
+    .await
+}
+
 /// An attachment delete addresses its row by part + attach time — the
 /// database's key — so a stale gear field in the argument does not change
 /// which row is deleted (unified rule #407).

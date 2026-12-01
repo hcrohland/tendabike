@@ -47,7 +47,7 @@ Attachments are governed by the **PartType** registry (`domain/src/entities/type
 - **`id`** — unique type identifier (e.g., chain = 4)
 - **`main`** — which gear type this part belongs to (always 1 = Bike for bike components)
 - **`hooks`** — which part types this can attach to
-- **`positions`** — which positions (front/rear) this type's parts can occupy; empty for types without a position, non-empty for positioned types (today only the development-only `light` type)
+- **`positions`** — which positions (front/rear) this type's parts can occupy; empty for types without a position, non-empty for positioned types (the `brake` and `brake pad`, plus the development-only `light` type)
 
 The hierarchy looks like:
 
@@ -60,9 +60,8 @@ Bike (main=1, hooks=[])
   │     └── Cassette (hooks=[5→RearWheel])
   │     └── Brake Rotor (hooks=[2,5→Wheels])
   ├── Chain (hooks=[1→Bike])
-  ├── Front Brake (hooks=[1→Bike])
-  ├── Rear Brake (hooks=[1→Bike])
-  │     └── Brake Pad (hooks=[7→FrontBrake, 8→RearBrake])
+  ├── Brake (hooks=[1→Bike], positions=[front, rear])
+  │     └── Brake Pad (hooks=[7→Brake], positions=[front, rear])
   ├── Crank (hooks=[1→Bike])
   │     └── Chainring (hooks=[13→Crank])
   │           └── Pedal (hooks=[13→Crank])
