@@ -10,7 +10,6 @@
   } from "../lib/notification.svelte";
   import type { Notification } from "../lib/notification.svelte";
   import { goto } from "$app/navigation";
-  import { parts } from "../lib/part";
   import { subscriptions } from "../lib/subscription";
   import * as m from "../../paraglide/messages";
   import XsButton from "./XsButton.svelte";
@@ -46,22 +45,24 @@
     // Show the notification's message when one is present: the request for a
     // request notification, the shop's reply for a response.
     if (n.message) return n.message;
-    // Otherwise, for part kinds, the part's name (the subject's type
-    // discriminator tells us which collection to look up).
-    const subject = n.subject as { type: string; id: number } | null;
-    if (subject) {
-      if (subject.type === "part" && subject.id != null) {
-        const part = parts[String(subject.id)];
-        if (part?.name) return part.name;
-      } else if (subject.type === "subscription" && subject.id != null) {
-        // Subscriptions don't have a name collection; fall through to the
-        // kind-based body.
-      }
-    }
-    // Fall back to the kind-based body
+    // For the four shop-scoped kinds, read the names directly from the
+    // notification (they are present even when the entity is not in client
+    // state).
     switch (n.kind) {
       case "sub_request":
-        return m.notif_body_sub_request();
+        return m.notif_body_sub_request({ shop: n.shop_name ?? "" });
+      case "sub_cancelled":
+        return m.notif_body_sub_cancelled({ shop: n.shop_name ?? "" });
+      case "part_registered":
+        return m.notif_body_part_registered({
+          part: n.part_name ?? "",
+          shop: n.shop_name ?? "",
+        });
+      case "part_unregistered":
+        return m.notif_body_part_unregistered({
+          part: n.part_name ?? "",
+          shop: n.shop_name ?? "",
+        });
       case "sub_response": {
         const subject = n.subject as { type: string; id: number } | null;
         if (subject?.type === "subscription" && subject.id != null) {
@@ -71,12 +72,6 @@
         }
         return m.notif_body_sub_response();
       }
-      case "sub_cancelled":
-        return m.notif_body_sub_cancelled();
-      case "part_registered":
-        return m.notif_body_part_registered();
-      case "part_unregistered":
-        return m.notif_body_part_unregistered();
       default:
         return m.notif_body_error();
     }
