@@ -36,6 +36,11 @@ pub mod part_type_ids {
     /// position machinery (present in debug builds, absent in release).
     #[cfg(debug_assertions)]
     pub const LIGHT: PartTypeId = PartTypeId::from_id(21);
+    /// The development-only bulb type: a positioned sub-part of the light
+    /// proving the assembly (sub-part inheritance) machinery (present in
+    /// debug builds, absent in release).
+    #[cfg(debug_assertions)]
+    pub const BULB: PartTypeId = PartTypeId::from_id(22);
 }
 
 // --- Summary assertions ---

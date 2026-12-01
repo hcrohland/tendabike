@@ -4,9 +4,9 @@ use crate::Error;
 #[test]
 fn part_type_all_ordered_nonempty() {
     let types = PartType::all_ordered();
-    // The development-only light type (the position machinery's proof type)
-    // is present in debug builds and absent in release.
-    let expected = if cfg!(debug_assertions) { 30 } else { 29 };
+    // The development-only light and bulb types (the position machinery's
+    // proof types) are present in debug builds and absent in release.
+    let expected = if cfg!(debug_assertions) { 31 } else { 29 };
     assert_eq!(types.len(), expected);
 }
 
@@ -53,16 +53,39 @@ fn light_type_absent_in_release() {
     assert!(matches!(err, Error::NotFound(_)));
 }
 
-/// Only the light type is positioned: every other type declares no
-/// positions.
+/// The development-only bulb type (id 22): a positioned sub-part of the light
+/// that proves the assembly (sub-part inheritance) machinery — present in
+/// debug builds, absent in release, declaring front and rear, hooking onto
+/// the light.
+#[cfg(debug_assertions)]
 #[test]
-fn only_the_light_type_is_positioned() {
+fn bulb_type_is_positioned() {
+    let bulb = PartTypeId::from_id(22).get().unwrap();
+    assert_eq!(bulb.name, "bulb");
+    assert_eq!(bulb.main, PartTypeId::from_id(1));
+    assert_eq!(bulb.hooks, vec![PartTypeId::from_id(21)]);
+    assert_eq!(bulb.positions, vec![Position::Front, Position::Rear]);
+}
+
+/// The bulb type is development-only: it is not part of the registry in
+/// release builds, so end users never see it.
+#[cfg(not(debug_assertions))]
+#[test]
+fn bulb_type_absent_in_release() {
+    let err = PartTypeId::from_id(22).get().unwrap_err();
+    assert!(matches!(err, Error::NotFound(_)));
+}
+
+/// Only the light and bulb types are positioned: every other type declares
+/// no positions.
+#[test]
+fn only_light_and_bulb_are_positioned() {
     for t in PartType::all_ordered() {
         let positioned = !t.positions.is_empty();
         if cfg!(debug_assertions) {
             assert_eq!(
                 positioned,
-                t.id == PartTypeId::from_id(21),
+                t.id == PartTypeId::from_id(21) || t.id == PartTypeId::from_id(22),
                 "type {} ({})",
                 t.id,
                 t.name

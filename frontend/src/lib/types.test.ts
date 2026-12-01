@@ -52,6 +52,15 @@ function partTypes(): any[] {
       group: "Light",
       positions: ["front", "rear"],
     },
+    {
+      id: 22,
+      name: "bulb",
+      main: 1,
+      hooks: [21],
+      order: 22,
+      group: "Light",
+      positions: ["front", "rear"],
+    },
   ];
 }
 
@@ -202,10 +211,30 @@ describe("Type.positions", () => {
     expect(t[21].positions).toEqual(["front", "rear"]);
   });
 
+  it("reads the declared positions of the bulb type", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[22].positions).toEqual(["front", "rear"]);
+  });
+
   it("defaults to no positions when the field is absent", async () => {
     await loadTypes();
     const t = types as Map<Type>;
     expect(t[10].positions).toEqual([]);
+  });
+});
+
+describe("Type.labelWithPosition", () => {
+  it("composes 'front bulb' for a bulb with front position", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[22].labelWithPosition("front")).toBe("front bulb");
+  });
+
+  it("composes 'rear bulb' for a bulb with rear position", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[22].labelWithPosition("rear")).toBe("rear bulb");
   });
 });
 

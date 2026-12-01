@@ -552,21 +552,45 @@ pub async fn attach_assembly(
                 .unwrap_or_else(|_| format!("unknown type {geartypeid}"))
         )));
     };
-    // Position validation against the type's declared positions: a positioned
-    // type requires one of them; a non-positioned type rejects a position.
-    if parttype.positions.is_empty() {
+    // Position validation and inheritance: a positioned type requires one of
+    // its declared positions; if none is provided, it is inherited from the
+    // parent (gear) when the parent's attachment carries one. A non-positioned
+    // type rejects a position.
+    let position = if parttype.positions.is_empty() {
         if position.is_some() {
             return Err(Error::BadRequest(format!(
                 "Type {} has no position",
                 parttype.name
             )));
         }
-    } else if !position.is_some_and(|p| parttype.positions.contains(&p)) {
-        return Err(Error::BadRequest(format!(
-            "Type {} requires a position",
-            parttype.name
-        )));
-    }
+        None
+    } else {
+        match position {
+            Some(p) if parttype.positions.contains(&p) => Some(p),
+            Some(_) => {
+                return Err(Error::BadRequest(format!(
+                    "Type {} requires a position",
+                    parttype.name
+                )));
+            }
+            None => {
+                // Inherit the position from the parent (gear) if it has one.
+                let parent_position = store
+                    .attachment_get_by_part_and_time(gear, time)
+                    .await?
+                    .and_then(|a| a.position);
+                match parent_position {
+                    Some(p) if parttype.positions.contains(&p) => Some(p),
+                    _ => {
+                        return Err(Error::BadRequest(format!(
+                            "Type {} requires a position",
+                            parttype.name
+                        )));
+                    }
+                }
+            }
+        }
+    };
 
     // Flat row model (ADR-0003): rows are stored against the assembly's
     // top-level gear. The part the caller physically mounted onto may itself

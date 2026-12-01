@@ -34,6 +34,23 @@ pub(super) static PARTTYPES: LazyLock<BTreeMap<PartTypeId, PartType>> = LazyLock
             positions: vec![crate::Position::Front, crate::Position::Rear],
         },
     );
+    // The bulb type is development-only: it proves the assembly
+    // (sub-part inheritance) machinery — a positioned sub-part of the light
+    // whose position is inherited from the light at attach time. Absent
+    // from the registry in release builds.
+    #[cfg(debug_assertions)]
+    m.insert(
+        PartTypeId::from_id(22),
+        PartType {
+            id: PartTypeId::from_id(22),
+            name: "bulb".to_string(),
+            main: PartTypeId::from_id(1),
+            hooks: vec![PartTypeId::from_id(21)],
+            order: 22,
+            group: Some("Light".to_string()),
+            positions: vec![crate::Position::Front, crate::Position::Rear],
+        },
+    );
     m
 });
 

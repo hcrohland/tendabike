@@ -639,6 +639,7 @@ mod position {
 
     /// Attaching a positioned part (the development-only light) without a
     /// position is rejected: a mounted positioned part always has a position.
+    /// The parent (bike) has no position to inherit, so the attach fails.
     #[tokio::test]
     async fn attach_assembly_rejects_positioned_part_without_position() -> TbResult<()> {
         let part = PartId::from(4);
@@ -652,6 +653,11 @@ mod position {
                 part_row(id, test_user(), BIKE, UsageId::new())
             })
         });
+        // The bike (top-level gear) has no attachment row, so no position
+        // to inherit.
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(|_, _| Ok(None));
 
         let result = attach_assembly(
             &test_session(),
@@ -801,6 +807,140 @@ mod position {
 
         let att = sole_live(&summary.attachments);
         assert_eq!(att.a.position, None);
+        Ok(())
+    }
+
+    /// Attaching a bulb to a front light inherits the light's front position:
+    /// the bulb's attachment row carries the position (sub-part inheritance).
+    #[tokio::test]
+    async fn attach_bulb_to_front_light_inherits_front_position() -> TbResult<()> {
+        let bulb = PartId::from(3);
+        let light = PartId::from(2);
+        let bike = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            Ok(if id == bulb {
+                part_row(id, test_user(), BULB, UsageId::new())
+            } else if id == light {
+                part_row(id, test_user(), LIGHT, UsageId::new())
+            } else {
+                part_row(id, test_user(), BIKE, UsageId::new())
+            })
+        });
+        // The light is attached to the bike with position Front; the bulb
+        // and bike have no attachment rows at the attach time.
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(move |part_id, _| {
+                if part_id == light {
+                    Ok(Some(Attachment::new(
+                        light,
+                        attachment_time(),
+                        bike,
+                        LIGHT,
+                        Some(Position::Front),
+                        MAX_TIME,
+                    )))
+                } else {
+                    Ok(None)
+                }
+            });
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(|_, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            bulb,
+            attachment_time(),
+            light,
+            LIGHT,
+            None, // no position provided — inherited from the light
+            false,
+            &mut store,
+        )
+        .await?;
+
+        let att = sole_live(&summary.attachments);
+        assert_eq!(att.a.part_id, bulb);
+        assert_eq!(att.a.position, Some(Position::Front));
+        Ok(())
+    }
+
+    /// Attaching a bulb to a rear light inherits the light's rear position.
+    #[tokio::test]
+    async fn attach_bulb_to_rear_light_inherits_rear_position() -> TbResult<()> {
+        let bulb = PartId::from(3);
+        let light = PartId::from(2);
+        let bike = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            Ok(if id == bulb {
+                part_row(id, test_user(), BULB, UsageId::new())
+            } else if id == light {
+                part_row(id, test_user(), LIGHT, UsageId::new())
+            } else {
+                part_row(id, test_user(), BIKE, UsageId::new())
+            })
+        });
+        // The light is attached to the bike with position Rear.
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(move |part_id, _| {
+                if part_id == light {
+                    Ok(Some(Attachment::new(
+                        light,
+                        attachment_time(),
+                        bike,
+                        LIGHT,
+                        Some(Position::Rear),
+                        MAX_TIME,
+                    )))
+                } else {
+                    Ok(None)
+                }
+            });
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(|_, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            bulb,
+            attachment_time(),
+            light,
+            LIGHT,
+            None, // no position provided — inherited from the light
+            false,
+            &mut store,
+        )
+        .await?;
+
+        let att = sole_live(&summary.attachments);
+        assert_eq!(att.a.part_id, bulb);
+        assert_eq!(att.a.position, Some(Position::Rear));
         Ok(())
     }
 }
