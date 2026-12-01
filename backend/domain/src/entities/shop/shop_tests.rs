@@ -311,7 +311,6 @@ async fn register_part_ok() -> TbResult<()> {
             assert_eq!(kind, NotificationKind::PartRegistered);
             assert_eq!(subject, NotificationSubject::Part(bike));
             assert_eq!(message, None);
-            // The notification carries the shop id + name and the part name.
             assert_eq!(n_shop_id, Some(shop_id));
             assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
             assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
@@ -537,7 +536,6 @@ async fn unregister_part_by_owner() -> TbResult<()> {
             assert_eq!(kind, NotificationKind::PartUnregistered);
             assert_eq!(subject, NotificationSubject::Part(bike));
             assert_eq!(message, None);
-            // The notification carries the shop id + name and the part name.
             assert_eq!(n_shop_id, Some(shop_id));
             assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
             assert_eq!(n_part_name.as_deref(), Some("Main Bike"));
@@ -607,7 +605,6 @@ async fn unregister_part_by_shop_owner() -> TbResult<()> {
             assert_eq!(kind, NotificationKind::PartUnregistered);
             assert_eq!(subject, NotificationSubject::Part(bike));
             assert_eq!(message, None);
-            // The notification carries the shop id + name and the part name.
             assert_eq!(n_shop_id, Some(shop_id));
             assert_eq!(n_shop_name.as_deref(), Some("Bike Barn"));
             assert_eq!(n_part_name.as_deref(), Some("Main Bike"));

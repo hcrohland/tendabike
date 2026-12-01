@@ -155,7 +155,6 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
                 NotificationSubject::Subscription(SubscriptionId::from(1))
             );
             assert_eq!(message, Some(welcome_clone.clone()));
-            // A sub_response is not shop-scoped: no shop/part names ride it.
             assert_eq!(n_shop_id, None);
             assert_eq!(n_shop_name, None);
             assert_eq!(n_part_name, None);
@@ -436,7 +435,6 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
                 NotificationSubject::Subscription(SubscriptionId::from(1))
             );
             assert_eq!(message, Some("Welcome!".to_string()));
-            // A sub_response is not shop-scoped: no shop/part names ride it.
             assert_eq!(n_shop_id, None);
             assert_eq!(n_shop_name, None);
             assert_eq!(n_part_name, None);
@@ -542,7 +540,6 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
                 NotificationSubject::Subscription(SubscriptionId::from(1))
             );
             assert_eq!(message, Some("Nope".to_string()));
-            // A sub_response is not shop-scoped: no shop/part names ride it.
             assert_eq!(n_shop_id, None);
             assert_eq!(n_shop_name, None);
             assert_eq!(n_part_name, None);
