@@ -68,6 +68,23 @@ streams the frame reaches: the personal stream, shop streams, the
 cross-recipient notification fan-out). The pusher is a no-op for an empty
 `Summary`.
 
+**Frame shapes.** `Core::deliver` produces two frame shapes:
+
+- **Full frame** — the complete `Summary` (entities in their maps, `null`
+  tombstones for deletions). Delivered to the acting user's personal stream
+  and to any open shop stream the operation touched.
+- **Notification-only frame** — a `Summary` with an empty entity map and the
+  notification's subject (`{type, id}`). Delivered cross-recipient to users
+  who are notified of a change but whose own `Summary` is unchanged (e.g. a
+  shop owner notified of a subscriber's part registration). The recipient's
+  client upserts nothing from the entity maps; the frame's only payload is
+  the notification.
+
+The frontend's `frameTouchesShop` guard reads `frame.shops[shopId]`; it
+passes only on a full frame. A shop-scoped view reachable in personal mode
+(receives notification-only frames) must scope from the notification's
+subject, not the frame's entity maps.
+
 **Failure discipline** — message failures are recoverable; only a failed
 `rollback` ends the loop:
 
