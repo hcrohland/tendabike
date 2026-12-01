@@ -80,11 +80,6 @@ cross-recipient notification fan-out). The pusher is a no-op for an empty
   client upserts nothing from the entity maps; the frame's only payload is
   the notification.
 
-The frontend's `frameTouchesShop` guard reads `frame.shops[shopId]`; it
-passes only on a full frame. A shop-scoped view reachable in personal mode
-(receives notification-only frames) must scope from the notification's
-subject, not the frame's entity maps.
-
 **Failure discipline** — message failures are recoverable; only a failed
 `rollback` ends the loop:
 
