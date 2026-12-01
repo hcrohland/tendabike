@@ -43,10 +43,9 @@ use std::time::Duration;
 
 use crate::facade::{
     ApiRead, ApiWrite, CHAIN, Error, GearItem, Notification, NotificationId, NotificationKind,
-    NotificationLifecycle, NotificationState, OnboardingStatus, Part, PartId, PartTypeId,
-    ReadOutcome, Service, ServiceId, Shop, ShopId, SubscriptionId, Summary, TbResult, Usage,
-    UsageId, User, UserId, UserState, WriteOutcome, mock_session, mock_session_with_shop,
-    sample_purchase_date, sole_live,
+    NotificationState, OnboardingStatus, Part, PartId, PartTypeId, ReadOutcome, Service, ServiceId,
+    Shop, ShopId, SubscriptionId, Summary, TbResult, Usage, UsageId, User, UserId, UserState,
+    WriteOutcome, mock_session, mock_session_with_shop, sample_purchase_date, sole_live,
 };
 use tb_provider::{Probe, ProviderLane};
 use time::OffsetDateTime;
@@ -704,7 +703,6 @@ pub(crate) fn summary_with_notification(recipient: UserId) -> Summary {
     let notification = Notification {
         id: NotificationId::from(Uuid::now_v7()),
         recipient,
-        lifecycle: NotificationLifecycle::Persistent,
         kind: NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(1),
             shop_id: ShopId::from(1),
@@ -757,7 +755,6 @@ pub(crate) fn notification_part_registered(recipient: UserId) -> Notification {
     Notification {
         id: NotificationId::from(Uuid::now_v7()),
         recipient,
-        lifecycle: NotificationLifecycle::Transient,
         kind: NotificationKind::PartRegistered {
             part_id: PartId::from(1),
             shop_id: ShopId::from(1),

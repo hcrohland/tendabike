@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::{SqlxConn, into_domain, vec_into};
 use tb_domain::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
-    NotificationStore, PartId, ShopId, SubscriptionId, TbResult, UserId,
+    Notification, NotificationId, NotificationKind, NotificationState, NotificationStore, PartId,
+    ShopId, SubscriptionId, TbResult, UserId,
 };
 
 /// The database's representation of a notification.
@@ -13,7 +13,6 @@ use tb_domain::{
 struct DbNotification {
     id: Uuid,
     recipient: i32,
-    lifecycle: String,
     kind: String,
     subscription_id: Option<i32>,
     part_id: Option<i32>,
@@ -32,20 +31,11 @@ impl From<DbNotification> for Notification {
         Self {
             id: db.id.into(),
             recipient: db.recipient.into(),
-            lifecycle: db.lifecycle.parse().expect("valid lifecycle"),
             kind: kind_from_row(&db),
             message: db.message,
             state: db.state.parse().expect("valid state"),
             created_at: db.created_at,
         }
-    }
-}
-
-/// Serializes a lifecycle to its DB string.
-fn lifecycle_to_str(l: NotificationLifecycle) -> &'static str {
-    match l {
-        NotificationLifecycle::Transient => "transient",
-        NotificationLifecycle::Persistent => "persistent",
     }
 }
 
@@ -192,7 +182,6 @@ impl<'c> NotificationStore for SqlxConn<'c> {
     async fn notification_create(
         &mut self,
         recipient: UserId,
-        lifecycle: NotificationLifecycle,
         kind: NotificationKind,
         message: Option<String>,
     ) -> TbResult<Notification> {
@@ -200,12 +189,11 @@ impl<'c> NotificationStore for SqlxConn<'c> {
         let cols = kind_to_cols(&kind);
         sqlx::query_as!(
             DbNotification,
-            "INSERT INTO notifications (id, recipient, lifecycle, kind, subscription_id, part_id, message, shop_id, shop_name, part_name, state, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'new', now())
+            "INSERT INTO notifications (id, recipient, kind, subscription_id, part_id, message, shop_id, shop_name, part_name, state, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'new', now())
              RETURNING *",
             id,
             i32::from(recipient),
-            lifecycle_to_str(lifecycle),
             kind.name(),
             cols.subscription_id,
             cols.part_id,
@@ -247,8 +235,8 @@ impl<'c> NotificationStore for SqlxConn<'c> {
         let domain: Notification = notif.clone().into();
 
         // Apply the lifecycle: persistent → mark seen, transient → delete.
-        match domain.lifecycle {
-            NotificationLifecycle::Persistent => {
+        match domain.kind.lifecycle() {
+            tb_domain::NotificationLifecycle::Persistent => {
                 sqlx::query!(
                     "UPDATE notifications SET state = 'seen' WHERE id = $1",
                     id_uuid
@@ -261,7 +249,7 @@ impl<'c> NotificationStore for SqlxConn<'c> {
                 updated.state = NotificationState::Seen;
                 Ok(Some(updated))
             }
-            NotificationLifecycle::Transient => {
+            tb_domain::NotificationLifecycle::Transient => {
                 sqlx::query!("DELETE FROM notifications WHERE id = $1", id_uuid)
                     .execute(&mut **self.inner())
                     .await
@@ -276,7 +264,7 @@ impl<'c> NotificationStore for SqlxConn<'c> {
         let persistent: Vec<DbNotification> = sqlx::query_as!(
             DbNotification,
             "UPDATE notifications SET state = 'seen'
-             WHERE recipient = $1 AND lifecycle = 'persistent' AND state = 'new'
+             WHERE recipient = $1 AND kind IN ('sub_request', 'sub_response', 'sub_cancelled') AND state = 'new'
              RETURNING *",
             i32::from(recipient)
         )
@@ -288,7 +276,7 @@ impl<'c> NotificationStore for SqlxConn<'c> {
         let transient: Vec<DbNotification> = sqlx::query_as!(
             DbNotification,
             "DELETE FROM notifications
-             WHERE recipient = $1 AND lifecycle = 'transient'
+             WHERE recipient = $1 AND kind IN ('part_registered', 'part_unregistered', 'stubs_skipped')
              RETURNING *",
             i32::from(recipient)
         )
@@ -361,7 +349,6 @@ mod tests {
         DbNotification {
             id: uuid(),
             recipient: 1,
-            lifecycle: "persistent".to_string(),
             kind: kind.name().to_string(),
             subscription_id: cols.subscription_id,
             part_id: cols.part_id,
@@ -384,7 +371,10 @@ mod tests {
         let domain = Notification::from(db_notification(kind.clone()));
         assert_eq!(domain.kind, kind);
         assert_eq!(domain.recipient, UserId::from(1));
-        assert_eq!(domain.lifecycle, NotificationLifecycle::Persistent);
+        assert_eq!(
+            domain.kind.lifecycle(),
+            tb_domain::NotificationLifecycle::Persistent
+        );
         assert_eq!(domain.state, NotificationState::New);
         assert_eq!(domain.message, Some("test".to_string()));
     }
@@ -418,15 +408,17 @@ mod tests {
 
     #[test]
     fn notification_db_roundtrip_transient_lifecycle() {
-        let mut db = db_notification(NotificationKind::PartRegistered {
+        let db = db_notification(NotificationKind::PartRegistered {
             part_id: PartId::from(7),
             shop_id: ShopId::from(1),
             shop_name: "Bike Barn".to_string(),
             part_name: "Main Bike".to_string(),
         });
-        db.lifecycle = "transient".to_string();
         let domain = Notification::from(db);
-        assert_eq!(domain.lifecycle, NotificationLifecycle::Transient);
+        assert_eq!(
+            domain.kind.lifecycle(),
+            tb_domain::NotificationLifecycle::Transient
+        );
     }
 
     #[test]
@@ -439,18 +431,6 @@ mod tests {
         db.state = "seen".to_string();
         let domain = Notification::from(db);
         assert_eq!(domain.state, NotificationState::Seen);
-    }
-
-    #[test]
-    fn lifecycle_from_str_roundtrip() {
-        assert_eq!(
-            "persistent".parse::<NotificationLifecycle>().unwrap(),
-            NotificationLifecycle::Persistent
-        );
-        assert_eq!(
-            "transient".parse::<NotificationLifecycle>().unwrap(),
-            NotificationLifecycle::Transient
-        );
     }
 
     #[test]

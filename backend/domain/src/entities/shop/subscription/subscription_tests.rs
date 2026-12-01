@@ -2,8 +2,8 @@ use super::*;
 use crate::test_support::MockStore;
 use crate::test_support::fixtures::sample_purchase_date;
 use crate::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState, Part,
-    PartId, PartTypeId, Summary, UsageId,
+    Notification, NotificationId, NotificationKind, NotificationState, Part, PartId, PartTypeId,
+    Summary, UsageId,
 };
 
 /// A canned `Shop` row: the minimal shape the domain logic needs (id, owner,
@@ -58,14 +58,12 @@ fn part_row(id: PartId, owner: UserId) -> Part {
 /// A canned `Notification` row for testing.
 fn notification_row(
     recipient: UserId,
-    lifecycle: NotificationLifecycle,
     kind: NotificationKind,
     message: Option<String>,
 ) -> Notification {
     Notification {
         id: NotificationId::new(),
         recipient,
-        lifecycle,
         kind,
         message,
         state: NotificationState::New,
@@ -111,7 +109,6 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
     );
     let notification = notification_row(
         subscriber,
-        NotificationLifecycle::Persistent,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
         },
@@ -136,9 +133,8 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
         .returning(move |_, _| Ok(active.clone()));
     store
         .expect_notification_create()
-        .returning(move |recipient, lifecycle, kind, message| {
+        .returning(move |recipient, kind, message| {
             assert_eq!(recipient, subscriber);
-            assert_eq!(lifecycle, NotificationLifecycle::Persistent);
             assert_eq!(
                 kind,
                 NotificationKind::SubResponse {
@@ -153,7 +149,6 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
 
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, subscriber);
-    assert_eq!(notification.lifecycle, NotificationLifecycle::Persistent);
     assert_eq!(
         notification.kind,
         NotificationKind::SubResponse {
@@ -181,7 +176,6 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
     );
     let notification = notification_row(
         owner,
-        NotificationLifecycle::Persistent,
         NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(1),
             shop_id: shop,
@@ -205,9 +199,8 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
         .returning(move |_, _| Ok(pending.clone()));
     store
         .expect_notification_create()
-        .returning(move |recipient, lifecycle, kind, message| {
+        .returning(move |recipient, kind, message| {
             assert_eq!(recipient, owner);
-            assert_eq!(lifecycle, NotificationLifecycle::Persistent);
             assert_eq!(
                 kind,
                 NotificationKind::SubRequest {
@@ -226,7 +219,6 @@ async fn subscription_create_pending_notifies_shop_owner() -> TbResult<()> {
 
     let notification = sole_notification(&summary);
     assert_eq!(notification.recipient, owner);
-    assert_eq!(notification.lifecycle, NotificationLifecycle::Persistent);
     assert_eq!(
         notification.kind,
         NotificationKind::SubRequest {
@@ -394,7 +386,6 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
     );
     let notification = notification_row(
         subscriber,
-        NotificationLifecycle::Persistent,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
         },
@@ -419,9 +410,8 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
     });
     store
         .expect_notification_create()
-        .returning(move |recipient, lifecycle, kind, message| {
+        .returning(move |recipient, kind, message| {
             assert_eq!(recipient, subscriber);
-            assert_eq!(lifecycle, NotificationLifecycle::Persistent);
             assert_eq!(
                 kind,
                 NotificationKind::SubResponse {
@@ -500,7 +490,6 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
     );
     let notification = notification_row(
         subscriber,
-        NotificationLifecycle::Persistent,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
         },
@@ -525,9 +514,8 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
     });
     store
         .expect_notification_create()
-        .returning(move |recipient, lifecycle, kind, message| {
+        .returning(move |recipient, kind, message| {
             assert_eq!(recipient, subscriber);
-            assert_eq!(lifecycle, NotificationLifecycle::Persistent);
             assert_eq!(
                 kind,
                 NotificationKind::SubResponse {
@@ -600,7 +588,6 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
     );
     let notification = notification_row(
         owner,
-        NotificationLifecycle::Persistent,
         NotificationKind::SubCancelled {
             subscription_id: SubscriptionId::from(1),
             shop_id: shop,
@@ -632,9 +619,8 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
         .returning(move |_| Ok(shop_row(shop, owner, "Bike Barn", false)));
     store
         .expect_notification_create()
-        .returning(move |recipient, lifecycle, kind, message| {
+        .returning(move |recipient, kind, message| {
             assert_eq!(recipient, owner);
-            assert_eq!(lifecycle, NotificationLifecycle::Persistent);
             assert_eq!(
                 kind,
                 NotificationKind::SubCancelled {
@@ -688,7 +674,6 @@ async fn subscription_cancel_active_ok() -> TbResult<()> {
     );
     let notification = notification_row(
         owner,
-        NotificationLifecycle::Persistent,
         NotificationKind::SubCancelled {
             subscription_id: SubscriptionId::from(1),
             shop_id: shop,
@@ -709,7 +694,7 @@ async fn subscription_cancel_active_ok() -> TbResult<()> {
         .returning(move |_| Ok(shop_row(shop, owner, "Bike Barn", false)));
     store
         .expect_notification_create()
-        .returning(move |recipient, _, kind, _| {
+        .returning(move |recipient, kind, _| {
             assert_eq!(recipient, owner);
             assert_eq!(
                 kind,

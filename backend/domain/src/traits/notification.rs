@@ -1,6 +1,4 @@
-use crate::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, TbResult, UserId,
-};
+use crate::{Notification, NotificationId, NotificationKind, TbResult, UserId};
 
 #[async_trait::async_trait]
 /// A trait representing a store for `Notification` objects.
@@ -12,7 +10,6 @@ pub trait NotificationStore {
     async fn notification_create(
         &mut self,
         recipient: UserId,
-        lifecycle: NotificationLifecycle,
         kind: NotificationKind,
         message: Option<String>,
     ) -> TbResult<Notification>;

@@ -24,7 +24,6 @@ fn persistent_notification() -> Notification {
     Notification {
         id: test_notification_id(),
         recipient: test_user(),
-        lifecycle: NotificationLifecycle::Persistent,
         kind: NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(1),
             shop_id: ShopId::from(1),
@@ -41,7 +40,6 @@ fn transient_notification() -> Notification {
     Notification {
         id: test_notification_id(),
         recipient: test_user(),
-        lifecycle: NotificationLifecycle::Transient,
         kind: NotificationKind::PartRegistered {
             part_id: PartId::from(1),
             shop_id: ShopId::from(1),
@@ -125,7 +123,6 @@ fn notification_wire_roundtrip_sub_response_carries_no_shop_data() {
     let notification = Notification {
         id: test_notification_id(),
         recipient: test_user(),
-        lifecycle: NotificationLifecycle::Persistent,
         kind: NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
         },
@@ -163,7 +160,7 @@ async fn notification_read_persistent_marks_seen_and_upserts() -> crate::TbResul
     assert!(read.is_some(), "persistent notification should be upserted");
     let read = read.unwrap();
     assert_eq!(read.state, NotificationState::Seen);
-    assert_eq!(read.lifecycle, NotificationLifecycle::Persistent);
+    assert_eq!(read.kind.lifecycle(), NotificationLifecycle::Persistent);
     assert!(!summary.notifications.is_tombstoned(&test_notification_id()));
     Ok(())
 }
@@ -396,18 +393,16 @@ async fn notification_create_delegates_to_store() -> crate::TbResult<()> {
     let kind_for_check = kind.clone();
     store
         .expect_notification_create()
-        .withf(move |recipient, lifecycle, kind, message| {
+        .withf(move |recipient, kind, message| {
             *recipient == test_user()
-                && *lifecycle == NotificationLifecycle::Persistent
                 && *kind == kind_for_check
                 && message.as_deref() == Some("Please approve")
         })
         .times(1)
-        .returning(move |_, _, _, _| Ok(created.clone()));
+        .returning(move |_, _, _| Ok(created.clone()));
 
     let result = Notification::create(
         test_user(),
-        NotificationLifecycle::Persistent,
         kind,
         Some("Please approve".to_string()),
         &mut store,

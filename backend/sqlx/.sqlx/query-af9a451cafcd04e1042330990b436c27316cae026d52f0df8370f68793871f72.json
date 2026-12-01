@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM notifications\n             WHERE recipient = $1 AND lifecycle = 'transient'\n             RETURNING *",
+  "query": "DELETE FROM notifications\n             WHERE recipient = $1 AND kind IN ('part_registered', 'part_unregistered', 'stubs_skipped')\n             RETURNING *",
   "describe": {
     "columns": [
       {
@@ -15,51 +15,46 @@
       },
       {
         "ordinal": 2,
-        "name": "lifecycle",
-        "type_info": "Text"
-      },
-      {
-        "ordinal": 3,
         "name": "kind",
         "type_info": "Text"
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "subscription_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "part_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "message",
         "type_info": "Text"
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "state",
         "type_info": "Text"
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "created_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "shop_id",
         "type_info": "Int4"
       },
       {
-        "ordinal": 10,
+        "ordinal": 9,
         "name": "shop_name",
         "type_info": "Text"
       },
       {
-        "ordinal": 11,
+        "ordinal": 10,
         "name": "part_name",
         "type_info": "Text"
       }
@@ -73,7 +68,6 @@
       false,
       false,
       false,
-      false,
       true,
       true,
       true,
@@ -84,5 +78,5 @@
       true
     ]
   },
-  "hash": "a6df1cded311205191c6bdb354e74ad9a56f0f671eb82413586cb8dec1dd97de"
+  "hash": "af9a451cafcd04e1042330990b436c27316cae026d52f0df8370f68793871f72"
 }
