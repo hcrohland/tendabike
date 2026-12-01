@@ -64,14 +64,14 @@ describe("ShopSubscriptions", () => {
       screen.getByText("No pending subscription requests for this shop."),
     ).toBeTruthy();
 
-    // A subscriber requests to join: the frame carries the notification and
-    // the affected shop, not the subscription row.
+    // A subscriber requests to join: the notification carries the shop id.
     fetchMock.mockResolvedValueOnce(resp([subData()]));
     theStream().fireMessage(
       JSON.stringify(
         summary({
-          notifications: { "1": notif("1", "sub_request") },
-          shops: { "10": shopData() },
+          notifications: {
+            "1": notif("1", "sub_request", { shop_id: 10 }),
+          },
         }),
       ),
     );
@@ -93,13 +93,14 @@ describe("ShopSubscriptions", () => {
     flushSync();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // A subscriber cancels.
+    // A subscriber cancels: the notification carries the shop id.
     fetchMock.mockResolvedValueOnce(resp([]));
     theStream().fireMessage(
       JSON.stringify(
         summary({
-          notifications: { "1": notif("1", "sub_cancelled") },
-          shops: { "10": shopData() },
+          notifications: {
+            "1": notif("1", "sub_cancelled", { shop_id: 10 }),
+          },
         }),
       ),
     );
@@ -121,13 +122,14 @@ describe("ShopSubscriptions", () => {
     flushSync();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // A request for the owner's other shop: this tab stays quiet (user
-    // story 8).
+    // A request for the owner's other shop: the notification's shop id does
+    // not match this tab's shop, so it stays quiet (user story 8).
     theStream().fireMessage(
       JSON.stringify(
         summary({
-          notifications: { "1": notif("1", "sub_request") },
-          shops: { "20": shopData({ id: 20, name: "Other Shop" }) },
+          notifications: {
+            "1": notif("1", "sub_request", { shop_id: 20 }),
+          },
         }),
       ),
     );

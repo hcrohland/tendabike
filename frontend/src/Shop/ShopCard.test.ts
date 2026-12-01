@@ -73,14 +73,15 @@ describe("ShopCard", () => {
     flushSync();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // A subscriber registers a part into the shop: the frame carries the
-    // notification and the affected shop.
+    // A subscriber registers a part into the shop: the notification carries
+    // the shop id.
     fetchMock.mockResolvedValueOnce(resp([1, 2, 3]));
     theStream().fireMessage(
       JSON.stringify(
         summary({
-          notifications: { "1": notif("1", "part_registered") },
-          shops: { "10": shopData() },
+          notifications: {
+            "1": notif("1", "part_registered", { shop_id: 10 }),
+          },
         }),
       ),
     );
@@ -107,13 +108,15 @@ describe("ShopCard", () => {
     flushSync();
     expect(screen.getByText("2")).toBeTruthy();
 
-    // A part is unregistered from the shop.
+    // A part is unregistered from the shop: the notification carries the
+    // shop id.
     fetchMock.mockResolvedValueOnce(resp([1]));
     theStream().fireMessage(
       JSON.stringify(
         summary({
-          notifications: { "1": notif("1", "part_unregistered") },
-          shops: { "10": shopData() },
+          notifications: {
+            "1": notif("1", "part_unregistered", { shop_id: 10 }),
+          },
         }),
       ),
     );
@@ -138,12 +141,14 @@ describe("ShopCard", () => {
     flushSync();
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    // A part registered into the owner's other shop: this card stays quiet.
+    // A part registered into the owner's other shop: the notification's shop
+    // id does not match this card's shop, so it stays quiet.
     theStream().fireMessage(
       JSON.stringify(
         summary({
-          notifications: { "1": notif("1", "part_registered") },
-          shops: { "20": shopData({ id: 20, name: "Other Shop" }) },
+          notifications: {
+            "1": notif("1", "part_registered", { shop_id: 20 }),
+          },
         }),
       ),
     );

@@ -104,10 +104,10 @@ export function onFrame(listener: FrameListener): () => void {
 /// invoke `callback` with a frame when it carries a notification of one of
 /// the caller-named `kinds`. A burst of matching frames coalesces into a
 /// single debounced callback — trailing edge, so the callback receives the
-/// burst's last frame, from which the caller reads the affected `Shop` for
-/// scoping. A frame with no matching kind (including a tombstone) is
-/// ignored. Returns the unsubscribe function, which also cancels a pending
-/// burst.
+/// burst's last frame, from which the caller reads the affected shop id on
+/// the notification for scoping. A frame with no matching kind (including a
+/// tombstone) is ignored. Returns the unsubscribe function, which also
+/// cancels a pending burst.
 export function onNotification(
   kinds: Notification["kind"][],
   callback: (frame: Summary) => void,
@@ -133,14 +133,19 @@ export function onNotification(
 }
 
 /// The shop-scoping guard the non-Summary refresh doors use: whether a frame
-/// carries a live (non-tombstone) entry for the shop named `id`. A door
-/// re-fetches only when the frame touches the shop it shows, so the owner's
-/// tabs on other shops stay quiet.
+/// carries a notification whose `shop_id` matches the shop named `id`. A door
+/// re-fetches only when a notification in the frame touches the shop it
+/// shows, so the owner's tabs on other shops stay quiet.
 export function frameTouchesShop(
   frame: Summary,
   id: number | undefined,
 ): boolean {
-  return id != null && frame.shops[String(id)] != null;
+  return (
+    id != null &&
+    Object.values(frame.notifications).some(
+      (n) => n !== null && n.shop_id === id,
+    )
+  );
 }
 
 class UserStream {

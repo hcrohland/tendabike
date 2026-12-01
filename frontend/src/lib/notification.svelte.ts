@@ -31,6 +31,11 @@ export type Notification = {
   message?: string;
   state: "new" | "seen";
   created_at: string;
+  /// The shop the notification is scoped to (present on the four
+  /// shop-scoped kinds).
+  shop_id?: number;
+  shop_name?: string;
+  part_name?: string;
 };
 
 /// A client-only ephemeral toast.
