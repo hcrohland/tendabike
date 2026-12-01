@@ -118,7 +118,7 @@ async fn process_stub_emits_one_notice() {
     // The one per-event notice: the facade's create_notification returns it.
     facade
         .expect_create_notification()
-        .returning(|_r, _l, _k, message, _store| {
+        .returning(|_r, _k, message, _store| {
             assert_eq!(
                 message.as_deref(),
                 Some("1"),

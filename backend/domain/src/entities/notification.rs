@@ -214,6 +214,20 @@ impl NotificationKind {
             Self::StubsSkipped => "stubs_skipped",
         }
     }
+
+    /// The lifecycle this kind implies: subscription kinds are persistent,
+    /// part kinds are transient.
+    pub const fn lifecycle(&self) -> NotificationLifecycle {
+        match self {
+            Self::SubRequest { .. } | Self::SubResponse { .. } | Self::SubCancelled { .. } => {
+                NotificationLifecycle::Persistent
+            }
+            Self::PartRegistered { .. } | Self::PartUnregistered { .. } => {
+                NotificationLifecycle::Transient
+            }
+            Self::StubsSkipped => NotificationLifecycle::Transient,
+        }
+    }
 }
 
 /// The read state of a notification.
@@ -264,17 +278,18 @@ impl Notification {
     }
 
     /// Creates a notification: the store assigns the id and timestamps it.
+    /// The lifecycle is derived from the kind — callers never pass it.
     /// This is the single door every side-effecting operation uses to create
     /// a notification (ADR-0012) — notification creation lives here, not in
     /// the calling entity. `pub` (not `pub(crate)`) because a provider's
     /// entity-op door forwards to it (the icu stub-skip notice, spec #764).
     pub async fn create(
         recipient: UserId,
-        lifecycle: NotificationLifecycle,
         kind: NotificationKind,
         message: Option<String>,
         store: &mut impl NotificationStore,
     ) -> TbResult<Notification> {
+        let lifecycle = kind.lifecycle();
         store
             .notification_create(recipient, lifecycle, kind, message)
             .await

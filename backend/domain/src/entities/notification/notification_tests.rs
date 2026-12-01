@@ -407,7 +407,6 @@ async fn notification_create_delegates_to_store() -> crate::TbResult<()> {
 
     let result = Notification::create(
         test_user(),
-        NotificationLifecycle::Persistent,
         kind,
         Some("Please approve".to_string()),
         &mut store,

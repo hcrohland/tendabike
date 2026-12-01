@@ -17,8 +17,8 @@ use time::OffsetDateTime;
 /// `tb_domain` directly. The trait, its impl, and the mock below keep their
 /// own `tb_domain` imports — this module is the edge's single door.
 pub(crate) use tb_domain::{
-    ActTypeId, Activity, ActivityId, Error, Notification, NotificationKind, NotificationLifecycle,
-    Part, PartId, PartTypeId, Session, ShopId, Stat, Store, Summary, TbResult, UserId, UserStat,
+    ActTypeId, Activity, ActivityId, Error, Notification, NotificationKind, Part, PartId,
+    PartTypeId, Session, ShopId, Stat, Store, Summary, TbResult, UserId, UserStat,
 };
 
 /// The domain types the crate's test modules need — `test_support` and
@@ -29,10 +29,10 @@ pub(crate) use tb_domain::{
     test_support::{mock_session, mock_session_admin},
 };
 
-/// The domain type the crate's in-crate `*_tests` modules need (the
-/// `cfg(test)`-only gate: no `test-support` consumer names it).
+/// The domain types the crate's in-crate `*_tests` modules need (the
+/// `cfg(test)`-only gate: no `test-support` consumer names them).
 #[cfg(test)]
-pub(crate) use tb_domain::NotificationState;
+pub(crate) use tb_domain::{NotificationLifecycle, NotificationState};
 
 /// The provider's door into the domain (spec #781): the operations a provider
 /// drives, each a one-line forward to the concrete domain op, generic over the
@@ -130,12 +130,12 @@ pub trait EntityFacade<C: Send + Sync>: Send + Sync {
 
     // ── Notification ─────────────────────────────────────────────────────
     /// Create a notification (the domain's `Notification::create`): the
-    /// store assigns the id and timestamps it. The provider's only door to
-    /// mint a notification (e.g. the icu stub-skip notice, spec #764).
+    /// store assigns the id and timestamps it. The lifecycle is derived from
+    /// the kind. The provider's only door to mint a notification (e.g. the
+    /// icu stub-skip notice, spec #764).
     async fn create_notification(
         &self,
         recipient: UserId,
-        lifecycle: NotificationLifecycle,
         kind: NotificationKind,
         message: Option<String>,
         store: &mut C,
@@ -234,13 +234,12 @@ impl<C: Store + Sync + 'static> EntityFacade<C> for EntityFacadeImpl {
     async fn create_notification(
         &self,
         recipient: UserId,
-        lifecycle: NotificationLifecycle,
         kind: NotificationKind,
         message: Option<String>,
         store: &mut C,
     ) -> TbResult<Notification> {
         // The provider only mints the id-less stub-skip notice (spec #764).
-        Notification::create(recipient, lifecycle, kind, message, store).await
+        Notification::create(recipient, kind, message, store).await
     }
 }
 

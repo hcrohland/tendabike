@@ -14,9 +14,9 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use crate::test_support::fixtures::sample_purchase_date;
 use crate::test_support::part_type_ids;
 use crate::test_support::{MockStore, mock_session, mock_session_with_shop};
+use crate::{NotificationLifecycle, test_support::fixtures::sample_purchase_date};
 use part_type_ids::{BIKE, CHAIN, FRONT_WHEEL, REAR_WHEEL};
 
 /// A canned `Notification` row for testing.

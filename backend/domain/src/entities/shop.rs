@@ -37,9 +37,9 @@ use crate::{
     attach_assembly, detach_assembly,
 };
 use crate::{
-    AttachmentStore, Error, IdKeyed, Notification, NotificationKind, NotificationLifecycle,
-    NotificationStore, Part, PartId, PartStore, Session, ShopStore, Summary, TbResult, UserId,
-    UserPublic, UserStore, is_attached, subparts,
+    AttachmentStore, Error, IdKeyed, Notification, NotificationKind, NotificationStore, Part,
+    PartId, PartStore, Session, ShopStore, Summary, TbResult, UserId, UserPublic, UserStore,
+    is_attached, subparts,
 };
 
 pub mod subscription;
@@ -189,7 +189,6 @@ impl ShopId {
         let shop = store.shop_get(self).await?;
         let notification = Notification::create(
             shop.owner,
-            NotificationLifecycle::Transient,
             NotificationKind::PartRegistered {
                 part_id,
                 shop_id: self,
@@ -255,7 +254,6 @@ impl ShopId {
         if let Some(recipient) = recipient {
             let notification = Notification::create(
                 recipient,
-                NotificationLifecycle::Transient,
                 NotificationKind::PartUnregistered {
                     part_id,
                     shop_id: self,
@@ -292,7 +290,6 @@ impl ShopId {
             let welcome = format!("Welcome to {}", shop.name);
             Notification::create(
                 user,
-                NotificationLifecycle::Persistent,
                 NotificationKind::SubResponse {
                     subscription_id: sub_id,
                 },
@@ -303,7 +300,6 @@ impl ShopId {
         } else {
             Notification::create(
                 shop.owner,
-                NotificationLifecycle::Persistent,
                 NotificationKind::SubRequest {
                     subscription_id: sub_id,
                     shop_id: self,
@@ -337,7 +333,6 @@ impl ShopId {
         let subscription = store.subscription_get(sub_id).await?;
         let notification = Notification::create(
             subscription.user_id,
-            NotificationLifecycle::Persistent,
             NotificationKind::SubResponse {
                 subscription_id: sub_id,
             },
@@ -367,7 +362,6 @@ impl ShopId {
         let subscription = store.subscription_get(sub_id).await?;
         let notification = Notification::create(
             subscription.user_id,
-            NotificationLifecycle::Persistent,
             NotificationKind::SubResponse {
                 subscription_id: sub_id,
             },
@@ -396,7 +390,6 @@ impl ShopId {
         let shop = store.shop_get(self).await?;
         let notification = Notification::create(
             shop.owner,
-            NotificationLifecycle::Persistent,
             NotificationKind::SubCancelled {
                 subscription_id: sub_id,
                 shop_id: self,
