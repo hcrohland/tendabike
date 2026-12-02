@@ -8,7 +8,7 @@ import { by, mapableState, stateValues } from "./mapable.svelte";
 import { Part, parts } from "./part";
 import { Service, services } from "./service";
 import { handleError, myfetch } from "./utils";
-import { Type, types } from "./types.svelte";
+import { Type, types, type Position } from "./types.svelte";
 import { m } from "../../paraglide/messages";
 
 export type limit_keys =
@@ -35,7 +35,7 @@ interface PlanData extends LimitsData {
   part?: number | null;
   what?: number | null;
   hook?: number | null;
-  position?: string | null;
+  position?: Position | null;
   name?: string;
   snoozes?: Record<number, number>;
 }
@@ -117,7 +117,7 @@ export class ServicePlan extends Limits {
   /// The position this plan targets: refines the hook for positioned types.
   /// A plan with a position targets only that position of the part type;
   /// a plan with no position covers the whole type.
-  position: string | null;
+  position: Position | null;
   name: string;
   /// The accumulated snooze fraction per part: snoozing a (part, plan)
   /// extends the plan's effective limits for that part by this fraction.

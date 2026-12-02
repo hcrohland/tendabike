@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { Type } from "../lib/types.svelte";
+  import { Type, type Position } from "../lib/types.svelte";
   import { getUser } from "../lib/user.svelte";
   import { Part } from "../lib/part";
   import { default_attach_date, prev_attach_time } from "../lib/attachment";
@@ -10,7 +10,7 @@
     gear: Part;
     type: Type | undefined;
     hook: number | undefined;
-    position: string | undefined;
+    position: Position | undefined;
     single: boolean;
   }>({
     open: false,
@@ -42,7 +42,7 @@
     );
   }
 
-  const setType = (t: Type, h: number | undefined, p: string | undefined) => {
+  const setType = (t: Type, h: number | undefined, p: Position | undefined) => {
     modal.part.what = t.id;
     modal.type = t;
     modal.hook = h;

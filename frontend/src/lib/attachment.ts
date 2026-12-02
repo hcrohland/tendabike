@@ -3,7 +3,7 @@
  * same pattern as every other entity class. */
 import { Activity, activities as allActivities } from "./activity";
 import { parts, type Part } from "./part";
-import { localizePosition, types } from "./types.svelte";
+import { localizePosition, types, type Position } from "./types.svelte";
 import { mapableState, stateValues } from "./mapable.svelte";
 import { fmtRange, maxDate } from "./utils";
 
@@ -14,7 +14,7 @@ export class Attachment {
   hook: number;
   // the position of this attachment's place in the assembly ("front" /
   // "rear") for positioned types; absent for every other row
-  position?: string;
+  position?: Position;
   detached: Date;
   what: number;
   name: string;

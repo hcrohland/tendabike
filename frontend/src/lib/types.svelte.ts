@@ -16,6 +16,8 @@ function translate(mod: typeof m, key: string, fallback: string): string {
   return typeof fn === "function" ? fn() : fallback;
 }
 
+export type Position = "front" | "rear";
+
 /** translated position word (front/rear etc), falls back to the raw word
  * if no translation key exists */
 export function localizePosition(position: string): string {
@@ -38,7 +40,7 @@ export class Type {
   // the positions this type's parts can occupy (e.g. ["front", "rear"]);
   // empty for types without a position — a non-empty set makes the type
   // positioned: its attachments carry one of these
-  positions: string[];
+  positions: Position[];
   // the activity types this type can use
   acts: ActType[];
 
@@ -68,7 +70,7 @@ export class Type {
       .sort(by("last_used"));
   }
 
-  human_name(hook: number | null, position?: string | null) {
+  human_name(hook: number | null, position?: Position | null) {
     // A positioned type composes its label from the mounting position (the
     // attachment's / plan's position), not from a hook prefix: the position
     // is a property of the mounting, recorded on the row.

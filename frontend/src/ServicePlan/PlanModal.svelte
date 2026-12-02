@@ -1,7 +1,12 @@
 <script module lang="ts">
   import { Limits, ServicePlan } from "../lib/serviceplan";
   import { parts, type Part } from "../lib/part";
-  import { getCategory, types, type Type } from "../lib/types.svelte";
+  import {
+    getCategory,
+    types,
+    type Type,
+    type Position,
+  } from "../lib/types.svelte";
   import { m } from "../../paraglide/messages";
 
   const modal = $state<{
@@ -12,7 +17,7 @@
     limits: Limits;
     what: number | null;
     hook: number | null;
-    position: string | null;
+    position: Position | null;
     header: string;
     no_gear: boolean;
     safePlan: (p: ServicePlan) => void;
@@ -33,7 +38,7 @@
   const sethook = (
     type: Type,
     h: number | undefined,
-    p: string | undefined,
+    p: Position | undefined,
   ) => {
     modal.what = type.id;
     modal.hook = h as number | null;

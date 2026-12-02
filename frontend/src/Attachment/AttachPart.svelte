@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { Part } from "../lib/part";
+  import type { Position } from "../lib/types.svelte";
 
   const modal = $state<{
     open: boolean;
@@ -7,7 +8,7 @@
     time: Date;
     gear: number | undefined;
     hook: number | undefined;
-    position: string | undefined;
+    position: Position | undefined;
   }>({
     open: false,
     part: undefined,

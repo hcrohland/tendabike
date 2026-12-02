@@ -3,7 +3,7 @@ import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Attachment } from "../lib/attachment";
 import { Part, parts } from "../lib/part";
-import { getTypes, types } from "../lib/types.svelte";
+import { getTypes, types, type Position } from "../lib/types.svelte";
 import { usages } from "../lib/usage";
 import {
   expectSurface,
@@ -31,7 +31,7 @@ describe("PartCard", () => {
     name: string,
     attached = "2024-01-01T00:00:00Z",
     detached = "2999-01-01T00:00:00Z",
-    position?: string,
+    position?: Position,
   ) {
     return new Attachment({
       part_id: partId,

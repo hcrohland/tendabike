@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { Attachment } from "../lib/attachment";
   import { getUser } from "../lib/user.svelte";
-  import { types, Type } from "../lib/types.svelte";
+  import { types, Type, type Position } from "../lib/types.svelte";
   import { parts, Part } from "../lib/part";
 
   const modal = $state<{
@@ -12,7 +12,7 @@
     prefix: string;
     gear: number;
     hook: number;
-    position: string | undefined;
+    position: Position | undefined;
     dispose: boolean;
     mindate: Date;
     single: boolean;

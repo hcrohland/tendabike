@@ -4,7 +4,7 @@
 import { by, mapableState, stateValues } from "./mapable.svelte";
 import { handleError, myfetch } from "./utils";
 import { attachments as allAttachments, type Attachment } from "./attachment";
-import { Type, types } from "./types.svelte";
+import { Type, types, type Position } from "./types.svelte";
 import { activities as allActivities } from "./activity";
 
 export class Part {
@@ -68,7 +68,7 @@ export class Part {
     all: boolean,
     gear: number,
     hook: number,
-    position?: string,
+    position?: Position,
   ) {
     await new AttEvent(this.id!, date, all, gear, hook, position).attach();
   }
@@ -138,7 +138,7 @@ class AttEvent {
   // the position for positioned types (e.g. "front"); undefined for every
   // other type — JSON.stringify drops the field, so the wire carries no
   // position key
-  position?: string;
+  position?: Position;
   all: boolean;
   constructor(
     part: number,
@@ -146,7 +146,7 @@ class AttEvent {
     all: boolean = true,
     gear: number = 0,
     hook: number = 0,
-    position?: string,
+    position?: Position,
   ) {
     if (part == undefined) {
       console.error("part not defined: ", part);

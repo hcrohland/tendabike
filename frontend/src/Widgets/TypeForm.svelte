@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Select } from "flowbite-svelte";
-  import { Type, getCategory } from "../lib/types.svelte";
+  import { Type, getCategory, type Position } from "../lib/types.svelte";
   import { m } from "../../paraglide/messages";
 
   interface Result {
@@ -9,7 +9,7 @@
     position: string | undefined;
   }
   interface Props {
-    onChange: (t: Type, h: number | undefined, p: string | undefined) => void;
+    onChange: (t: Type, h: number | undefined, p: Position | undefined) => void;
     with_body?: boolean;
     classes?: Record<string, string>;
   }
@@ -22,7 +22,12 @@
 <Select
   required
   bind:value={result}
-  onchange={() => onChange(result!.type, result!.hook, result!.position)}
+  onchange={() =>
+    onChange(
+      result!.type,
+      result!.hook,
+      result!.position as Position | undefined,
+    )}
   placeholder={m.typeform_choose_part()}
   {...rest}
 >
