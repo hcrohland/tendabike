@@ -59,9 +59,9 @@
 
 use crate::{
     Activity, ActivityId, DescendReport, Error, Notification, NotificationId, OnboardingStatus,
-    Part, PartId, PartNote, PartNoteId, PartTypeId, Service, ServiceId, ServicePlan, ServicePlanId,
-    Session, Shop, ShopId, Store, SubscriptionId, Summary, TbResult, attach_assembly,
-    detach_assembly, dispose_assembly, recover_assembly,
+    Part, PartId, PartNote, PartNoteId, PartTypeId, Position, Service, ServiceId, ServicePlan,
+    ServicePlanId, Session, Shop, ShopId, Store, SubscriptionId, Summary, TbResult,
+    attach_assembly, detach_assembly, dispose_assembly, recover_assembly,
 };
 use serde_derive::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -111,6 +111,9 @@ pub enum ApiWrite {
         time: OffsetDateTime,
         gear: PartId,
         hook: PartTypeId,
+        /// The position for positioned types (one of the type's declared
+        /// positions); absent for every other type.
+        position: Option<Position>,
         all: bool,
     },
     /// `POST /api/part/detach`
@@ -373,9 +376,10 @@ pub async fn exec(
             time,
             gear,
             hook,
+            position,
             all,
         } => Ok(WriteOutcome::Summary(
-            attach_assembly(session, part, time, gear, hook, all, store).await?,
+            attach_assembly(session, part, time, gear, hook, position, all, store).await?,
         )),
         ApiWrite::AttachmentDetach { part, time, all } => Ok(WriteOutcome::Summary(
             detach_assembly(session, part, time, all, store).await?,

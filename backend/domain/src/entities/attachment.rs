@@ -32,8 +32,8 @@ use crate::traits::{AttachmentStore, PartStore, ServiceStore, UsageStore};
 #[cfg(test)]
 use crate::UserId;
 use crate::{
-    Activity, ActivityStore, Error, IdKeyed, MAX_TIME, Part, PartId, PartTypeId, Service, Session,
-    ShopStore, Summary, TbResult, Usage, UsageId, round_time,
+    Activity, ActivityStore, Error, IdKeyed, MAX_TIME, Part, PartId, PartTypeId, Position, Service,
+    Session, ShopStore, Summary, TbResult, Usage, UsageId, round_time,
 };
 use time::OffsetDateTime;
 
@@ -53,6 +53,11 @@ pub struct Attachment {
     pub gear: PartId,
     /// the hook on that gear
     pub hook: PartTypeId,
+    /// The position of this attachment's place in the assembly: set for
+    /// positioned types (one of the type's declared positions), absent for
+    /// every other row. A property of the mounting, not the part.
+    #[serde(default)]
+    pub position: Option<Position>,
     /// when it was removed again, "none" means "still attached"
     #[serde(with = "time::serde::rfc3339")]
     pub detached: OffsetDateTime,
@@ -111,6 +116,7 @@ impl Attachment {
         attached: OffsetDateTime,
         gear: PartId,
         hook: PartTypeId,
+        position: Option<Position>,
         detached: OffsetDateTime,
     ) -> Self {
         Self {
@@ -118,6 +124,7 @@ impl Attachment {
             attached,
             gear,
             hook,
+            position,
             detached,
             usage: UsageId::new(),
         }
@@ -138,18 +145,32 @@ impl Attachment {
 
     /// Move a single part to a new gear 'target' at a certain time
     ///
+    /// `position` is the position the part takes in its new mounting: the
+    /// caller decides (the parent's position when the assembly moves, the
+    /// part's own when it is merely re-rooted).
+    ///
     /// updates the summary with the changes
     /// returns the time the new attachment ends
     async fn shift(
         &self,
         time: OffsetDateTime,
         gear: PartId,
+        position: Option<Position>,
         summary: &mut Summary,
         store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
     ) -> TbResult<OffsetDateTime> {
         debug!("-- moving {} to {}", self.part_id, gear);
         *summary += self.detach(time, store).await?;
-        attach_one(self.part_id, time, gear, self.hook, summary, store).await
+        attach_one(
+            self.part_id,
+            time,
+            gear,
+            self.hook,
+            position,
+            summary,
+            store,
+        )
+        .await
     }
 
     /// change detached time for attachment
@@ -378,7 +399,9 @@ async fn shift_subparts(
 ) -> TbResult<()> {
     let sub_attachments = subattachments(to, from, time, store).await?;
     for attachment in sub_attachments {
-        attachment.shift(time, to, summary, store).await?;
+        attachment
+            .shift(time, to, attachment.position, summary, store)
+            .await?;
     }
     Ok(())
 }
@@ -422,6 +445,7 @@ async fn attach_one(
     time: OffsetDateTime,
     gear: PartId,
     hook: PartTypeId,
+    position: Option<Position>,
     summary: &mut Summary,
     store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
 ) -> TbResult<OffsetDateTime> {
@@ -478,7 +502,7 @@ async fn attach_one(
             *summary += prev.detach(end, store).await?
         }
         _ => {
-            *summary += Attachment::new(part_id, time, gear, hook, end)
+            *summary += Attachment::new(part_id, time, gear, hook, position, end)
                 .create(store)
                 .await?;
         }
@@ -497,12 +521,14 @@ async fn attach_one(
 /// hook at the attach time, so the new attachment replaces it, and it cuts
 /// the new attachment off at the successor's start when another part of the
 /// same type takes the hook later.
+#[allow(clippy::too_many_arguments)] // the attach event's full shape, one argument each
 pub async fn attach_assembly(
     user: &dyn Session,
     part: PartId,
     time: OffsetDateTime,
     gear: PartId,
     hook: PartTypeId,
+    position: Option<Position>,
     all: bool,
     store: &mut (
              impl ActivityStore + AttachmentStore + PartStore + ServiceStore + ShopStore + UsageStore
@@ -530,6 +556,45 @@ pub async fn attach_assembly(
                 .map(|t| t.name)
                 .unwrap_or_else(|_| format!("unknown type {geartypeid}"))
         )));
+    };
+    // Position validation and inheritance: a positioned type requires one of
+    // its declared positions; if none is provided, it is inherited from the
+    // parent (gear) when the parent's attachment carries one. A non-positioned
+    // type rejects a position.
+    let position = if parttype.positions.is_empty() {
+        if position.is_some() {
+            return Err(Error::BadRequest(format!(
+                "Type {} has no position",
+                parttype.name
+            )));
+        }
+        None
+    } else {
+        match position {
+            Some(p) if parttype.positions.contains(&p) => Some(p),
+            Some(_) => {
+                return Err(Error::BadRequest(format!(
+                    "Type {} requires a position",
+                    parttype.name
+                )));
+            }
+            None => {
+                // Inherit the position from the parent (gear) if it has one.
+                let parent_position = store
+                    .attachment_get_by_part_and_time(gear, time)
+                    .await?
+                    .and_then(|a| a.position);
+                match parent_position {
+                    Some(p) if parttype.positions.contains(&p) => Some(p),
+                    _ => {
+                        return Err(Error::BadRequest(format!(
+                            "Type {} requires a position",
+                            parttype.name
+                        )));
+                    }
+                }
+            }
+        }
     };
 
     // Flat row model (ADR-0003): rows are stored against the assembly's
@@ -564,11 +629,13 @@ pub async fn attach_assembly(
 
     // reattach the assembly
     debug!("- attaching assembly {} to {}", part.id, gear);
-    let end = attach_one(part.id, time, gear, hook, &mut summary, store).await?;
+    let end = attach_one(part.id, time, gear, hook, position, &mut summary, store).await?;
     if all {
         let subparts = subattachments(part.id, part.id, time, store).await?;
         for attachment in subparts {
-            let detached = attachment.shift(time, gear, &mut summary, store).await?;
+            let detached = attachment
+                .shift(time, gear, position, &mut summary, store)
+                .await?;
             if detached == end && end < attachment.detached {
                 trace!(
                     "reattaching {} to {} at {}",
@@ -580,6 +647,7 @@ pub async fn attach_assembly(
                     end,
                     part.id,
                     attachment.hook,
+                    position,
                     &mut summary,
                     store,
                 )

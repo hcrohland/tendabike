@@ -435,6 +435,7 @@ fn summary_with_plan() -> Summary {
         part: Some(PartId::from(1)),
         what: PartTypeId::from(1),
         hook: None,
+        position: None,
         name: "Drainage".to_string(),
         days: None,
         hours: None,
@@ -2214,7 +2215,7 @@ async fn create_plan_returns_201_and_entity() {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
         String::from_utf8_lossy(&body),
-        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"hook":null,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null,"snoozes":{}}"#
+        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"hook":null,"position":null,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null,"snoozes":{}}"#
     );
 }
 

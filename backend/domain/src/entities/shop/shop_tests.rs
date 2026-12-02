@@ -95,6 +95,7 @@ fn attachment_row(
         attached,
         gear,
         hook,
+        position: None,
         detached: MAX_TIME,
         usage: UsageId::new(),
     }
@@ -766,7 +767,7 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
         &mut store,
     )
     .await?;
-    attach_assembly(&session, part.id, time, bike, hook, false, &mut store).await?;
+    attach_assembly(&session, part.id, time, bike, hook, None, false, &mut store).await?;
 
     assert!(
         is_attached(part.id, time, &mut store).await?,
@@ -902,6 +903,7 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
         time,
         bike,
         hook,
+        None,
         false,
         &mut store,
     )

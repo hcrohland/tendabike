@@ -70,6 +70,10 @@ A mount position that a type can attach to, expressed as the type of the part it
 A part being mounted on another part at a hook, over a span of time. It is the part's place in the assembly: directly on the part it hooks onto, and thereby on the gear.
 _Avoid_: file
 
+**position**:
+The front/rear place a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different position. A property of the mounting, not the part: a positioned type declares which positions it can occupy, and its attachments carry one of them.
+_Avoid_: hook (the mount point, expressed as a type), prefix (the client's legacy word for it)
+
 ### Session
 
 **acting session**:

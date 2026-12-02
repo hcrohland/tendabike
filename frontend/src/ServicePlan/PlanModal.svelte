@@ -1,7 +1,12 @@
 <script module lang="ts">
-  import { ServicePlan } from "../lib/serviceplan";
+  import { Limits, ServicePlan } from "../lib/serviceplan";
   import { parts, type Part } from "../lib/part";
-  import { getCategory, types, type Type } from "../lib/types.svelte";
+  import {
+    getCategory,
+    types,
+    type Type,
+    type Position,
+  } from "../lib/types.svelte";
   import { m } from "../../paraglide/messages";
 
   const modal = $state<{
@@ -9,9 +14,10 @@
     id: string | undefined;
     part: number | null;
     name: string;
-    limits: any;
+    limits: Limits;
     what: number | null;
     hook: number | null;
+    position: Position | null;
     header: string;
     no_gear: boolean;
     safePlan: (p: ServicePlan) => void;
@@ -20,17 +26,23 @@
     id: undefined,
     part: null,
     name: "",
-    limits: {},
+    limits: new Limits({}),
     what: null,
     hook: null,
+    position: null,
     header: "",
     no_gear: false,
     safePlan: () => {},
   });
 
-  const sethook = (type: Type, h: number | undefined) => {
+  const sethook = (
+    type: Type,
+    h: number | undefined,
+    p: Position | undefined,
+  ) => {
     modal.what = type.id;
     modal.hook = h as number | null;
+    modal.position = p ?? null;
   };
 
   /**
@@ -56,7 +68,7 @@
       let part = parts[p.part];
       if (part.isGear() && p.hook != null) {
         header = m.updateplan_header_hook_part({
-          hook: types[p.what].human_name(p.hook),
+          hook: types[p.what].human_name(p.hook, p.position),
           name: part.name,
         });
       } else {
@@ -64,7 +76,7 @@
       }
     } else {
       header = m.updateplan_header_generic({
-        hook: types[p.what].human_name(p.hook),
+        hook: types[p.what].human_name(p.hook, p.position),
         any: getCategory()!.localizedAnyDative(),
       });
     }
@@ -85,6 +97,7 @@
     modal.name = p.name;
     modal.what = p.what;
     modal.hook = p.hook;
+    modal.position = p.position;
     modal.limits = p.to_object();
     modal.header = config.header;
     modal.no_gear = config.no_gear;
@@ -117,6 +130,7 @@
       what: modal.what,
       name: modal.name,
       hook: modal.hook,
+      position: modal.position,
     });
     modal.safePlan(newplan);
     modal.open = false;

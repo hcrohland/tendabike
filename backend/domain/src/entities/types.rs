@@ -26,10 +26,41 @@
 
 use derive_more::{Display, From, Into};
 use serde_derive::{Deserialize, Serialize};
+use std::str::FromStr;
 
 mod objects;
 use crate::TbResult;
 use objects::{ACTTYPES, PARTTYPES};
+
+/// The front/rear place a part occupies in the assembly.
+///
+/// Recorded on the attachment — the mounting — not on the part: a part can be
+/// re-mounted at a different position. The wire form is the lowercase word
+/// (`"front"` / `"rear"`), the same word the client's position strings use.
+#[derive(
+    Clone, Copy, Debug, Display, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Position {
+    /// The front of the bike.
+    #[display("front")]
+    Front,
+    /// The rear of the bike.
+    #[display("rear")]
+    Rear,
+}
+
+impl FromStr for Position {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "front" => Ok(Self::Front),
+            "rear" => Ok(Self::Rear),
+            _ => Err(format!("unknown position: {s}")),
+        }
+    }
+}
 
 #[derive(
     Clone,
@@ -67,6 +98,11 @@ pub struct PartType {
     pub order: i32,
     /// Potential group
     pub group: Option<String>,
+    /// The positions this type's parts can occupy: empty for types without a
+    /// position (the common case); non-empty for positioned types, whose
+    /// attachments must carry one of the declared positions.
+    #[serde(default)]
+    pub positions: Vec<Position>,
 }
 
 impl PartType {

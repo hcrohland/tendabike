@@ -18,6 +18,39 @@ pub(super) static PARTTYPES: LazyLock<BTreeMap<PartTypeId, PartType>> = LazyLock
     for t in types {
         m.insert(t.id, t);
     }
+    // The light type is development-only: it proves the position machinery
+    // (a positioned type) in development builds without shipping it to end
+    // users — absent from the registry in release builds.
+    #[cfg(debug_assertions)]
+    m.insert(
+        PartTypeId::from_id(21),
+        PartType {
+            id: PartTypeId::from_id(21),
+            name: "light".to_string(),
+            main: PartTypeId::from_id(1),
+            hooks: vec![PartTypeId::from_id(1)],
+            order: 21,
+            group: Some("Light".to_string()),
+            positions: vec![crate::Position::Front, crate::Position::Rear],
+        },
+    );
+    // The bulb type is development-only: it proves the assembly
+    // (sub-part inheritance) machinery — a positioned sub-part of the light
+    // whose position is inherited from the light at attach time. Absent
+    // from the registry in release builds.
+    #[cfg(debug_assertions)]
+    m.insert(
+        PartTypeId::from_id(22),
+        PartType {
+            id: PartTypeId::from_id(22),
+            name: "bulb".to_string(),
+            main: PartTypeId::from_id(1),
+            hooks: vec![PartTypeId::from_id(21)],
+            order: 22,
+            group: Some("Light".to_string()),
+            positions: vec![crate::Position::Front, crate::Position::Rear],
+        },
+    );
     m
 });
 
@@ -152,31 +185,28 @@ const PARTLIST: &str = r#"
     "name": "brake pad",
     "main": 1,
     "hooks": [
-      7,
-      8
+      7
     ],
     "order": 4,
-    "group": "Brakes"
+    "group": "Brakes",
+    "positions": [
+      "front",
+      "rear"
+    ]
   },
   {
     "id": 7,
-    "name": "front brake",
+    "name": "brake",
     "main": 1,
     "hooks": [
       1
     ],
     "order": 2,
-    "group": "Brakes"
-  },
-  {
-    "id": 8,
-    "name": "rear brake",
-    "main": 1,
-    "hooks": [
-      1
-    ],
-    "order": 3,
-    "group": "Brakes"
+    "group": "Brakes",
+    "positions": [
+      "front",
+      "rear"
+    ]
   },
   {
     "id": 9,

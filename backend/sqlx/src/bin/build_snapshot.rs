@@ -192,6 +192,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_a.id,
         part_type::BIKE,
+        None,
         false,
         &mut store,
     )
@@ -202,6 +203,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_a.id,
         part_type::BIKE,
+        None,
         false,
         &mut store,
     )
@@ -212,6 +214,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_a.id,
         part_type::BIKE,
+        None,
         false,
         &mut store,
     )
@@ -222,6 +225,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_a.id,
         part_type::FRONT_WHEEL,
+        None,
         false,
         &mut store,
     )
@@ -232,6 +236,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_a.id,
         part_type::REAR_WHEEL,
+        None,
         false,
         &mut store,
     )
@@ -302,6 +307,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_b.id,
         part_type::BIKE,
+        None,
         false,
         &mut store,
     )
@@ -312,6 +318,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_b.id,
         part_type::BIKE,
+        None,
         false,
         &mut store,
     )
@@ -322,6 +329,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_b.id,
         part_type::BIKE,
+        None,
         false,
         &mut store,
     )
@@ -332,6 +340,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_b.id,
         part_type::FRONT_WHEEL,
+        None,
         false,
         &mut store,
     )
@@ -342,6 +351,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         bike_b.id,
         part_type::REAR_WHEEL,
+        None,
         false,
         &mut store,
     )
@@ -400,6 +410,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         ATTACH_TIME,
         sw.id,
         part_type::FRONT_WHEEL,
+        None,
         false,
         &mut store,
     )

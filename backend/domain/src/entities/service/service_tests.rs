@@ -95,6 +95,7 @@ fn att(
         attached,
         gear,
         hook,
+        position: None,
         detached,
         usage: UsageId::new(),
     }
@@ -127,6 +128,7 @@ fn plan_row(id: ServicePlanId, part: PartId) -> ServicePlan {
         part: Some(part),
         what: CHAIN,
         hook: None,
+        position: None,
         name: "Plan".to_string(),
         days: None,
         hours: None,

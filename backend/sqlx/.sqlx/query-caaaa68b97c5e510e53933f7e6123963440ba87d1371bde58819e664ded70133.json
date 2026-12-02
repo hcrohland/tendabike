@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO attachments (part_id, attached, gear, hook, detached, usage)\n             VALUES ($1, $2, $3, $4, $5, $6)\n             RETURNING *",
+  "query": "INSERT INTO attachments (part_id, attached, gear, hook, position, detached, usage)\n             VALUES ($1, $2, $3, $4, $5, $6, $7)\n             RETURNING *",
   "describe": {
     "columns": [
       {
@@ -32,6 +32,11 @@
         "ordinal": 5,
         "name": "usage",
         "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "position",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -40,6 +45,7 @@
         "Timestamptz",
         "Int4",
         "Int4",
+        "Text",
         "Timestamptz",
         "Uuid"
       ]
@@ -50,8 +56,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "7134453ab9e4376efb8a2f635c02cc5d54cef482a50db1757471a191f255e33f"
+  "hash": "caaaa68b97c5e510e53933f7e6123963440ba87d1371bde58819e664ded70133"
 }

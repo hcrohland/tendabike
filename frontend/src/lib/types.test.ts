@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding the class constructors.
+ * `any` keeps the builders flexible without forcing every caller to cast. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTypes, types, Type, getCategory } from "./types.svelte";
 import { Activity, activities } from "./activity";
@@ -39,6 +42,42 @@ function partTypes(): any[] {
       hooks: [],
       order: 99,
       group: undefined,
+    },
+    {
+      id: 7,
+      name: "brake",
+      main: 1,
+      hooks: [1],
+      order: 2,
+      group: "Brakes",
+      positions: ["front", "rear"],
+    },
+    {
+      id: 6,
+      name: "brake pad",
+      main: 1,
+      hooks: [7],
+      order: 4,
+      group: "Brakes",
+      positions: ["front", "rear"],
+    },
+    {
+      id: 21,
+      name: "light",
+      main: 1,
+      hooks: [1],
+      order: 21,
+      group: "Light",
+      positions: ["front", "rear"],
+    },
+    {
+      id: 22,
+      name: "bulb",
+      main: 1,
+      hooks: [21],
+      order: 22,
+      group: "Light",
+      positions: ["front", "rear"],
     },
   ];
 }
@@ -180,6 +219,68 @@ describe("Type.human_name", () => {
     await loadTypes();
     const t = types as Map<Type>;
     expect(t[10].human_name(null)).toBe(t[10].localizedName());
+  });
+});
+
+describe("Type.positions", () => {
+  it("reads the declared positions of a positioned type", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[21].positions).toEqual(["front", "rear"]);
+  });
+
+  it("reads the declared positions of the bulb type", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[22].positions).toEqual(["front", "rear"]);
+  });
+
+  it("defaults to no positions when the field is absent", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[10].positions).toEqual([]);
+  });
+});
+
+describe("Type.labelWithPosition", () => {
+  it("composes 'front bulb' for a bulb with front position", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[22].labelWithPosition("front")).toBe("front bulb");
+  });
+
+  it("composes 'rear bulb' for a bulb with rear position", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[22].labelWithPosition("rear")).toBe("rear bulb");
+  });
+
+  it("composes 'front brake pad' for the positioned brake pad", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[6].labelWithPosition("front")).toBe("front brake pad");
+  });
+
+  it("composes 'rear brake pad' for the positioned brake pad", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[6].labelWithPosition("rear")).toBe("rear brake pad");
+  });
+});
+
+describe("Type.human_name with a position", () => {
+  it("composes the positioned label from the mounting position, not a hook prefix", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[6].human_name(7, "front")).toBe("front brake pad");
+    expect(t[6].human_name(7, "rear")).toBe("rear brake pad");
+  });
+
+  it("falls back to the plain name for a positioned type with no position", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[7].human_name(1)).toBe("brake");
+    expect(t[6].human_name(7)).toBe("brake pad");
   });
 });
 

@@ -30,8 +30,18 @@ pub mod part_type_ids {
     pub const FRONT_WHEEL: PartTypeId = PartTypeId::from_id(2);
     pub const TIRE: PartTypeId = PartTypeId::from_id(3);
     pub const BRAKE_PAD: PartTypeId = PartTypeId::from_id(6);
-    pub const FRONT_BRAKE: PartTypeId = PartTypeId::from_id(7);
-    pub const REAR_BRAKE: PartTypeId = PartTypeId::from_id(8);
+    /// The single brake type (id 7): a positioned type whose front/rear is a
+    /// mounting position, not a separate type. Id 8 is unassigned (a gap).
+    pub const BRAKE: PartTypeId = PartTypeId::from_id(7);
+    /// The development-only light type: a positioned type proving the
+    /// position machinery (present in debug builds, absent in release).
+    #[cfg(debug_assertions)]
+    pub const LIGHT: PartTypeId = PartTypeId::from_id(21);
+    /// The development-only bulb type: a positioned sub-part of the light
+    /// proving the assembly (sub-part inheritance) machinery (present in
+    /// debug builds, absent in release).
+    #[cfg(debug_assertions)]
+    pub const BULB: PartTypeId = PartTypeId::from_id(22);
 }
 
 // --- Summary assertions ---

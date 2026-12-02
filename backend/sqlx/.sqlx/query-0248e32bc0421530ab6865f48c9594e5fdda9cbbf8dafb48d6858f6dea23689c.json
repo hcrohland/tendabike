@@ -72,6 +72,11 @@
         "ordinal": 13,
         "name": "snoozes",
         "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 14,
+        "name": "position",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -93,7 +98,8 @@
       true,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
   "hash": "0248e32bc0421530ab6865f48c9594e5fdda9cbbf8dafb48d6858f6dea23689c"

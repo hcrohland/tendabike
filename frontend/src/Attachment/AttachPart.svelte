@@ -1,5 +1,6 @@
 <script module lang="ts">
   import { Part } from "../lib/part";
+  import type { Position } from "../lib/types.svelte";
 
   const modal = $state<{
     open: boolean;
@@ -7,12 +8,14 @@
     time: Date;
     gear: number | undefined;
     hook: number | undefined;
+    position: Position | undefined;
   }>({
     open: false,
     part: undefined,
     time: new Date(),
     gear: undefined,
     hook: undefined,
+    position: undefined,
   });
 
   export const attachPart = (p: Part) => {
@@ -20,6 +23,7 @@
     modal.time = new Date();
     modal.gear = undefined;
     modal.hook = undefined;
+    modal.position = undefined;
     modal.open = true;
   };
 </script>
@@ -32,7 +36,13 @@
   import { m } from "../../paraglide/messages";
 
   async function onaction() {
-    await modal.part!.attach(modal.time!, true, modal.gear!, modal.hook!);
+    await modal.part!.attach(
+      modal.time!,
+      true,
+      modal.gear!,
+      modal.hook!,
+      modal.position,
+    );
     modal.open = false;
   }
 </script>
@@ -51,6 +61,7 @@
       bind:time={modal.time}
       bind:gear={modal.gear}
       bind:hook={modal.hook}
+      bind:position={modal.position}
       part={modal.part}
     />
 

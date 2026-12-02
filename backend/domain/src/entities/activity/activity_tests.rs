@@ -112,6 +112,7 @@ fn att(part: PartId, gear: PartId, usage: UsageId) -> Attachment {
         attached: time::macros::datetime!(2023-01-01 00:00 UTC),
         gear,
         hook: PartTypeId::from(1),
+        position: None,
         detached: MAX_TIME,
         usage,
     }
