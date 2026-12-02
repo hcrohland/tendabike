@@ -1166,6 +1166,111 @@ mod position {
         assert_eq!(att.a.position, Some(Position::Rear));
         Ok(())
     }
+
+    /// Re-attaching a brake at a new position with all=true shifts its
+    /// sub-parts to the new position: the pad inherits the brake's new
+    /// position (Rear) when the brake moves from Front to Rear.
+    #[tokio::test]
+    async fn reattach_brake_at_new_position_shifts_subparts() -> TbResult<()> {
+        let brake = PartId::from(2);
+        let pad = PartId::from(3);
+        let bike = PartId::from(1);
+        let time = later_time();
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            let what = if id == brake {
+                BRAKE
+            } else if id == pad {
+                BRAKE_PAD
+            } else {
+                BIKE
+            };
+            Ok(part_row(id, test_user(), what, UsageId::new()))
+        });
+        // The brake is attached at `time` with position Front (the initial
+        // state); the bike has no row.
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(move |pid, _| {
+                if pid == brake {
+                    Ok(Some(Attachment::new(
+                        brake,
+                        attachment_time(),
+                        bike,
+                        BRAKE,
+                        Some(Position::Front),
+                        MAX_TIME,
+                    )))
+                } else {
+                    Ok(None)
+                }
+            });
+        // The pad's row: during the detach phase it is found with gear=bike
+        // (flat row model); during the re-attach phase with gear=brake (after
+        // the shift re-rooted it onto the brake).
+        store
+            .expect_assembly_get_by_types_time_and_gear()
+            .returning(move |_, gear, _| {
+                if gear == bike {
+                    Ok(vec![Attachment::new(
+                        pad,
+                        attachment_time(),
+                        bike,
+                        BRAKE,
+                        Some(Position::Front),
+                        MAX_TIME,
+                    )])
+                } else {
+                    Ok(vec![Attachment::new(
+                        pad,
+                        time,
+                        gear,
+                        BRAKE,
+                        Some(Position::Front),
+                        MAX_TIME,
+                    )])
+                }
+            });
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(|_, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_delete_path(&mut store);
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            brake,
+            time,
+            bike,
+            BIKE,
+            Some(Position::Rear),
+            true,
+            &mut store,
+        )
+        .await?;
+
+        // The pad's re-attached row (the one still attached) carries the
+        // brake's new position.
+        let pad_att = summary
+            .attachments
+            .live()
+            .into_iter()
+            .filter(|a| a.a.part_id == pad)
+            .find(|a| a.a.detached == MAX_TIME)
+            .expect("the pad's re-attached row is reported");
+        assert_eq!(pad_att.a.position, Some(Position::Rear));
+        Ok(())
+    }
 }
 
 // === Suite 3: detach_assembly ===
@@ -1588,7 +1693,7 @@ async fn shift_changes_gear_and_creates_detach() -> TbResult<()> {
     );
     let mut summary = Summary::default();
     let end = att
-        .shift(later_time(), to, &mut summary, &mut store)
+        .shift(later_time(), to, None, &mut summary, &mut store)
         .await?;
 
     // The part is re-attached to the new gear.
@@ -1638,7 +1743,7 @@ async fn shift_returns_end_time() -> TbResult<()> {
     );
     let mut summary = Summary::default();
     let end = att
-        .shift(later_time(), to, &mut summary, &mut store)
+        .shift(later_time(), to, None, &mut summary, &mut store)
         .await?;
 
     assert!(end >= later_time());

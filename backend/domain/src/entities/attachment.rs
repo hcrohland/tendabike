@@ -145,25 +145,28 @@ impl Attachment {
 
     /// Move a single part to a new gear 'target' at a certain time
     ///
+    /// `position` is the position the part takes in its new mounting: the
+    /// caller decides (the parent's position when the assembly moves, the
+    /// part's own when it is merely re-rooted).
+    ///
     /// updates the summary with the changes
     /// returns the time the new attachment ends
     async fn shift(
         &self,
         time: OffsetDateTime,
         gear: PartId,
+        position: Option<Position>,
         summary: &mut Summary,
         store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
     ) -> TbResult<OffsetDateTime> {
         debug!("-- moving {} to {}", self.part_id, gear);
         *summary += self.detach(time, store).await?;
-        // A shifted part keeps the position of its own row: re-mounting is
-        // not lossy.
         attach_one(
             self.part_id,
             time,
             gear,
             self.hook,
-            self.position,
+            position,
             summary,
             store,
         )
@@ -396,7 +399,9 @@ async fn shift_subparts(
 ) -> TbResult<()> {
     let sub_attachments = subattachments(to, from, time, store).await?;
     for attachment in sub_attachments {
-        attachment.shift(time, to, summary, store).await?;
+        attachment
+            .shift(time, to, attachment.position, summary, store)
+            .await?;
     }
     Ok(())
 }
@@ -628,7 +633,9 @@ pub async fn attach_assembly(
     if all {
         let subparts = subattachments(part.id, part.id, time, store).await?;
         for attachment in subparts {
-            let detached = attachment.shift(time, gear, &mut summary, store).await?;
+            let detached = attachment
+                .shift(time, gear, position, &mut summary, store)
+                .await?;
             if detached == end && end < attachment.detached {
                 trace!(
                     "reattaching {} to {} at {}",
@@ -640,7 +647,7 @@ pub async fn attach_assembly(
                     end,
                     part.id,
                     attachment.hook,
-                    attachment.position,
+                    position,
                     &mut summary,
                     store,
                 )

@@ -8,6 +8,7 @@
 
 use derive_more::Display;
 use serde_derive::{Deserialize, Serialize};
+use std::str::FromStr;
 
 /// The front/rear place a part occupies in the assembly.
 ///
@@ -25,4 +26,16 @@ pub enum Position {
     /// The rear of the bike.
     #[display("rear")]
     Rear,
+}
+
+impl FromStr for Position {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "front" => Ok(Self::Front),
+            "rear" => Ok(Self::Rear),
+            _ => Err(format!("unknown position: {s}")),
+        }
+    }
 }

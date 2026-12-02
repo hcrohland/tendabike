@@ -89,11 +89,7 @@ impl From<DbServicePlan> for ServicePlan {
             part: part.map(Into::into),
             what: what.into(),
             hook: hook.map(Into::into),
-            position: match position.as_deref() {
-                Some("front") => Some(tb_domain::Position::Front),
-                Some("rear") => Some(tb_domain::Position::Rear),
-                _ => None,
-            },
+            position: position.as_deref().and_then(|s| s.parse().ok()),
             name,
             days,
             hours,

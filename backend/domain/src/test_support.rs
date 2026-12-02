@@ -30,9 +30,8 @@ pub mod part_type_ids {
     pub const FRONT_WHEEL: PartTypeId = PartTypeId::from_id(2);
     pub const TIRE: PartTypeId = PartTypeId::from_id(3);
     pub const BRAKE_PAD: PartTypeId = PartTypeId::from_id(6);
-    /// The single brake type (id 7, the former "front brake"): a positioned
-    /// type whose front/rear is a mounting position, not a separate type. The
-    /// retired rear-brake type (id 8) is a gap.
+    /// The single brake type (id 7): a positioned type whose front/rear is a
+    /// mounting position, not a separate type. Id 8 is unassigned (a gap).
     pub const BRAKE: PartTypeId = PartTypeId::from_id(7);
     /// The development-only light type: a positioned type proving the
     /// position machinery (present in debug builds, absent in release).

@@ -54,11 +54,7 @@ impl From<DbAttachment> for Attachment {
             attached,
             gear: gear.into(),
             hook: hook.into(),
-            position: match position.as_deref() {
-                Some("front") => Some(tb_domain::Position::Front),
-                Some("rear") => Some(tb_domain::Position::Rear),
-                _ => None,
-            },
+            position: position.as_deref().and_then(|s| s.parse().ok()),
             detached,
             usage: usage.into(),
         }
