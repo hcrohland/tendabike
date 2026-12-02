@@ -42,11 +42,11 @@
     );
   }
 
-  const setType = (t: Type, h: number | undefined) => {
+  const setType = (t: Type, h: number | undefined, p: string | undefined) => {
     modal.part.what = t.id;
     modal.type = t;
     modal.hook = h;
-    modal.position = undefined;
+    modal.position = p;
     setDate();
   };
 
@@ -63,8 +63,7 @@
 </script>
 
 <script lang="ts">
-  import { InputAddon, ButtonGroup, Select } from "flowbite-svelte";
-  import { localizePosition, types } from "../lib/types.svelte";
+  import { InputAddon, ButtonGroup } from "flowbite-svelte";
   import NewForm from "../Part/PartForm.svelte";
   import TypeForm from "../Widgets/TypeForm.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
@@ -97,23 +96,6 @@
         onChange={setType}
         classes={{ select: "rounded-none h-full" }}
       />
-      {#if modal.type && modal.type.positions.length > 0}
-        <Select
-          name="position"
-          required
-          bind:value={modal.position}
-          placeholder={m.attachform_select_position()}
-          classes={{ select: "rounded-none" }}
-        >
-          {#each modal.type.positions as p}
-            <option value={p}>
-              {modal.hook != null
-                ? types[modal.hook].labelWithPosition(p)
-                : localizePosition(p)}
-            </option>
-          {/each}
-        </Select>
-      {/if}
       <InputAddon>{m.installpart_of({ gear: modal.gear.name })}</InputAddon>
     </ButtonGroup>
   {/snippet}

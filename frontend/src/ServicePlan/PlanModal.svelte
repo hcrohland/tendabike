@@ -30,11 +30,14 @@
     safePlan: () => {},
   });
 
-  const sethook = (type: Type, h: number | undefined) => {
+  const sethook = (
+    type: Type,
+    h: number | undefined,
+    p: string | undefined,
+  ) => {
     modal.what = type.id;
     modal.hook = h as number | null;
-    // reset position when the type changes: the new type may not be positioned
-    modal.position = null;
+    modal.position = p ?? null;
   };
 
   /**
