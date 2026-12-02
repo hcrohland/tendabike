@@ -111,7 +111,6 @@
 
 <script lang="ts">
   import { ButtonGroup, Input, InputAddon } from "flowbite-svelte";
-  import { localizePosition } from "../lib/types.svelte";
   import TypeForm from "../Widgets/TypeForm.svelte";
   import GearForm from "../Widgets/GearForm.svelte";
   import PlanLimits from "./PlanLimits.svelte";
@@ -147,17 +146,6 @@
       <InputAddon>{m.attachform_of()}</InputAddon>
       <GearForm bind:gear={modal.part} />
     </ButtonGroup>
-  {/if}
-  {#if modal.what && types[modal.what].positions.length > 0}
-    <select
-      class="w-full rounded-md border border-tb-300 px-3 py-1.5 text-sm"
-      bind:value={modal.position}
-    >
-      <option value="">{m.planform_position_any()}</option>
-      {#each types[modal.what].positions as pos}
-        <option value={pos}>{localizePosition(pos)}</option>
-      {/each}
-    </select>
   {/if}
   <Input
     type="text"
