@@ -25,6 +25,7 @@
   import Modal from "../Widgets/Modal.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
   import { handleError } from "../lib/utils";
+  import { loadSubscriptions } from "../lib/subscription";
 
   interface Props {
     children?: Snippet;
@@ -36,9 +37,11 @@
     if (!modal.shop?.id) return;
 
     try {
-      // The request's `sub_request` notification rides the stream and drives
-      // the affected views' refresh.
       await modal.shop.requestSubscription(modal.message || undefined);
+      // The `sub_request` notification is recipient-scoped to the shop owner,
+      // so the requester's own stream never sees it — re-fetch the per-user
+      // collection so the new pending request shows without a page refresh.
+      await loadSubscriptions();
 
       modal.open = false;
       modal.message = "";
