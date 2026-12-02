@@ -3,16 +3,21 @@
   import { ChevronDownOutline } from "flowbite-svelte-icons";
   import * as m from "../../paraglide/messages";
 
-  import { Shop, shops, getShop, enterShop } from "../lib/shop.svelte";
+  import {
+    Shop,
+    shops,
+    getShop,
+    enterShop,
+    ownedShops,
+  } from "../lib/shop.svelte";
   import { subscriptions } from "../lib/subscription";
-  import { getUser } from "../lib/user.svelte";
   import { stateValues } from "../lib/mapable.svelte";
 
   let myshops = $derived(stateValues(shops));
 
   /// The owned-shops count: part of the user's Summary, so it is available
   /// immediately and the label is reliable.
-  let owned = $derived(myshops.filter((g) => g.owner === getUser()?.id));
+  let owned = $derived(ownedShops());
 
   /// The subscription count: non-Summary data (ADR-0020), populated when the
   /// subscriptions page is visited or a subscription notification arrives —

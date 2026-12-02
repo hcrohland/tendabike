@@ -29,7 +29,6 @@ describe("ShopMenu overview entries", () => {
     expect(
       screen.getByRole("link", { name: /find a shop/i }).getAttribute("href"),
     ).toBe("/subscriptions");
-    // "Create a shop" reuses the existing create-shop message.
     expect(
       screen.getByRole("link", { name: /create shop/i }).getAttribute("href"),
     ).toBe("/shops");
