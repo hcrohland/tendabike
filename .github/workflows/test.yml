@@ -34,6 +34,8 @@ jobs:
         run: npm run fmtcheck
       - name: Check
         run: npm run check
+      - name: i18n check
+        run: npm run i18ncheck
       - name: Test
         run: npm run test
 
