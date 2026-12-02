@@ -5,12 +5,13 @@ use uuid::Uuid;
 use crate::{SqlxConn, into_domain, vec_into};
 use tb_domain::{Attachment, PartId, PartTypeId, TbResult};
 
-#[derive(Clone, Copy, Debug, PartialEq, FromRow)]
+#[derive(Clone, Debug, PartialEq, FromRow)]
 struct DbAttachment {
     part_id: i32,
     attached: OffsetDateTime,
     gear: i32,
     hook: i32,
+    position: Option<String>,
     detached: OffsetDateTime,
     usage: Uuid,
 }
@@ -22,6 +23,7 @@ impl From<Attachment> for DbAttachment {
             attached,
             gear,
             hook,
+            position,
             detached,
             usage,
         } = value;
@@ -30,6 +32,7 @@ impl From<Attachment> for DbAttachment {
             attached,
             gear: gear.into(),
             hook: hook.into(),
+            position: position.map(|p| p.to_string()),
             detached,
             usage: usage.into(),
         }
@@ -42,6 +45,7 @@ impl From<DbAttachment> for Attachment {
             attached,
             gear,
             hook,
+            position,
             detached,
             usage,
         } = value;
@@ -50,6 +54,7 @@ impl From<DbAttachment> for Attachment {
             attached,
             gear: gear.into(),
             hook: hook.into(),
+            position: position.as_deref().and_then(|s| s.parse().ok()),
             detached,
             usage: usage.into(),
         }
@@ -62,13 +67,14 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
         let att: DbAttachment = att.into();
         sqlx::query_as!(
             DbAttachment,
-            "INSERT INTO attachments (part_id, attached, gear, hook, detached, usage)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO attachments (part_id, attached, gear, hook, position, detached, usage)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
              RETURNING *",
             att.part_id,
             att.attached,
             att.gear,
             att.hook,
+            att.position,
             att.detached,
             att.usage
         )
@@ -317,6 +323,7 @@ mod tests {
             attached: date(),
             gear: PartId::from(1),
             hook: PartTypeId::from(2),
+            position: Some(tb_domain::Position::Front),
             detached: date(),
             usage: tb_domain::UsageId::from(
                 Uuid::from_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap(),
@@ -331,6 +338,7 @@ mod tests {
         assert_eq!(db.part_id, 5);
         assert_eq!(db.gear, 1);
         assert_eq!(db.hook, 2);
+        assert_eq!(db.position, Some("front".to_string()));
         assert_eq!(db.usage, Uuid::from(att.usage));
     }
 
@@ -341,10 +349,19 @@ mod tests {
     }
 
     #[test]
-    fn attachment_db_is_copy() {
+    fn attachment_db_is_clone() {
         let a = DbAttachment::from(attachment());
-        let b = a;
+        let b = a.clone();
         assert_eq!(a, b);
         assert_eq!(a.part_id, 5);
+    }
+
+    #[test]
+    fn attachment_without_position_maps_to_null() {
+        let mut att = attachment();
+        att.position = None;
+        let db = DbAttachment::from(att);
+        assert_eq!(db.position, None);
+        assert_eq!(Attachment::from(db), att);
     }
 }

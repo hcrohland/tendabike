@@ -8,13 +8,43 @@ import { by, mapableState, stateValues } from "./mapable.svelte";
 import { Part, parts } from "./part";
 import { Service, services } from "./service";
 import { handleError, myfetch } from "./utils";
-import { Type, types } from "./types.svelte";
+import { Type, types, type Position } from "./types.svelte";
 import { m } from "../../paraglide/messages";
 
 export type limit_keys =
   "days" | "hours" | "km" | "climb" | "descend" | "rides" | "kJ";
 
 const is_set = (n: number | null) => n != null && n > 0;
+
+/** The wire shape of a plan's limits (the /api/plan JSON): each limit is an
+ * integer or absent, arriving as a number from the stream and a string from
+ * the form. */
+interface LimitsData {
+  days?: number | string | null;
+  hours?: number | string | null;
+  km?: number | string | null;
+  climb?: number | string | null;
+  descend?: number | string | null;
+  rides?: number | string | null;
+  kJ?: number | string | null;
+}
+
+/** The wire shape of a full plan (the /api/plan JSON). */
+interface PlanData extends LimitsData {
+  id?: string;
+  part?: number | null;
+  what?: number | null;
+  hook?: number | null;
+  position?: Position | null;
+  name?: string;
+  snoozes?: Record<number, number>;
+}
+
+/** Coerce a wire limit value to a number: `parseInt` of the string form, so a
+ * number, a numeric string, or an absent value all yield the same result. */
+function to_limit(v: number | string | null | undefined): number | null {
+  return parseInt(String(v ?? "")) || null;
+}
 
 export class Limits {
   /// Time until service
@@ -32,14 +62,14 @@ export class Limits {
   /// energy in kilJoule
   kJ: number | null;
 
-  constructor(data: any) {
-    this.days = parseInt(data.days) || null;
-    this.hours = parseInt(data.hours) || null;
-    this.km = parseInt(data.km) || null;
-    this.climb = parseInt(data.climb) || null;
-    this.descend = parseInt(data.descend) || null;
-    this.rides = parseInt(data.rides) || null;
-    this.kJ = parseInt(data.kJ) || null;
+  constructor(data: LimitsData) {
+    this.days = to_limit(data.days);
+    this.hours = to_limit(data.hours);
+    this.km = to_limit(data.km);
+    this.climb = to_limit(data.climb);
+    this.descend = to_limit(data.descend);
+    this.rides = to_limit(data.rides);
+    this.kJ = to_limit(data.kJ);
   }
 
   static keys: limit_keys[] = [
@@ -52,7 +82,7 @@ export class Limits {
     "kJ",
   ];
 
-  static valid(l: any) {
+  static valid(l: Limits) {
     return (
       is_set(l.days) ||
       is_set(l.hours) ||
@@ -68,7 +98,7 @@ export class Limits {
     return { ...this };
   }
 
-  set_from_object(a: any) {
+  set_from_object(a: LimitsData) {
     Object.assign(this, a);
   }
 }
@@ -84,17 +114,22 @@ export class ServicePlan extends Limits {
   what: number;
   /// where it is attached
   hook: number | null;
+  /// The position this plan targets: refines the hook for positioned types.
+  /// A plan with a position targets only that position of the part type;
+  /// a plan with no position covers the whole type.
+  position: Position | null;
   name: string;
   /// The accumulated snooze fraction per part: snoozing a (part, plan)
   /// extends the plan's effective limits for that part by this fraction.
   /// The plan owns the state; any edit of the plan resets it to empty.
   snoozes: Record<number, number>;
-  constructor(data: any) {
+  constructor(data: PlanData) {
     super(data);
     this.id = data.id || "00000000-0000-0000-0000-000000000000";
-    this.part = data.part;
-    this.what = data.what;
+    this.part = data.part ?? null;
+    this.what = data.what ?? 0;
     this.hook = data.hook || null;
+    this.position = data.position || null;
 
     this.name = data.name || "";
     this.snoozes = data.snoozes || {};
@@ -125,7 +160,7 @@ export class ServicePlan extends Limits {
   }
 
   valid() {
-    return Limits.valid(this) && this.name.length > 0 && this.what != undefined;
+    return Limits.valid(this) && this.name.length > 0 && this.what > 0;
   }
 
   services(part: Part | null): Service[] {

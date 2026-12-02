@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding the class constructors.
+ * `any` keeps the builders flexible without forcing every caller to cast. */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Part, parts } from "./part";
 import { resp, summary } from "../test/helpers";
@@ -110,6 +113,26 @@ describe("Part CRUD", () => {
       const p = new Part(partData({ id: 5 }));
       await p.attach(new Date(), true, 1, 2);
       expect(parts[5]).toBeUndefined();
+    });
+
+    it("POSTs the position for a positioned part", async () => {
+      fetchMock.mockResolvedValue(resp(summary()));
+      const p = new Part(partData({ id: 5 }));
+      const date = new Date("2024-01-01T00:00:00Z");
+      await p.attach(date, true, 1, 2, "front");
+      const [, option] = fetchMock.mock.calls[0];
+      const body = JSON.parse(option.body);
+      expect(body.position).toBe("front");
+    });
+
+    it("omits the position when none is given", async () => {
+      fetchMock.mockResolvedValue(resp(summary()));
+      const p = new Part(partData({ id: 5 }));
+      const date = new Date("2024-01-01T00:00:00Z");
+      await p.attach(date, true, 1, 2);
+      const [, option] = fetchMock.mock.calls[0];
+      const body = JSON.parse(option.body);
+      expect(body.position).toBeUndefined();
     });
   });
 

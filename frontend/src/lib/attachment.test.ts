@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding the class constructors.
+ * `any` keeps the builders flexible without forcing every caller to cast. */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   Attachment,
@@ -11,8 +14,10 @@ import {
 } from "./attachment";
 import { Part, parts } from "./part";
 import { Activity, activities } from "./activity";
+import { getTypes, types } from "./types.svelte";
 import { maxDate } from "./utils";
 import { stateValues, type Map } from "./mapable.svelte";
+import { resp } from "../test/helpers";
 
 function att(overrides: Partial<any> = {}): Attachment {
   return new Attachment({
@@ -110,6 +115,61 @@ describe("Attachment.fmtTime", () => {
       navigator.language,
     );
     expect(a.fmtTime()).toBe(s + " - " + e);
+  });
+});
+
+// Load the real bike type names (front wheel / rear wheel / bike) so the
+// hook-prefix fallback of `positionLabel` has the registry to read.
+async function loadBikeTypes() {
+  const fetchMock = vi.fn();
+  fetchMock
+    .mockResolvedValueOnce(
+      resp([
+        { id: 1, name: "Bike", main: 1, hooks: [], order: 1, group: null },
+        {
+          id: 2,
+          name: "front wheel",
+          main: 1,
+          hooks: [1],
+          order: 5,
+          group: "Wheels",
+        },
+        {
+          id: 5,
+          name: "rear wheel",
+          main: 1,
+          hooks: [1],
+          order: 6,
+          group: "Wheels",
+        },
+      ]),
+    )
+    .mockResolvedValueOnce(resp([]));
+  vi.stubGlobal("fetch", fetchMock);
+  await getTypes();
+}
+
+describe("Attachment.positionLabel", () => {
+  it("returns the localized attachment position when set", () => {
+    const a = att({ position: "front" });
+    expect(a.positionLabel()).toBe("front");
+  });
+
+  it("returns the localized rear position", () => {
+    const a = att({ position: "rear" });
+    expect(a.positionLabel()).toBe("rear");
+  });
+
+  it("falls back to the hook type's prefix when no position", async () => {
+    await loadBikeTypes();
+    const a = att({ hook: 2 });
+    expect(a.positionLabel()).toBe("front");
+  });
+
+  it("is empty when neither a position nor a hook prefix applies", async () => {
+    await loadBikeTypes();
+    const a = att({ hook: 1 });
+    expect(a.positionLabel()).toBe("");
   });
 });
 

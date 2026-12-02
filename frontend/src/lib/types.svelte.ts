@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- The Type
+ * constructor takes the loose wire shape (the /api/types/part JSON), the
+ * same pattern as every other entity class. */
 import { Activity, activities as allActivities } from "./activity";
 import { by, filterValues, type Map, stateValues } from "./mapable.svelte";
 import { Part, parts as allParts } from "./part";
@@ -13,6 +16,14 @@ function translate(mod: typeof m, key: string, fallback: string): string {
   return typeof fn === "function" ? fn() : fallback;
 }
 
+export type Position = "front" | "rear";
+
+/** translated position word (front/rear etc), falls back to the raw word
+ * if no translation key exists */
+export function localizePosition(position: string): string {
+  return translate(m, `position_${position.toLowerCase()}`, position);
+}
+
 export class Type {
   id: number;
   name: string;
@@ -26,6 +37,10 @@ export class Type {
   group?: string;
   // the position name for types which can be attached to multiple positions
   prefix: string;
+  // the positions this type's parts can occupy (e.g. ["front", "rear"]);
+  // empty for types without a position — a non-empty set makes the type
+  // positioned: its attachments carry one of these
+  positions: Position[];
   // the activity types this type can use
   acts: ActType[];
 
@@ -36,6 +51,7 @@ export class Type {
     this.hooks = t.hooks;
     this.order = t.order;
     this.group = t.group;
+    this.positions = t.positions ?? [];
 
     this.prefix = this.name.split(" ").reverse()[1] || ""; // The first word iff there were two (hack!)
     // will be populated by getTypes()
@@ -54,7 +70,11 @@ export class Type {
       .sort(by("last_used"));
   }
 
-  human_name(hook: number | null) {
+  human_name(hook: number | null, position?: Position | null) {
+    // A positioned type composes its label from the mounting position (the
+    // attachment's / plan's position), not from a hook prefix: the position
+    // is a property of the mounting, recorded on the row.
+    if (position) return this.labelWithPosition(position);
     if (hook != null && this.hooks.length > 1) {
       return this.labelWithPosition(types[hook].prefix);
     }
@@ -71,7 +91,7 @@ export class Type {
    * to the raw prefix if no translation key exists */
   localizedPrefix(): string {
     if (!this.prefix) return "";
-    return translate(m, `position_${this.prefix.toLowerCase()}`, this.prefix);
+    return localizePosition(this.prefix);
   }
 
   /** translated group name, falls back to the raw group name
@@ -85,7 +105,7 @@ export class Type {
   labelWithPosition(prefix: string): string {
     const name = this.localizedName();
     if (!prefix) return name;
-    const position = translate(m, `position_${prefix.toLowerCase()}`, prefix);
+    const position = localizePosition(prefix);
     return m.type_with_position({ position, name });
   }
 

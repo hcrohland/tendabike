@@ -1,22 +1,24 @@
 <script module lang="ts">
-  import { Type } from "../lib/types.svelte";
+  import { Type, type Position } from "../lib/types.svelte";
   import { getUser } from "../lib/user.svelte";
   import { Part } from "../lib/part";
   import { default_attach_date, prev_attach_time } from "../lib/attachment";
 
   const modal = $state<{
     open: boolean;
-    part: any;
+    part: Part;
     gear: Part;
     type: Type | undefined;
     hook: number | undefined;
+    position: Position | undefined;
     single: boolean;
   }>({
     open: false,
-    part: undefined,
+    part: new Part({}),
     gear: new Part({}),
     type: undefined,
     hook: undefined,
+    position: undefined,
     single: true,
   });
 
@@ -40,22 +42,21 @@
     );
   }
 
-  const setType = (t: Type, h: number | undefined) => {
+  const setType = (t: Type, h: number | undefined, p: Position | undefined) => {
     modal.part.what = t.id;
-    modal.part.hook = h;
     modal.type = t;
     modal.hook = h;
+    modal.position = p;
     setDate();
   };
 
   export const installPart = (g: Part) => {
     modal.gear = g;
-    modal.part = {
-      ...new Part({
-        owner: getUser()?.id,
-      }),
-    };
+    modal.part = new Part({
+      owner: getUser()?.id,
+    });
     modal.type = undefined;
+    modal.position = undefined;
     setDate();
     modal.open = true;
   };
@@ -77,11 +78,12 @@
       !modal.single,
       modal.gear!.id!,
       modal.hook!,
+      modal.position,
     );
   }
 
   async function onaction() {
-    await new Part(modal.part).create().then(attachPart);
+    await modal.part.create().then(attachPart);
     modal.open = false;
   }
 </script>
