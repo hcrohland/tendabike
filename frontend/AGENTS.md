@@ -26,6 +26,7 @@
 - **State objects**: when adding or touching a `.svelte.ts` state module or its readers, read [`../docs/agents/state-object.md`](../docs/agents/state-object.md) first.
 - **Door convention**: lib-layer functions read the module's state objects in their bodies; signatures carry only entity values and time — see the door rule in [`../docs/agents/state-object.md`](../docs/agents/state-object.md).
 - **Entity classes**: `src/lib/*.ts` — async methods that call `myfetch()` and update collections via `updateSummary()` in [`src/lib/user.svelte.ts`](src/lib/user.svelte.ts).
+- **Positioned types in TypeForm:** a type with `positions` is expanded into per-position options in the dropdown (e.g. "front brake" / "rear brake") — there is no separate position selector. Reference: [`src/Widgets/TypeForm.svelte`](src/Widgets/TypeForm.svelte).
 
 ## Code Style
 
