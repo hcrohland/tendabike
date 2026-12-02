@@ -22,6 +22,7 @@
   type TreeNode = {
     attachments: Attachment[];
     type: Type;
+    position?: string;
     children: TreeNode[];
   };
 
@@ -161,7 +162,7 @@
     {#if children.length > 0}
       <div class="mt-3 flex flex-col gap-1 sm:gap-2">
         <!-- Children: compact gap on mobile -->
-        {#each children as child (child.type.id)}
+        {#each children as child (child.type.id + (child.position ?? ""))}
           <PartCard {...child} color={oppositeColor} />
         {/each}
       </div>
