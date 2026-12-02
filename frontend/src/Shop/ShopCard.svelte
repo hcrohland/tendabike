@@ -54,24 +54,23 @@
     <span class="font-bold text-base sm:text-lg wrap-break-word min-w-0">
       {shop.name}
     </span>
-    {#if children}
+    <div class="flex items-center gap-1 sm:gap-2 shrink-0">
       {#if isOwner}
-        <Menu>
-          {@render children?.()}
-        </Menu>
-      {:else}
-        {@render children?.()}
+        <NeutralButton onclick={() => enterShop(shop)}>
+          {m.shop_enter_named({ name: shop.name })}
+        </NeutralButton>
       {/if}
-    {/if}
-  </div>
-
-  {#if isOwner}
-    <div class="mt-2">
-      <NeutralButton size="sm" onclick={() => enterShop(shop)}>
-        {m.shop_enter_named({ name: shop.name })}
-      </NeutralButton>
+      {#if children}
+        {#if isOwner}
+          <Menu>
+            {@render children?.()}
+          </Menu>
+        {:else}
+          {@render children?.()}
+        {/if}
+      {/if}
     </div>
-  {/if}
+  </div>
 
   {#if !isOwner && owner.firstname && owner.name}
     <div class="mt-1 text-sm">

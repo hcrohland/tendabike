@@ -49,6 +49,11 @@
       <span class="text-xs">
         {new Date(subscription.created_at).toLocaleDateString()}
       </span>
+      {#if subscription.status === "active"}
+        <NeutralButton onclick={() => enterShop(subscription.shop)}>
+          {m.shop_enter_named({ name: subscription.shop.name })}
+        </NeutralButton>
+      {/if}
       {#if menu}
         <Menu>
           {@render menu()}
@@ -60,13 +65,6 @@
     <div class="px-1 pb-1 text-xs tb-text-muted">
       {m.shop_by()}
       {subscription.user_name}
-    </div>
-  {/if}
-  {#if subscription.status === "active"}
-    <div class="px-1 pb-1">
-      <NeutralButton size="sm" onclick={() => enterShop(subscription.shop)}>
-        {m.shop_enter_named({ name: subscription.shop.name })}
-      </NeutralButton>
     </div>
   {/if}
   {#if body}
