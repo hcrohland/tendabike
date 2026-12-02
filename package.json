@@ -8,6 +8,7 @@
     "build": "npm run build --workspace=frontend",
     "preview": "npm run preview --workspace=frontend",
     "check": "npm run check --workspace=frontend",
+    "i18ncheck": "npm run i18ncheck --workspace=frontend",
     "test": "npm run test --workspace=frontend",
     "format": "npm run format --workspace=frontend",
     "fmtcheck": "npm run fmtcheck --workspace=frontend",

@@ -66,3 +66,24 @@ shared history.
 
 Done when `migrate info` shows both installed with no "different checksum" flag
 and `cargo sqlx prepare --check` passes.
+
+## Recover from a drifted shared database
+
+A **drift** is the live database's schema no longer matching your code because a
+concurrent agent or worktree on the *same* database applied a migration you don't
+have. The tell: `cargo sqlx prepare --check` (or the offline `cargo check`) fails
+on a column or table **your changes don't touch** — your queries are right for your
+code; the DB moved out from under them. (If the failing column is one *you* added,
+it's just an un-run migration — `cargo sqlx migrate run`.)
+
+Do not reset or drop the shared database: a concurrent session depends on it.
+Fall back to a fresh one:
+
+1. **Create a fresh database** named after your branch — `tendabike-<branchname>`
+   (a slash becomes a dash, e.g. `tendabike-fix-shop-bugs-1095` for
+   `fix/shop-bugs-1095`). Point `DATABASE_URL` at it and run
+   `cargo sqlx database setup`, which creates the database and applies your
+   migrations.
+2. **Regenerate the offline cache** against the clean DB. `cargo sqlx prepare`.
+
+Done when `cargo sqlx prepare --check` passes. Commit with that `DATABASE_URL` set.
