@@ -35,11 +35,12 @@
           const attachments = all.filter((a) => a.position == pos);
           if (attachments.length > 0) {
             attachments.sort(by("attached"));
+            const childAttachees = attachees.filter((a) => a.position == pos);
             nodes.push({
               attachments,
               type,
               position: pos,
-              children: buildTree(type, attachees),
+              children: buildTree(type, childAttachees),
             });
           }
         }
