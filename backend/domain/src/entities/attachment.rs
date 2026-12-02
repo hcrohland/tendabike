@@ -618,11 +618,15 @@ pub async fn attach_assembly(
         summary += attachment.detach_assembly(time, all, store).await?;
     }
 
-    // if there is a part attached to the gear at the hook, detach it
+    // if there is a part attached to the gear at the hook, detach it —
+    // only at the same position (positioned types) or unconditionally
+    // (non-positioned types, where both are None).
     let attachment = store
         .attachment_find_part_of_type_at_hook_and_time(part.what, gear, hook, time)
         .await?;
-    if let Some(attachment) = attachment {
+    if let Some(attachment) = attachment
+        && attachment.position == position
+    {
         debug!("detaching predecessor assembly {}", attachment.part_id);
         summary += attachment.detach_assembly(time, all, store).await?;
     }

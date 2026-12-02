@@ -22,7 +22,7 @@ A Cargo package's directory is its name without the `tb_` prefix: `tb_provider` 
 
 ## Database
 
-SQLx compiles queries against the committed `backend/sqlx/.sqlx/` offline cache. Changing a query, adding a migration, or resolving a migration collision — the workflow and its rules — is in [`backend/docs/database-changes.md`](backend/docs/database-changes.md).
+Any database operation — a query, a migration, or the offline cache — follows the workflow in [`backend/docs/database-changes.md`](backend/docs/database-changes.md).
 
 ## Documentation
 
