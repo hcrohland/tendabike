@@ -1167,6 +1167,81 @@ mod position {
         Ok(())
     }
 
+    /// Attaching a front brake does not detach a rear brake already at the
+    /// same hook: position-aware predecessor detection.
+    #[tokio::test]
+    async fn attach_front_brake_does_not_detach_rear_brake() -> TbResult<()> {
+        let front_brake = PartId::from(5);
+        let rear_brake = PartId::from(4);
+        let bike = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            let what = if id == bike { BIKE } else { BRAKE };
+            Ok(part_row(id, test_user(), what, UsageId::new()))
+        });
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(|_, _| Ok(None));
+        // The SQL finds the rear brake at the same hook (same type, same gear,
+        // same hook) — the domain must recognise the position mismatch and
+        // NOT detach it.
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(move |_, _, _, _| {
+                Ok(Some(Attachment::new(
+                    rear_brake,
+                    attachment_time(),
+                    bike,
+                    BIKE,
+                    Some(Position::Rear),
+                    MAX_TIME,
+                )))
+            });
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            front_brake,
+            later_time(),
+            bike,
+            BIKE,
+            Some(Position::Front),
+            false,
+            &mut store,
+        )
+        .await?;
+
+        // The front brake is attached.
+        let front_att = summary
+            .attachments
+            .live()
+            .into_iter()
+            .find(|a| a.a.part_id == front_brake)
+            .expect("the front brake's row is reported");
+        assert_eq!(front_att.a.position, Some(Position::Front));
+        // The rear brake is NOT detached: no row for it in the summary.
+        let rear_detached = summary
+            .attachments
+            .live()
+            .iter()
+            .any(|a| a.a.part_id == rear_brake);
+        assert!(
+            !rear_detached,
+            "the rear brake must not be detached by attaching a front brake"
+        );
+        Ok(())
+    }
+
     /// Re-attaching a brake at a new position with all=true shifts its
     /// sub-parts to the new position: the pad inherits the brake's new
     /// position (Rear) when the brake moves from Front to Rear.
