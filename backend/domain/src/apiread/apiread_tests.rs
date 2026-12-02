@@ -662,6 +662,9 @@ async fn shop_subscriptions_for_shop_dispatches() -> TbResult<()> {
             )])
         }
     });
+    store
+        .expect_user_get()
+        .returning(move |id| Ok(user_row(id)));
 
     // The op filters to pending — the auto-approved subscription is active,
     // so the owner sees none.

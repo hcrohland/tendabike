@@ -2,8 +2,8 @@ use super::*;
 use crate::test_support::MockStore;
 use crate::test_support::fixtures::sample_purchase_date;
 use crate::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState, Part,
-    PartId, PartTypeId, Summary, UsageId,
+    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
+    OnboardingStatus, Part, PartId, PartTypeId, Summary, UsageId, User,
 };
 
 /// A canned `Shop` row: the minimal shape the domain logic needs (id, owner,
@@ -114,6 +114,8 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
         NotificationLifecycle::Persistent,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         },
         Some(welcome_clone.clone()),
     );
@@ -143,6 +145,8 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
                 kind,
                 NotificationKind::SubResponse {
                     subscription_id: SubscriptionId::from(1),
+                    shop_id: ShopId::from(1),
+                    shop_name: "Bike Barn".to_string(),
                 }
             );
             assert_eq!(message, Some(welcome_clone.clone()));
@@ -158,6 +162,8 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
         notification.kind,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         }
     );
     assert_eq!(notification.message, Some(welcome));
@@ -397,6 +403,8 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
         NotificationLifecycle::Persistent,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         },
         Some("Welcome!".to_string()),
     );
@@ -426,6 +434,8 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
                 kind,
                 NotificationKind::SubResponse {
                     subscription_id: SubscriptionId::from(1),
+                    shop_id: ShopId::from(1),
+                    shop_name: "Bike Barn".to_string(),
                 }
             );
             assert_eq!(message, Some("Welcome!".to_string()));
@@ -448,6 +458,8 @@ async fn subscription_approve_owner_only() -> TbResult<()> {
         notification.kind,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         }
     );
     assert_eq!(notification.message, Some("Welcome!".into()));
@@ -503,6 +515,8 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
         NotificationLifecycle::Persistent,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         },
         Some("Nope".to_string()),
     );
@@ -532,6 +546,8 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
                 kind,
                 NotificationKind::SubResponse {
                     subscription_id: SubscriptionId::from(1),
+                    shop_id: ShopId::from(1),
+                    shop_name: "Bike Barn".to_string(),
                 }
             );
             assert_eq!(message, Some("Nope".to_string()));
@@ -547,6 +563,8 @@ async fn subscription_reject_owner_only() -> TbResult<()> {
         notification.kind,
         NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Bike Barn".to_string(),
         }
     );
     assert_eq!(notification.message, Some("Nope".into()));
@@ -799,6 +817,16 @@ async fn subscription_get_pending_for_shop() -> TbResult<()> {
     store
         .expect_subscriptions_for_shop()
         .returning(move |_| Ok(vec![active.clone(), pending.clone()]));
+    store.expect_user_get().returning(move |id| {
+        Ok(User {
+            id,
+            name: "Rider".to_string(),
+            firstname: "Test".to_string(),
+            avatar: None,
+            is_admin: false,
+            onboarding_status: OnboardingStatus::Pending,
+        })
+    });
 
     let pending_list = ShopSubscription::get_pending_for_shop(shop, owner, &mut store).await?;
     assert_eq!(pending_list.len(), 1);
@@ -823,6 +851,16 @@ async fn subscription_with_shop_details() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop, UserId::from(2), "Bike Barn", false)));
+    store.expect_user_get().returning(move |id| {
+        Ok(User {
+            id,
+            name: "Rider".to_string(),
+            firstname: "Test".to_string(),
+            avatar: None,
+            is_admin: false,
+            onboarding_status: OnboardingStatus::Pending,
+        })
+    });
 
     let details = ShopSubscription::with_shop_details(vec![sub], &mut store).await?;
     assert_eq!(details.len(), 1);

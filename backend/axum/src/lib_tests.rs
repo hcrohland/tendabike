@@ -334,6 +334,7 @@ fn subscription_with_details() -> ShopSubscriptionWithDetails {
         id: subscription().id,
         shop_id: subscription().shop_id,
         user_id: subscription().user_id,
+        user_name: "Test User".to_string(),
         status: subscription().status,
         created_at: subscription().created_at,
         updated_at: subscription().updated_at,

@@ -120,14 +120,16 @@ fn notification_wire_roundtrip_preserves_kind_data() {
 }
 
 #[test]
-fn notification_wire_roundtrip_sub_response_carries_no_shop_data() {
-    // A sub_response notification's kind carries no shop/part data.
+fn notification_wire_roundtrip_sub_response_carries_shop_data() {
+    // A sub_response notification's kind carries shop data (like sub_request and sub_cancelled).
     let notification = Notification {
         id: test_notification_id(),
         recipient: test_user(),
         lifecycle: NotificationLifecycle::Persistent,
         kind: NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(1),
+            shop_id: ShopId::from(1),
+            shop_name: "Test Shop".to_string(),
         },
         message: None,
         state: NotificationState::New,
@@ -137,8 +139,14 @@ fn notification_wire_roundtrip_sub_response_carries_no_shop_data() {
     let back: Notification = serde_json::from_str(&json).unwrap();
     assert_eq!(notification, back);
     match &back.kind {
-        NotificationKind::SubResponse { subscription_id } => {
+        NotificationKind::SubResponse {
+            subscription_id,
+            shop_id,
+            shop_name,
+        } => {
             assert_eq!(*subscription_id, SubscriptionId::from(1));
+            assert_eq!(*shop_id, ShopId::from(1));
+            assert_eq!(shop_name, "Test Shop");
         }
         _ => panic!("expected sub_response kind"),
     }

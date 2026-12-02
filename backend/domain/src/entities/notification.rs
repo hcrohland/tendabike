@@ -176,7 +176,11 @@ pub enum NotificationKind {
         shop_name: String,
     },
     /// A subscription request was responded to (approved or rejected).
-    SubResponse { subscription_id: SubscriptionId },
+    SubResponse {
+        subscription_id: SubscriptionId,
+        shop_id: ShopId,
+        shop_name: String,
+    },
     /// A subscription was cancelled.
     SubCancelled {
         subscription_id: SubscriptionId,

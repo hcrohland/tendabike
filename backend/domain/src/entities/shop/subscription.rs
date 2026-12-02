@@ -1,4 +1,4 @@
-use crate::{Error, Part, PartStore, Shop, ShopStore, TbResult, UserId};
+use crate::{Error, Part, PartStore, Shop, ShopStore, TbResult, UserId, UserStore};
 
 use derive_more::{Display, From, Into};
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,7 @@ pub struct ShopSubscriptionWithDetails {
     pub id: SubscriptionId,
     pub shop_id: ShopId,
     pub user_id: UserId,
+    pub user_name: String,
     pub status: SubscriptionStatus,
     #[serde_as(as = "Rfc3339")]
     pub created_at: OffsetDateTime,
@@ -217,16 +218,20 @@ impl ShopSubscription {
     pub(crate) async fn get_pending_for_shop(
         shop_id: ShopId,
         user: UserId,
-        store: &mut impl ShopStore,
+        store: &mut (impl ShopStore + UserStore),
     ) -> TbResult<Vec<ShopSubscriptionWithDetails>> {
         let shop = shop_id.check_owner(user, store).await?;
-        Ok(store
+        let mut result = Vec::new();
+        for s in store
             .subscriptions_for_shop(shop_id)
             .await?
             .into_iter()
             .filter(|s| s.status == SubscriptionStatus::Pending)
-            .map(|s| s.add_shop(shop.clone()))
-            .collect())
+        {
+            let name = s.user_id.display_name(store).await?;
+            result.push(s.add_shop(shop.clone(), name));
+        }
+        Ok(result)
     }
 
     pub(crate) async fn get_for_shop(
@@ -247,12 +252,13 @@ impl ShopSubscription {
     /// Convert a list of subscriptions to subscriptions with shop details
     pub(crate) async fn with_shop_details(
         subscriptions: Vec<ShopSubscription>,
-        store: &mut impl ShopStore,
+        store: &mut (impl ShopStore + UserStore),
     ) -> TbResult<Vec<ShopSubscriptionWithDetails>> {
         let mut result = Vec::new();
         for subscription in subscriptions {
             let shop = store.shop_get(subscription.shop_id).await?;
-            result.push(subscription.add_shop(shop));
+            let name = subscription.user_id.display_name(store).await?;
+            result.push(subscription.add_shop(shop, name));
         }
         Ok(result)
     }
@@ -271,11 +277,12 @@ impl ShopSubscription {
         }
     }
 
-    fn add_shop(self, shop: Shop) -> ShopSubscriptionWithDetails {
+    fn add_shop(self, shop: Shop, user_name: String) -> ShopSubscriptionWithDetails {
         ShopSubscriptionWithDetails {
             id: self.id,
             shop_id: self.shop_id,
             user_id: self.user_id,
+            user_name,
             status: self.status,
             created_at: self.created_at,
             updated_at: self.updated_at,

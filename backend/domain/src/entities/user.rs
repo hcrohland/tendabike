@@ -232,6 +232,13 @@ impl UserId {
         })
     }
 
+    pub(crate) async fn display_name(self, store: &mut impl UserStore) -> TbResult<String> {
+        let User {
+            firstname, name, ..
+        } = store.user_get(self).await?;
+        Ok(format!("{} {}", firstname, name))
+    }
+
     pub async fn get_stat(
         &self,
         store: &mut (impl ActivityStore + PartStore + UserStore),

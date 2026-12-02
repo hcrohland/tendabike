@@ -12,6 +12,7 @@ export type ShopSubscriptionRow = {
   id: number;
   shop_id: number;
   user_id: number;
+  user_name: string;
   status: SubscriptionStatus;
   created_at: string;
   updated_at: string;
@@ -22,6 +23,7 @@ export class ShopSubscription {
   id?: number;
   shop_id: number;
   user_id: number;
+  user_name: string;
   status: SubscriptionStatus;
   created_at: Date;
   updated_at: Date;
@@ -31,6 +33,7 @@ export class ShopSubscription {
     this.id = data.id;
     this.shop_id = data.shop_id;
     this.user_id = data.user_id;
+    this.user_name = data.user_name;
     this.status = data.status;
     this.created_at = new Date(data.created_at);
     this.updated_at = new Date(data.updated_at);
