@@ -6,17 +6,19 @@
 
   const modal = $state<{
     open: boolean;
-    part: any;
+    part: Part;
     gear: Part;
     type: Type | undefined;
     hook: number | undefined;
+    position: string | undefined;
     single: boolean;
   }>({
     open: false,
-    part: undefined,
+    part: new Part({}),
     gear: new Part({}),
     type: undefined,
     hook: undefined,
+    position: undefined,
     single: true,
   });
 
@@ -42,27 +44,27 @@
 
   const setType = (t: Type, h: number | undefined) => {
     modal.part.what = t.id;
-    modal.part.hook = h;
     modal.type = t;
     modal.hook = h;
+    modal.position = undefined;
     setDate();
   };
 
   export const installPart = (g: Part) => {
     modal.gear = g;
-    modal.part = {
-      ...new Part({
-        owner: getUser()?.id,
-      }),
-    };
+    modal.part = new Part({
+      owner: getUser()?.id,
+    });
     modal.type = undefined;
+    modal.position = undefined;
     setDate();
     modal.open = true;
   };
 </script>
 
 <script lang="ts">
-  import { InputAddon, ButtonGroup } from "flowbite-svelte";
+  import { InputAddon, ButtonGroup, Select } from "flowbite-svelte";
+  import { localizePosition, types } from "../lib/types.svelte";
   import NewForm from "../Part/PartForm.svelte";
   import TypeForm from "../Widgets/TypeForm.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
@@ -77,11 +79,12 @@
       !modal.single,
       modal.gear!.id!,
       modal.hook!,
+      modal.position,
     );
   }
 
   async function onaction() {
-    await new Part(modal.part).create().then(attachPart);
+    await modal.part.create().then(attachPart);
     modal.open = false;
   }
 </script>
@@ -94,6 +97,23 @@
         onChange={setType}
         classes={{ select: "rounded-none h-full" }}
       />
+      {#if modal.type && modal.type.positions.length > 0}
+        <Select
+          name="position"
+          required
+          bind:value={modal.position}
+          placeholder={m.attachform_select_position()}
+          classes={{ select: "rounded-none" }}
+        >
+          {#each modal.type.positions as p}
+            <option value={p}>
+              {modal.hook != null
+                ? types[modal.hook].labelWithPosition(p)
+                : localizePosition(p)}
+            </option>
+          {/each}
+        </Select>
+      {/if}
       <InputAddon>{m.installpart_of({ gear: modal.gear.name })}</InputAddon>
     </ButtonGroup>
   {/snippet}
