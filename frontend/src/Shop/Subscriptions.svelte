@@ -127,11 +127,11 @@
                   <Li class="m-3">
                     <Checkbox
                       checked={gear.shop == subscription.shop_id}
-                      onchange={(e: any) =>
+                      onchange={(e) =>
                         registerGear(
                           gear,
                           subscription.shop_id,
-                          e.target.checked,
+                          (e.target as HTMLInputElement).checked,
                         )}
                     >
                       {gear.name}
@@ -147,12 +147,6 @@
                   startConfirmation(subscription.id!, "unsubscribe")}
               >
                 {m.shop_unsubscribe()}
-              </DropdownItem>
-            {:else if subscription.status === "rejected"}
-              <DropdownItem
-                onclick={() => startConfirmation(subscription.id!, "delete")}
-              >
-                {m.action_delete()}
               </DropdownItem>
             {/if}
           {/snippet}
@@ -184,9 +178,11 @@
           <SubscriptionCard
             {subscription}
             menu={subscription.status === "pending" ||
-            subscription.status === "active" ||
-            subscription.status === "rejected"
+            subscription.status === "active"
               ? menu
+              : undefined}
+            statusAction={subscription.status === "rejected"
+              ? () => startConfirmation(subscription.id!, "delete")
               : undefined}
             body={confirmingAction?.id === subscription.id ? body : undefined}
           />

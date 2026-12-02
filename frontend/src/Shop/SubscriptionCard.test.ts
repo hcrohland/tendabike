@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
 import { ShopSubscription } from "../lib/subscription";
 import { expectFill, expectSurface, subData } from "../test/helpers";
 import SubscriptionCard from "./SubscriptionCard.svelte";
@@ -58,5 +58,22 @@ describe("SubscriptionCard", () => {
       subscription: new ShopSubscription(subData({ status: "pending" })),
     });
     expect(screen.queryByRole("button", { name: /enter/i })).toBeNull();
+  });
+
+  it("hides the status label on an active subscription", () => {
+    render(SubscriptionCard, {
+      subscription: new ShopSubscription(subData({ status: "active" })),
+    });
+    expect(screen.queryByText("Active")).toBeNull();
+  });
+
+  it("renders the status as an action button that runs the handler when statusAction is set", () => {
+    const onClick = vi.fn();
+    render(SubscriptionCard, {
+      subscription: new ShopSubscription(subData({ status: "rejected" })),
+      statusAction: onClick,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /rejected/i }));
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

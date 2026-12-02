@@ -60,7 +60,7 @@ describe("Subscriptions", () => {
     await vi.advanceTimersByTimeAsync(0);
     flushSync();
     expect(screen.getByText("Velo Shop")).toBeTruthy();
-    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByText("Enter Velo Shop")).toBeTruthy();
   });
 
   it("updates the view when a sub_response frame arrives (the owner's approval)", async () => {
@@ -84,7 +84,7 @@ describe("Subscriptions", () => {
     // The refresh is debounced; the view keeps its old data in the meantime.
     await vi.advanceTimersByTimeAsync(500);
     flushSync();
-    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.getByText("Enter Velo Shop")).toBeTruthy();
     expect(screen.queryByText("Pending")).toBeNull();
   });
 });
