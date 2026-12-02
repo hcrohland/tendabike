@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Button, Input } from "flowbite-svelte";
-  import { DropdownItem } from "flowbite-svelte";
   import * as m from "../../paraglide/messages";
   import { myfetch, handleError } from "../lib/utils";
   import type { ShopSubscription } from "../lib/subscription";
@@ -107,14 +106,6 @@
       {:else}
         <div class="flex flex-col gap-1 sm:gap-2">
           {#each subscriptions as subscription (subscription.id)}
-            {#snippet menu()}
-              {#if subscription.status === "pending"}
-                <DropdownItem onclick={() => startResponding(subscription.id!)}>
-                  {m.action_respond()}
-                </DropdownItem>
-              {/if}
-            {/snippet}
-
             {#snippet body()}
               <div class="flex min-w-48 flex-col gap-2">
                 <Input
@@ -149,7 +140,9 @@
 
             <SubscriptionCard
               {subscription}
-              menu={subscription.status === "pending" ? menu : undefined}
+              statusAction={subscription.status === "pending"
+                ? () => startResponding(subscription.id!)
+                : undefined}
               body={respondingTo === subscription.id ? body : undefined}
             />
           {/each}

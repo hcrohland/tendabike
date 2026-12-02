@@ -1,7 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- The entity class
+ * constructor takes the loose wire shape (the stream frame's JSON), the
+ * same pattern as every other entity class. */
 import { goto } from "$app/navigation";
 import { handleError, myfetch } from "./utils";
 import { refresh, getUser } from "./user.svelte";
-import { mapableState } from "./mapable.svelte";
+import { mapableState, stateValues } from "./mapable.svelte";
 import { type Part } from "./part";
 
 export class Shop {
@@ -110,3 +113,8 @@ export async function exitShop() {
 }
 
 export const shops = mapableState("id", (data) => new Shop(data));
+
+/// The shops the current user owns.
+export function ownedShops(): Shop[] {
+  return stateValues(shops).filter((g) => g.owner === getUser()?.id);
+}

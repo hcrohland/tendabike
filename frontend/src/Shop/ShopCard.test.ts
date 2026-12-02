@@ -155,4 +155,24 @@ describe("ShopCard", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("shows an Enter button on an owned shop card", () => {
+    render(ShopCard, {
+      shop: new Shop(shopData()),
+      users: { 1: owner },
+      isOwner: true,
+    });
+    expect(
+      screen.getByRole("button", { name: /enter velo shop/i }),
+    ).toBeTruthy();
+  });
+
+  it("does not show an Enter button on a non-owned shop card", () => {
+    render(ShopCard, {
+      shop: new Shop(shopData()),
+      users: { 1: owner },
+      isOwner: false,
+    });
+    expect(screen.queryByRole("button", { name: /enter/i })).toBeNull();
+  });
 });
