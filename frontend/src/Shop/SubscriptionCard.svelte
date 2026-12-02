@@ -2,13 +2,14 @@
   import Card from "../Widgets/Card.svelte";
   import Chip from "../Widgets/Chip.svelte";
   import Menu from "../Widgets/Menu.svelte";
+  import NeutralButton from "../Widgets/NeutralButton.svelte";
   import type { Snippet } from "svelte";
   import * as m from "../../paraglide/messages";
   import type {
     ShopSubscription,
     SubscriptionStatus,
   } from "../lib/subscription";
-  import { shops } from "../lib/shop.svelte";
+  import { shops, enterShop } from "../lib/shop.svelte";
 
   interface Props {
     subscription: ShopSubscription;
@@ -59,6 +60,13 @@
     <div class="px-1 pb-1 text-xs tb-text-muted">
       {m.shop_by()}
       {subscription.user_name}
+    </div>
+  {/if}
+  {#if subscription.status === "active"}
+    <div class="px-1 pb-1">
+      <NeutralButton size="sm" onclick={() => enterShop(subscription.shop)}>
+        {m.shop_enter_named({ name: subscription.shop.name })}
+      </NeutralButton>
     </div>
   {/if}
   {#if body}

@@ -82,19 +82,3 @@ describe("ShopMenu overview entries", () => {
     expect(screen.queryByRole("link", { name: /create shop/i })).toBeNull();
   });
 });
-
-describe("ShopMenu enter-shop actions", () => {
-  it("keeps the single Enter {shop} action for one shop", () => {
-    shops.setMap([shopData()]);
-    render(ShopMenu);
-    expect(screen.getByText("Enter Velo Shop")).toBeTruthy();
-  });
-
-  it("keeps the Enter shop list trigger for several shops", () => {
-    shops.setMap([shopData(), shopData({ id: 11, name: "Second Shop" })]);
-    render(ShopMenu);
-    expect(screen.getByText("Enter shop")).toBeTruthy();
-    // The single-shop label is not the multi-shop form.
-    expect(screen.queryByText("Enter Velo Shop")).toBeNull();
-  });
-});

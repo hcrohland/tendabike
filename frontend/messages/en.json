@@ -259,7 +259,6 @@
   "shop_part": "part",
   "shop_parts": "parts",
   "shop_created": "Created",
-  "shop_enter": "Enter shop",
   "shop_enter_named": "Enter {name}",
   "shop_find": "Find a shop",
   "shop_exit": "Exit shop {name}",

@@ -2,10 +2,11 @@
   import Card from "../Widgets/Card.svelte";
   import Chip from "../Widgets/Chip.svelte";
   import Menu from "../Widgets/Menu.svelte";
+  import NeutralButton from "../Widgets/NeutralButton.svelte";
   import type { Snippet } from "svelte";
   import * as m from "../../paraglide/messages";
 
-  import type { Shop } from "../lib/shop.svelte";
+  import { Shop, enterShop } from "../lib/shop.svelte";
   import { type UserPublic } from "../lib/user.svelte";
   import { type Map } from "../lib/mapable.svelte";
   import { frameTouchesShop, onNotification } from "../lib/stream";
@@ -63,6 +64,14 @@
       {/if}
     {/if}
   </div>
+
+  {#if isOwner}
+    <div class="mt-2">
+      <NeutralButton size="sm" onclick={() => enterShop(shop)}>
+        {m.shop_enter_named({ name: shop.name })}
+      </NeutralButton>
+    </div>
+  {/if}
 
   {#if !isOwner && owner.firstname && owner.name}
     <div class="mt-1 text-sm">

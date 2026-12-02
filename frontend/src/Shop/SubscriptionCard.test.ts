@@ -43,4 +43,20 @@ describe("SubscriptionCard", () => {
     expectSurface(container.querySelector(".rounded-lg"), "secondary");
     expectFill(screen.getByText("Pending"));
   });
+
+  it("shows an Enter button on an active subscription", () => {
+    render(SubscriptionCard, {
+      subscription: new ShopSubscription(subData({ status: "active" })),
+    });
+    expect(
+      screen.getByRole("button", { name: /enter velo shop/i }),
+    ).toBeTruthy();
+  });
+
+  it("does not show an Enter button on a pending subscription", () => {
+    render(SubscriptionCard, {
+      subscription: new ShopSubscription(subData({ status: "pending" })),
+    });
+    expect(screen.queryByRole("button", { name: /enter/i })).toBeNull();
+  });
 });
