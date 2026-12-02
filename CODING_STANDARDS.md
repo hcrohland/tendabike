@@ -24,6 +24,10 @@ A frontend lib module must not exist in both `<name>.ts` and `<name>.svelte.ts` 
 
 The type an endpoint returns is named in the entity's lib module (e.g. `UserState`, `Summary` in `frontend/src/lib/user.svelte.ts`); a fetch result is never `any[]` or an inline object literal at the call site. Naming the shape is what puts every field — including ones like `disabled` — in front of the type-checker; `any[]` hides them.
 
+## New columns
+
+A field added to a persisted entity's wire shape is **NULL on every row that predates it**. The DB-to-domain read path must tolerate that absence with a default (`unwrap_or` / `unwrap_or_default`) — never `.expect()`, which is a runtime panic on existing data, not a compile error: the compiler can't see that old rows lack the value. New rows carry the value from the write path; the read-path default covers the rows that predate the column.
+
 ## ID types
 
 A struct field that carries a domain ID is typed as the newtype (`StravaId`, `UserId`, …), not the bare integer. The newtype's serde derives handle (de)serialization from the wire number transparently.
