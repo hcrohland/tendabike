@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { ServicePlan } from "../lib/serviceplan";
+  import { Limits, ServicePlan } from "../lib/serviceplan";
   import { parts, type Part } from "../lib/part";
   import { getCategory, types, type Type } from "../lib/types.svelte";
   import { m } from "../../paraglide/messages";
@@ -9,8 +9,7 @@
     id: string | undefined;
     part: number | null;
     name: string;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    limits: any;
+    limits: Limits;
     what: number | null;
     hook: number | null;
     position: string | null;
@@ -22,7 +21,7 @@
     id: undefined,
     part: null,
     name: "",
-    limits: {},
+    limits: new Limits({}),
     what: null,
     hook: null,
     position: null,

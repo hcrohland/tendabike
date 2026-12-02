@@ -53,13 +53,7 @@
       </Select>
       <InputAddon>{m.attachform_of()}</InputAddon>
     {/if}
-    <SelectPart {type} bind:part={gear} />
-  </ButtonGroup>
-</div>
-{#if type.positions.length > 0}
-  <div>
-    <ButtonGroup>
-      <InputAddon>{m.attachform_position()}</InputAddon>
+    {#if type.positions.length > 0}
       <Select
         name="position"
         required
@@ -68,12 +62,17 @@
         classes={{ select: "rounded-none" }}
       >
         {#each type.positions as p}
-          <option value={p}>{localizePosition(p)}</option>
+          <option value={p}>
+            {hook != null
+              ? types[hook].labelWithPosition(p)
+              : localizePosition(p)}
+          </option>
         {/each}
       </Select>
-    </ButtonGroup>
-  </div>
-{/if}
+    {/if}
+    <SelectPart {type} bind:part={gear} />
+  </ButtonGroup>
+</div>
 <ButtonGroup>
   <InputAddon>{m.attachform_at()}</InputAddon>
   <DateTime bind:date={time} {prevdate} />

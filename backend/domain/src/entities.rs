@@ -28,8 +28,5 @@ pub use serviceplan::*;
 mod types;
 pub use types::*;
 
-mod position;
-pub use position::*;
-
 mod notification;
 pub use notification::*;

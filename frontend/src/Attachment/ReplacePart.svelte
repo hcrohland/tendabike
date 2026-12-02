@@ -12,6 +12,7 @@
     prefix: string;
     gear: number;
     hook: number;
+    position: string | undefined;
     dispose: boolean;
     mindate: Date;
     single: boolean;
@@ -23,6 +24,7 @@
     prefix: "",
     gear: 0,
     hook: 0,
+    position: undefined,
     dispose: false,
     mindate: new Date(),
     single: false,
@@ -32,6 +34,7 @@
     modal.oldpart = parts[attl.part_id];
     modal.hook = attl.hook;
     modal.gear = attl.gear;
+    modal.position = attl.position;
     modal.mindate = attl.attached;
     modal.type = modal.oldpart.type();
     // A positioned type (e.g. a brake pad) labels from the attachment's
@@ -62,7 +65,13 @@
 
   async function attachPart(p: Part | void) {
     if (!p) throw "Replace: update part did fail";
-    await p.attach(p.purchase, !modal.single, modal.gear, modal.hook);
+    await p.attach(
+      p.purchase,
+      !modal.single,
+      modal.gear,
+      modal.hook,
+      modal.position,
+    );
 
     if (modal.dispose) {
       await modal.oldpart.dispose(p.purchase, !modal.single);
