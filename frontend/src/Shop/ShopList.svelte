@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Button } from "flowbite-svelte";
   import type { Snippet } from "svelte";
   import * as m from "../../paraglide/messages";
 
@@ -13,6 +12,7 @@
   } from "../lib/user.svelte";
   import ShopOwnerMenu from "./ShopOwnerMenu.svelte";
   import { type Map } from "../lib/mapable.svelte";
+  import NeutralButton from "../Widgets/NeutralButton.svelte";
 
   interface Props {
     shops: Shop[];
@@ -36,9 +36,9 @@
       {#if isOwner}
         <ShopOwnerMenu {shop} />
       {:else}
-        <Button color="blue" onclick={() => request(shop)}>
+        <NeutralButton onclick={() => request(shop)}>
           {m.shop_request_subscription()}
-        </Button>
+        </NeutralButton>
       {/if}
     </ShopCard>
   {/each}

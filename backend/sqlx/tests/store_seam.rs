@@ -907,6 +907,8 @@ async fn notification_read_persistent_marks_seen() -> tb_domain::TbResult<()> {
                 tb_domain::NotificationLifecycle::Persistent,
                 tb_domain::NotificationKind::SubResponse {
                     subscription_id: tb_domain::SubscriptionId::from(1),
+                    shop_id: tb_domain::ShopId::from(1),
+                    shop_name: "Test Shop".to_string(),
                 },
                 Some("Welcome!".to_string()),
             )

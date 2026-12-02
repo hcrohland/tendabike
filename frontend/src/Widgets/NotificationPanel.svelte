@@ -63,9 +63,12 @@
         });
       case "sub_response": {
         const sub = subscriptions[String(n.data?.subscription_id)];
-        if (sub?.status === "active") return m.notif_body_sub_approved();
-        if (sub?.status === "rejected") return m.notif_body_sub_rejected();
-        return m.notif_body_sub_response();
+        const shop = n.data?.shop_name ?? "";
+        if (sub?.status === "active")
+          return m.notif_body_sub_approved({ shop });
+        if (sub?.status === "rejected")
+          return m.notif_body_sub_rejected({ shop });
+        return m.notif_body_sub_response({ shop });
       }
       default:
         return m.notif_body_error();

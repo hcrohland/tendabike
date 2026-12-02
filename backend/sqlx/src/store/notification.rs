@@ -69,6 +69,11 @@ fn kind_from_row(db: &DbNotification) -> NotificationKind {
                 .subscription_id
                 .map(SubscriptionId::from)
                 .expect("sub_response kind requires subscription_id"),
+            shop_id: ShopId::from(db.shop_id.expect("sub_response kind requires shop_id")),
+            shop_name: db
+                .shop_name
+                .clone()
+                .expect("sub_response kind requires shop_name"),
         },
         "sub_cancelled" => NotificationKind::SubCancelled {
             subscription_id: db
@@ -141,11 +146,15 @@ fn kind_to_cols(kind: &NotificationKind) -> KindCols {
             shop_name: Some(shop_name.clone()),
             part_name: None,
         },
-        NotificationKind::SubResponse { subscription_id } => KindCols {
+        NotificationKind::SubResponse {
+            subscription_id,
+            shop_id,
+            shop_name,
+        } => KindCols {
             subscription_id: Some(i32::from(*subscription_id)),
             part_id: None,
-            shop_id: None,
-            shop_name: None,
+            shop_id: Some(i32::from(*shop_id)),
+            shop_name: Some(shop_name.clone()),
             part_name: None,
         },
         NotificationKind::SubCancelled {
@@ -393,6 +402,8 @@ mod tests {
     fn notification_db_roundtrip_sub_response() {
         let kind = NotificationKind::SubResponse {
             subscription_id: SubscriptionId::from(7),
+            shop_id: ShopId::from(1),
+            shop_name: "Test Shop".to_string(),
         };
         let domain = Notification::from(db_notification(kind.clone()));
         assert_eq!(domain.kind, kind);

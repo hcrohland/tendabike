@@ -292,6 +292,8 @@ impl ShopId {
                 user,
                 NotificationKind::SubResponse {
                     subscription_id: sub_id,
+                    shop_id: self,
+                    shop_name: shop.name.clone(),
                 },
                 Some(welcome),
                 store,
@@ -330,11 +332,14 @@ impl ShopId {
     ) -> TbResult<Summary> {
         sub_id.approve(user, store).await?;
 
+        let shop = store.shop_get(self).await?;
         let subscription = store.subscription_get(sub_id).await?;
         let notification = Notification::create(
             subscription.user_id,
             NotificationKind::SubResponse {
                 subscription_id: sub_id,
+                shop_id: self,
+                shop_name: shop.name,
             },
             message,
             store,
@@ -359,11 +364,14 @@ impl ShopId {
     ) -> TbResult<Summary> {
         sub_id.reject(user, store).await?;
 
+        let shop = store.shop_get(self).await?;
         let subscription = store.subscription_get(sub_id).await?;
         let notification = Notification::create(
             subscription.user_id,
             NotificationKind::SubResponse {
                 subscription_id: sub_id,
+                shop_id: self,
+                shop_name: shop.name,
             },
             message,
             store,

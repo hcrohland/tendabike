@@ -55,6 +55,12 @@
       {/if}
     </div>
   </div>
+  {#if subscription.user_name}
+    <div class="px-1 pb-1 text-xs tb-text-muted">
+      {m.shop_by()}
+      {subscription.user_name}
+    </div>
+  {/if}
   {#if body}
     <div class="p-1 sm:p-2">
       {@render body()}

@@ -135,17 +135,16 @@ export function onNotification(
   };
 }
 
-/// The shop id a notification is scoped to, if any: the four shop-scoped
-/// kinds carry it in their data; the others (sub_response,
-/// stubs_skipped) do not.
+/// The shop id a notification is scoped to, if any: the five shop-scoped
+/// kinds carry it in their data; the others (stubs_skipped) do not.
 function kindShopId(n: Notification): number | undefined {
   switch (n.kind) {
     case "sub_request":
+    case "sub_response":
     case "sub_cancelled":
     case "part_registered":
     case "part_unregistered":
       return n.data?.shop_id;
-    case "sub_response":
     case "stubs_skipped":
       return undefined;
   }

@@ -4,7 +4,7 @@ import { Shop } from "../lib/shop.svelte";
 import ShopList from "./ShopList.svelte";
 
 describe("ShopList", () => {
-  it("renders the primary call-to-action in the muted info hue", () => {
+  it("renders the request subscription button as a neutral button", () => {
     const owner = { id: 2, firstname: "Vera", name: "Velo", avatar: undefined };
     const shop = new Shop({
       id: 10,
@@ -16,6 +16,6 @@ describe("ShopList", () => {
     });
     render(ShopList, { shops: [shop], users: { 2: owner } });
     const cta = screen.getByRole("button", { name: "Request Subscription" });
-    expect(cta.className).toContain("bg-blue-700");
+    expect(cta.className).toContain("tb-fill");
   });
 });

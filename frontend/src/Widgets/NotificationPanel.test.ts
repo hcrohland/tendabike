@@ -138,10 +138,13 @@ describe("NotificationPanel body precedence", () => {
   });
 
   it("falls back to the kind-based body when no message is present", () => {
-    seedNotification({ kind: "sub_response" });
+    seedNotification({
+      kind: "sub_response",
+      data: { subscription_id: 1, shop_id: 1, shop_name: "Velo Shop" },
+    });
     render(NotificationPanel, { close: () => {} });
     expect(
-      screen.getByText("A shop responded to your subscription request."),
+      screen.getByText("Velo Shop responded to your subscription request."),
     ).toBeTruthy();
   });
 
