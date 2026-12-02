@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { shops, Shop } from "../lib/shop.svelte";
+import { shops } from "../lib/shop.svelte";
 import { setUser } from "../lib/user.svelte";
-import { resp } from "../test/helpers";
+import { resp, shopData } from "../test/helpers";
 import Shops from "./Shops.svelte";
 
 const user = {
@@ -24,58 +24,28 @@ beforeEach(() => {
   shops.setMap([]);
 });
 
-/// Seed a shop owned by the current user so the shop-owner (my-shops) tab is
-/// open and selectable.
+/// Seed a shop owned by the current user so the owner list renders.
 function seedOwnedShop(id: number) {
-  shops.setMap([
-    new Shop({
-      id,
-      owner: 1,
-      name: "Shop " + id,
-      description: "",
-      auto_approve: false,
-      created_at: "2023-01-01T00:00:00Z",
-    }),
-  ]);
+  shops.setMap([shopData({ id })]);
 }
 
-describe("Shops tab selection", () => {
-  it("defaults to the subscriptions tab when no tab selector is supplied", async () => {
-    render(Shops, { query: {} });
-    await vi.waitFor(() => {
-      expect(screen.getByRole("tab", { selected: true }).textContent).toBe(
-        "My Subscriptions",
-      );
-    });
+describe("Shops page", () => {
+  it("keeps the stable My Shops heading", () => {
+    render(Shops);
+    expect(screen.getByText("My Shops")).toBeTruthy();
   });
 
-  it("selects the my-shops tab when the route's tab selector is my-shops", async () => {
-    seedOwnedShop(10);
-    render(Shops, { query: { tab: "my-shops" } });
-    await vi.waitFor(() => {
-      expect(screen.getByRole("tab", { selected: true }).textContent).toBe(
-        "My Shops",
-      );
-    });
+  it("shows the create-first empty state when the user owns no shop", () => {
+    render(Shops);
+    expect(screen.getByText("You don't have any shops yet.")).toBeTruthy();
+    expect(screen.getByText("Create Your First Shop")).toBeTruthy();
   });
 
-  it("selects the my-subscriptions tab when the route's tab selector is my-subscriptions", async () => {
+  it("lists the owned shops with the create-shop action when the user owns shops", () => {
     seedOwnedShop(10);
-    render(Shops, { query: { tab: "my-subscriptions" } });
-    await vi.waitFor(() => {
-      expect(screen.getByRole("tab", { selected: true }).textContent).toBe(
-        "My Subscriptions",
-      );
-    });
-  });
-
-  it("falls back to the subscriptions tab when the tab selector is not a known tab", async () => {
-    seedOwnedShop(10);
-    render(Shops, { query: { tab: "bogus" } });
-    await vi.waitFor(() => {
-      expect(screen.getByRole("tab", { selected: true }).textContent).toBe(
-        "My Subscriptions",
-      );
-    });
+    render(Shops);
+    expect(screen.getByText("Velo Shop")).toBeTruthy();
+    expect(screen.getByText("Create Shop")).toBeTruthy();
+    expect(screen.queryByText("You don't have any shops yet.")).toBeNull();
   });
 });

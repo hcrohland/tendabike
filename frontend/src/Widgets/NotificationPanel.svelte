@@ -89,16 +89,16 @@
   }
 
   /// The navigation target of a notification, derived from its kind:
-  /// subscription kinds land on /shops (the shop-owner tab for the
-  /// shop-owner kinds, the requester tab for a response); part notifications
-  /// are informational (no target).
+  /// shop-owner kinds (a request to review, a cancellation) land on the
+  /// shops page, the requester's response lands on the subscriptions page;
+  /// part notifications are informational (no target).
   function targetFor(n: Notification): { route: string } | null {
     switch (n.kind) {
       case "sub_request":
       case "sub_cancelled":
-        return { route: "/shops?tab=my-shops" };
+        return { route: "/shops" };
       case "sub_response":
-        return { route: "/shops?tab=my-subscriptions" };
+        return { route: "/subscriptions" };
       case "part_registered":
       case "part_unregistered":
       default:

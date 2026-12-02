@@ -10,8 +10,8 @@ separate, admin job covered in the
 
 ## Subscribing to a shop
 
-Open your user menu (top right) and choose **Manage shops**. The **Shops**
-page opens on the **My Subscriptions** tab. At the bottom, **Find Shops** has a
+Open your user menu (top right) and choose **My Subscriptions** (or
+**Find a shop**, if you have none yet). At the bottom, **Find Shops** has a
 search box: type a name to look for shops on your instance. Each result is a
 card — the shop's name, who runs it, and its description — with a
 **Request Subscription** button.
@@ -23,7 +23,7 @@ like, and click **Send Request**. A shop owner can also send you a
 
 ## Your subscription requests
 
-The **My Subscriptions** tab lists your requests in a table — **Shop**,
+The **My Subscriptions** page lists your requests in a table — **Shop**,
 **Status**, **Date**, and **Actions**. The status is what the shop has decided:
 
 - **Pending** — the shop hasn't answered yet. You can **Cancel** the request.
@@ -75,8 +75,8 @@ your own view.
 
 ## Running a shop
 
-Anyone can run a shop. In your user menu → **Manage shops**, the **My Shops**
-tab is where you create and manage the shops you own.
+Anyone can run a shop. In your user menu, **My Shops** (or **Create a shop**,
+if you have none yet) is where you create and manage the shops you own.
 
 - **Create Shop** (or **Create Your First Shop**, if you don't have one) opens
   a dialog with a **Shop Name**, a **Description (optional)**, and an
@@ -97,9 +97,9 @@ requests** on, requests are approved without you doing anything.
 ## Example
 
 You run a small workshop and want your regulars to share their bikes with you.
-In your user menu, **Manage shops** → **My Shops** → **Create Your First
-Shop**: name it *Hub Stand*, add a description, and leave auto-approve off.
-**Save**.
+In your user menu, **Create a shop**: the **My Shops** page opens on the
+**Create Your First Shop** action — name it *Hub Stand*, add a description, and
+leave auto-approve off. **Save**.
 
 Copy the **Registration Link** from the shop's menu and send it to a rider.
 They open it, add a note, and **Send Request**. Under *Hub Stand*,

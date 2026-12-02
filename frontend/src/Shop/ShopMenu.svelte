@@ -4,9 +4,20 @@
   import * as m from "../../paraglide/messages";
 
   import { Shop, shops, getShop, enterShop } from "../lib/shop.svelte";
+  import { subscriptions } from "../lib/subscription";
+  import { getUser } from "../lib/user.svelte";
   import { stateValues } from "../lib/mapable.svelte";
 
   let myshops = $derived(stateValues(shops));
+
+  /// The owned-shops count: part of the user's Summary, so it is available
+  /// immediately and the label is reliable.
+  let owned = $derived(myshops.filter((g) => g.owner === getUser()?.id));
+
+  /// The subscription count: non-Summary data (ADR-0020), populated when the
+  /// subscriptions page is visited or a subscription notification arrives —
+  /// the entry reads "Find a shop" until then.
+  let subscriptionCount = $derived(stateValues(subscriptions).length);
 </script>
 
 {#if !getShop()}
@@ -31,7 +42,11 @@
     </Dropdown>
   {/if}
 
+  <DropdownItem href="/subscriptions">
+    {subscriptionCount > 0 ? m.shop_my_subscriptions() : m.shop_find()}
+  </DropdownItem>
+
   <DropdownItem href="/shops">
-    {m.shop_manage()}
+    {owned.length > 0 ? m.shop_my_shops() : m.shop_create()}
   </DropdownItem>
 {/if}

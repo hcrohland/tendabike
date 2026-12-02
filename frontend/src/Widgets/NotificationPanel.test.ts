@@ -165,11 +165,11 @@ describe("NotificationPanel body precedence", () => {
 });
 
 describe("NotificationPanel navigation", () => {
-  it("a subscription request navigates to the shops page on the shop-owner tab and marks it read", async () => {
+  it("a subscription request navigates to the shops page and marks it read", async () => {
     seedNotification({ kind: "sub_request" });
     render(NotificationPanel, { close: () => {} });
     fireEvent.click(screen.getByText("Shop subscription request"));
-    expect(goto).toHaveBeenCalledWith("/shops?tab=my-shops");
+    expect(goto).toHaveBeenCalledWith("/shops");
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/notification/n1/read",
@@ -178,18 +178,18 @@ describe("NotificationPanel navigation", () => {
     });
   });
 
-  it("a subscription response navigates to the shops page on the my-subscriptions tab", () => {
+  it("a subscription response navigates to the subscriptions page", () => {
     seedNotification({ kind: "sub_response" });
     render(NotificationPanel, { close: () => {} });
     fireEvent.click(screen.getByText("Shop subscription response"));
-    expect(goto).toHaveBeenCalledWith("/shops?tab=my-subscriptions");
+    expect(goto).toHaveBeenCalledWith("/subscriptions");
   });
 
-  it("a subscription cancelled entry navigates to the shops page on the shop-owner tab", () => {
+  it("a subscription cancelled entry navigates to the shops page", () => {
     seedNotification({ kind: "sub_cancelled" });
     render(NotificationPanel, { close: () => {} });
     fireEvent.click(screen.getByText("Subscription cancelled"));
-    expect(goto).toHaveBeenCalledWith("/shops?tab=my-shops");
+    expect(goto).toHaveBeenCalledWith("/shops");
   });
 
   it("a part registered entry does not navigate (informational)", () => {
