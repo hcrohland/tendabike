@@ -69,11 +69,9 @@ fn kind_from_row(db: &DbNotification) -> NotificationKind {
                 .subscription_id
                 .map(SubscriptionId::from)
                 .expect("sub_response kind requires subscription_id"),
-            shop_id: ShopId::from(db.shop_id.expect("sub_response kind requires shop_id")),
-            shop_name: db
-                .shop_name
-                .clone()
-                .expect("sub_response kind requires shop_name"),
+            // Old rows (pre-migration) have NULL shop data; default gracefully.
+            shop_id: ShopId::from(db.shop_id.unwrap_or(0)),
+            shop_name: db.shop_name.clone().unwrap_or_default(),
         },
         "sub_cancelled" => NotificationKind::SubCancelled {
             subscription_id: db
