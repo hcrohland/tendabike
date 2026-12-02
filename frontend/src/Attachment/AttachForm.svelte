@@ -59,7 +59,7 @@
         required
         bind:value={position}
         placeholder={m.attachform_select_position()}
-        classes={{ select: "rounded-none" }}
+        classes={{ select: "rounded-none min-w-28" }}
       >
         {#each type.positions as p}
           <option value={p}>
