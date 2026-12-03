@@ -1,11 +1,11 @@
-//! The dev-login route: a compile-gated (`dev` feature) login
-//! for the fully-offline dev instance. It turns an offline instance into an
-//! authenticated one carrying the canonical workshop's data, in a single hit:
-//! it seeds the canonical fixture into the domain store on first use, inserts
-//! a `strava_users` row so the dev user's provider resolves, and mints a
-//! session through the app's own `RequestSession` path. It refuses at request
-//! time whenever a provider is enabled — so it never coexists with a real (or
-//! dummy-credential) provider, and is absent from any production binary.
+//! The dev-login route: a compile-gated (`dev` feature) login for the dev
+//! instance, which runs offline unconditionally (the `dev` feature blanks
+//! the provider credentials at startup — see ADR-0016's dev-builds note).
+//! It turns the offline instance into an authenticated one carrying the
+//! canonical workshop's data, in a single hit: it seeds the canonical
+//! fixture into the domain store on first use, inserts a `strava_users` row
+//! so the dev user's provider resolves, and mints a session through the
+//! app's own `RequestSession` path. It is absent from any production binary.
 //!
 //! The dev user is identified by a row in the existing `strava_users` table
 //! (no `Provider::Dev` variant — the activity ids are `dev:`-prefixed, which
@@ -41,8 +41,9 @@ impl DevQuery {
 }
 
 /// The dev-login router (feature-gated): mounted at `/dev` by the
-/// composition root on a fully-offline instance. The `DbPool` is captured in
-/// the handler's closure (the route is stateless — it needs no `AppState`).
+/// composition root (the dev build runs offline unconditionally). The
+/// `DbPool` is captured in the handler's closure (the route is stateless —
+/// it needs no `AppState`).
 pub(crate) fn router(db_pool: tb_sqlx::DbPool) -> Router {
     Router::new().route(
         "/login",
@@ -58,8 +59,9 @@ pub(crate) fn router(db_pool: tb_sqlx::DbPool) -> Router {
 
 /// Test support: build the production router plus the dev-login route over the
 /// given service API, provider service, and `DbPool`, with a `MemoryStore`
-/// session layer applied. The integration suite (`tests/dev_login.rs`) uses it
-/// to drive the offline contract against a real scratch database.
+/// session layer applied. The integration suites (`tests/dev_login.rs` and
+/// `tests/dev_login_configured.rs`) use it to drive the dev-login contract
+/// against a real scratch database.
 #[doc(hidden)]
 pub fn dev_test_router(
     api: std::sync::Arc<dyn tb_exec::ServiceApi>,
@@ -82,13 +84,6 @@ async fn dev_login(
     admin: bool,
     session: Session,
 ) -> Result<Redirect, AppError> {
-    // Refuse at request time when a provider is enabled: the dev login never
-    // coexists with a real (or dummy-credential) provider.
-    if !tb_provider::enabled_providers().is_empty() {
-        return Err(AppError::TbError(tb_domain::Error::NotFound(
-            "dev login is unavailable on an instance with enabled providers".into(),
-        )));
-    }
     // Ensure the dev user (id 1) exists: seed the canonical fixture into the
     // domain store if the user has no data, and insert a strava_users row so
     // provider_of/user_provider resolves (a user with no provider row is

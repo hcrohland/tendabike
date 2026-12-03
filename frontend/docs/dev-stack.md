@@ -22,10 +22,13 @@ is written into the repo, and no real provider credentials are needed.
 2. **Build the backend with the dev feature.** From the repo root:
    `cargo build --features dev`. The binary is `target/debug/tendabike` — the
    Cargo workspace root is the repo root, not `backend/`. The `dev` feature
-   compiles the `GET /dev/login` route (the offline dev login, step 5).
+   compiles the `GET /dev/login` route (the offline dev login, step 5) and
+   forces the provider layer's enabled set empty — the dev build runs
+   offline unconditionally.
 
-3. **Run the backend** (in the background), with **no provider credentials** —
-   the dev instance is fully offline:
+3. **Run the backend** (in the background). Provider credentials are
+   optional — the dev build runs offline unconditionally (configured
+   credentials are ignored, named in a startup warning):
 
    ```bash
    mkdir -p /tmp/www
@@ -34,12 +37,10 @@ is written into the repo, and no real provider credentials are needed.
    ./target/debug/tendabike
    ```
 
-   No provider credentials: a provider is enabled iff its client id is set, so
-   with none the instance runs offline — `/api/providers` returns `[]` and the
-   frontend shows the offline banner. That is the state the dev login needs:
-   it refuses whenever a provider is enabled. `STATIC_WWW` may be any existing
-   directory; Vite serves the frontend. Done when:
-   `curl -s localhost:8000/api/providers` returns `[]`.
+   The instance runs offline — `/api/providers` returns `[]` and the
+   frontend shows the offline banner. That is the state the dev login
+   needs. `STATIC_WWW` may be any existing directory; Vite serves the
+   frontend. Done when: `curl -s localhost:8000/api/providers` returns `[]`.
 
 4. **Run the dev server** (in the background). From the repo root:
    `npm run dev`. Vite proxies `/api`, `/strava`, `/icu`, `/source`, and

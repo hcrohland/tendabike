@@ -94,7 +94,10 @@ mod stream;
 
 /// The offline gate: the instance runs offline iff the
 /// enabled provider set is empty (ADR-0016). A proper subset is a normal
-/// mode and never trips the gate.
+/// mode and never trips the gate. Gated out of dev builds: the `dev`
+/// feature blanks the credentials at startup, so the offline state is the
+/// build's contract, not a condition to warn about.
+#[cfg(not(feature = "dev"))]
 fn is_offline() -> bool {
     tb_provider::enabled_providers().is_empty()
 }
@@ -102,12 +105,35 @@ fn is_offline() -> bool {
 /// The startup offline warning: once at startup, when the
 /// instance runs offline (no enabled providers), log an error naming the
 /// fix. A configured subset is a normal mode and logs nothing.
+#[cfg(not(feature = "dev"))]
 fn warn_if_offline() {
     if is_offline() {
         tracing::error!(
             "No activity providers are configured; the instance is running offline. Set STRAVA_CLIENT_ID or ICU_CLIENT_ID to enable activity sync."
         );
     }
+}
+
+/// The dev build's credential blanking (`dev` feature): the dev build runs
+/// offline unconditionally, so `start` strips the provider credentials
+/// before `tb_provider::init` — the enablement rule (ADR-0016) then derives
+/// an empty enabled set from the blanked config. Returns the wire values of
+/// the providers whose credentials were ignored, for the startup warning.
+#[cfg(feature = "dev")]
+fn blank_dev_credentials(config: &mut tb_provider::ProviderConfig) -> Vec<&str> {
+    let ignored: Vec<&str> = [
+        (config.strava_client_id.is_some(), Provider::Strava),
+        (config.icu_client_id.is_some(), Provider::Icu),
+    ]
+    .into_iter()
+    .filter(|(set, _)| *set)
+    .map(|(_, provider)| provider.wire_value())
+    .collect();
+    config.strava_client_id = None;
+    config.strava_client_secret = None;
+    config.icu_client_id = None;
+    config.icu_client_secret = None;
+    ignored
 }
 
 fn routes(app_state: AppState, static_path: Option<std::path::PathBuf>) -> Router {
@@ -155,11 +181,12 @@ pub async fn start(
 
     // Compose the provider's redirect and webhook URLs from the public domain,
     // assemble the provider config, and initialize the provider crate's client
-    // statics — before `warn_if_offline` (below), so the OAuth `redirect_uri`
-    // and the enabled-set derivation are in place before any request.
+    // statics — before the startup offline/dev log (below), so the OAuth
+    // `redirect_uri` and the enabled-set derivation are in place before any
+    // request.
     let redirects = provider_urls::redirect_urls(&config.domainname);
     let webhooks = provider_urls::webhook_urls(&config.domainname);
-    tb_provider::init(tb_provider::ProviderConfig {
+    let provider_config = tb_provider::ProviderConfig {
         strava_client_id: config.strava_client_id,
         strava_client_secret: config.strava_client_secret,
         strava_redirect_url: redirects.strava,
@@ -167,7 +194,23 @@ pub async fn start(
         icu_client_secret: config.icu_client_secret,
         icu_redirect_url: redirects.icu,
         icu_webhook_secret: config.icu_webhook_secret,
-    });
+    };
+    #[cfg(feature = "dev")]
+    let provider_config = {
+        // The dev build runs offline unconditionally: blank the credentials
+        // so the enablement rule (ADR-0016) derives an empty enabled set,
+        // naming what was ignored.
+        let mut blanked = provider_config;
+        let ignored = blank_dev_credentials(&mut blanked);
+        if !ignored.is_empty() {
+            tracing::warn!(
+                "dev build: ignoring configured {} provider credentials — the dev build runs offline",
+                ignored.join(", ")
+            );
+        }
+        blanked
+    };
+    tb_provider::init(provider_config);
 
     // Log the webhook URL at INFO, one line per enabled provider (a disabled
     // provider — its client id unset — yields no line).
@@ -222,8 +265,8 @@ pub async fn start(
 
     let app = routes(app_state, Some(path));
 
-    // The dev-login route (`dev` feature): mounted at `/dev` on
-    // a fully-offline instance. Absent from any production build.
+    // The dev-login route (`dev` feature): mounted at `/dev` (the dev build
+    // runs offline unconditionally). Absent from any production build.
     #[cfg(feature = "dev")]
     let app = app.nest("/dev", dev::router(dev_pool));
 
@@ -234,8 +277,15 @@ pub async fn start(
 
     tracing::debug!("listening on {}", addr);
 
-    // Once at startup: warn when the instance runs offline (no enabled
+    // Once at startup: in a dev build the offline state is the contract (the
+    // `dev` feature forces the enabled set empty), so log the dev server's
+    // state; otherwise warn when the instance runs offline (no enabled
     // providers) — a configured subset is a normal mode.
+    #[cfg(feature = "dev")]
+    tracing::info!(
+        "dev build: running offline (providers disabled) — authenticate via GET /dev/login"
+    );
+    #[cfg(not(feature = "dev"))]
     warn_if_offline();
 
     let listener = tokio::net::TcpListener::bind(addr)
