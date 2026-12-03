@@ -193,6 +193,15 @@ export function planCmp(a: ServicePlan, b: ServicePlan): number {
   return a.id! < b.id! ? -1 : a.id! > b.id! ? 1 : 0;
 }
 
+/** The row identity of a plan: its id plus the part it resolved to. A
+ * position-less plan on a positioned type clones into one row per attached
+ * position, and the clones share the plan's id, so the part disambiguates
+ * the rows.
+ */
+export function planKey(plan: ServicePlan): string {
+  return plan.id! + ":" + (plan.part ?? "");
+}
+
 /** The plan's effective limit for a key on a part: the base limit extended by
  * the part's accumulated snooze fraction, `base × (1 + f)`. A snoozed
  * (part, plan) shows its remaining limits stretched by this factor.
@@ -327,7 +336,7 @@ function plans_at_hook(part: Part, type: Type, hook: number) {
     let seen = new Set<string>();
     for (const att of atts) {
       for (const p of plans_for_attachee(att)) {
-        let key = p.id! + ":" + (p.part ?? "");
+        let key = planKey(p);
         if (seen.has(key)) continue;
         seen.add(key);
         res.push(p);
@@ -437,11 +446,16 @@ export function gearsForPlan(plan: ServicePlan): Part[] {
   let all = stateValues(plans);
   return stateValues(parts).filter((p) => {
     if (p.disposed_at != null || main != p.what) return false;
-    // the live attachments of the plan's type at the hook on the gear,
-    // restricted to the plan's position; a gear with none is in coverage
-    // as before (the plan row renders for the empty hook)
+    // the gear's live attachments of the plan's type at the hook,
+    // restricted to the plan's position for a positioned plan
     let atts = atts_at_hook(p.id!, plan.what, plan.hook, plan.position);
-    if (atts.length == 0) return true;
+    // a gear with no targeted attachment is in coverage unless a
+    // gear-level plan of the same hook and type covers it
+    if (atts.length == 0) {
+      return !all.some(
+        (r) => r.part == p.id && r.hook == plan.hook && r.what == plan.what,
+      );
+    }
     // a gear stays in coverage while any of its targeted attachments is
     // not covered by a dedicated plan
     return atts.some(

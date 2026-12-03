@@ -94,7 +94,8 @@ export function att_at_hook(
   return atts_at_hook(gear, what, hook, position).pop();
 }
 
-/// find part id for part at a specific hook right now
+/// find part id for part at a specific hook right now, optionally
+/// restricted to one position of a positioned type
 /// if there is no part at that hook, return parameter part
 export function part_at_hook(
   gear: number,

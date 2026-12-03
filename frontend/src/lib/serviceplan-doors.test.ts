@@ -363,6 +363,27 @@ describe("gearsForPlan", () => {
     plans.setMap([G, P7]);
     expect(gearsForPlan(G)).toEqual([p7]);
   });
+
+  it("excludes a gear with no attachment when a gear-level plan of the same hook and type exists", async () => {
+    await loadTypes([wheelType]);
+    const p5 = part({ id: 5, what: 10 });
+    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
+    const GL = plan({ id: "GL", part: 5, hook: 30, what: 10, km: "100" });
+    parts.setMap([p5]);
+    plans.setMap([G, GL]);
+    expect(gearsForPlan(G)).toEqual([]);
+  });
+
+  it("keeps a gear with no attachment when only a part-specific plan exists", async () => {
+    await loadTypes([wheelType]);
+    const p5 = part({ id: 5, what: 10 });
+    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
+    // a part-specific plan (no hook) does not cover the gear's empty hook
+    const P5 = plan({ id: "P5", part: 5, hook: null, what: 10, km: "10" });
+    parts.setMap([p5]);
+    plans.setMap([G, P5]);
+    expect(gearsForPlan(G)).toEqual([p5]);
+  });
 });
 
 describe("alertCounts", () => {
@@ -610,10 +631,12 @@ describe("plansForAssembly", () => {
   });
 });
 
-// Issue #1104: plan matching and the badge must honor the position of
-// positioned types. The fixture is the verified repro: a bike carrying a
-// front pad (warn band) and a rear pad (ok), plus generic pad plans.
-describe("positioned plans (issue #1104)", () => {
+// Plan matching and the badge honor the position of positioned types: a
+// positioned plan targets only its position, a position-less plan covers
+// every attached position. The fixture is the verified repro: a bike
+// carrying a front pad (warn band) and a rear pad (ok), plus generic pad
+// plans.
+describe("positioned plans", () => {
   const posBikeType = {
     id: 1,
     name: "Bike",
