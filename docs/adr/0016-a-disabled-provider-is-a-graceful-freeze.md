@@ -17,4 +17,4 @@ A provider is **enabled** iff its primary credential (client id) is set; the ena
 
 ## Dev builds
 
-The compile-gated `dev` feature (the dev-login build) overrides the enablement rule: `init` freezes the enabled set empty whatever credentials are configured, so a dev build always runs in the offline state. Configured credentials are named in a startup warning, and the dev-login route no longer needs a request-time refusal (the build, not the request, guarantees the coexistence never happens). The rule above governs production builds, where the enabled set is derived from the client ids.
+The compile-gated `dev` feature (the dev-login build) keeps the dev build in the offline state without touching this rule: the web layer's `start` blanks the provider credentials before `init` under the feature, so the enabled set is derived empty by the normal rule above (the ignored credentials are named in a startup warning). The dev build therefore always runs offline, and the dev-login route never coexists with a real provider — the build, not a request-time check, guarantees the coexistence never happens.

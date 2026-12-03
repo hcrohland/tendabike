@@ -22,13 +22,8 @@ serde_json = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 derive_more = { workspace = true, features = ["from", "into", "display"], optional = true }
 
-# The `dev` feature (the dev-login build, forwarded from `tb_axum/dev`): the
-# dev build runs offline unconditionally — `init` freezes the enabled set
-# empty whatever credentials are configured (the ADR-0016 derivation is
-# bypassed), and configured credentials are named in a startup warning.
 [features]
 default = ["strava", "icu"]
-dev = []
 strava = [
     "dep:oauth2",
     "dep:serde",

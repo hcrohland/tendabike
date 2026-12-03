@@ -1,13 +1,11 @@
 //! The dev-login route: a compile-gated (`dev` feature) login for the dev
-//! instance. The `dev` feature forces the provider layer's enabled set
-//! empty, so a dev build runs offline unconditionally (configured
-//! credentials are ignored, named in a startup warning) and the route never
-//! coexists with a real provider. It turns the offline instance into an
-//! authenticated one carrying the canonical workshop's data, in a single
-//! hit: it seeds the canonical fixture into the domain store on first use,
-//! inserts a `strava_users` row so the dev user's provider resolves, and
-//! mints a session through the app's own `RequestSession` path. It is
-//! absent from any production binary.
+//! instance, which runs offline unconditionally (the `dev` feature blanks
+//! the provider credentials at startup — see ADR-0016's dev-builds note).
+//! It turns the offline instance into an authenticated one carrying the
+//! canonical workshop's data, in a single hit: it seeds the canonical
+//! fixture into the domain store on first use, inserts a `strava_users` row
+//! so the dev user's provider resolves, and mints a session through the
+//! app's own `RequestSession` path. It is absent from any production binary.
 //!
 //! The dev user is identified by a row in the existing `strava_users` table
 //! (no `Provider::Dev` variant — the activity ids are `dev:`-prefixed, which
@@ -61,8 +59,9 @@ pub(crate) fn router(db_pool: tb_sqlx::DbPool) -> Router {
 
 /// Test support: build the production router plus the dev-login route over the
 /// given service API, provider service, and `DbPool`, with a `MemoryStore`
-/// session layer applied. The integration suite (`tests/dev_login.rs`) uses it
-/// to drive the offline contract against a real scratch database.
+/// session layer applied. The integration suites (`tests/dev_login.rs` and
+/// `tests/dev_login_configured.rs`) use it to drive the dev-login contract
+/// against a real scratch database.
 #[doc(hidden)]
 pub fn dev_test_router(
     api: std::sync::Arc<dyn tb_exec::ServiceApi>,

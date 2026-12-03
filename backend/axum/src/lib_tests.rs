@@ -3177,14 +3177,13 @@ async fn shop_stream_non_owner_is_forbidden() {
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
-// ─── Offline startup gate ─────────────────────────────────────
+// ─── Offline startup gate / dev credential blanking ────────────────────────
 
 /// The offline gate: the instance runs offline iff the enabled
 /// provider set is empty. The test process configures both providers, so a
 /// configured subset is a normal mode and must not trip the gate. Gated out
 /// of dev builds: under the `dev` feature the gate is cfg'd out of the crate
-/// (the enabled set is forced empty, so the offline state is the build's
-/// contract, not a condition to test).
+/// (the offline state is the build's contract, not a condition to test).
 #[cfg(not(feature = "dev"))]
 #[test]
 fn offline_gate_is_false_for_a_configured_subset() {
@@ -3192,6 +3191,45 @@ fn offline_gate_is_false_for_a_configured_subset() {
     assert!(
         !crate::is_offline(),
         "a configured subset is a normal mode, not offline"
+    );
+}
+
+/// The dev build's credential blanking (`dev` feature): configured
+/// credentials are stripped before `tb_provider::init`, and the ignored
+/// providers are named (for the startup warning).
+#[cfg(feature = "dev")]
+#[test]
+fn blank_dev_credentials_strips_credentials_and_names_the_ignored() {
+    let mut config = tb_provider::ProviderConfig {
+        strava_client_id: Some("sid".to_string()),
+        strava_client_secret: Some("ssecret".to_string()),
+        strava_redirect_url: "http://localhost:8000/strava/token".to_string(),
+        icu_client_id: Some("iid".to_string()),
+        icu_client_secret: Some("isecret".to_string()),
+        icu_redirect_url: "http://localhost:8000/icu/token".to_string(),
+        icu_webhook_secret: String::new(),
+    };
+    let ignored = crate::blank_dev_credentials(&mut config);
+    assert_eq!(
+        ignored,
+        vec!["strava", "icu"],
+        "the blanking must name the ignored providers"
+    );
+    assert!(
+        config.strava_client_id.is_none(),
+        "the strava client id must be blanked"
+    );
+    assert!(
+        config.strava_client_secret.is_none(),
+        "the strava client secret must be blanked"
+    );
+    assert!(
+        config.icu_client_id.is_none(),
+        "the icu client id must be blanked"
+    );
+    assert!(
+        config.icu_client_secret.is_none(),
+        "the icu client secret must be blanked"
     );
 }
 
