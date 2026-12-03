@@ -49,12 +49,15 @@ impl ServicePlanId {
     /// to the plan's accumulated snooze fraction for the part, so snoozes
     /// stack and the fraction is unbounded above. The (part, plan) pair must
     /// cohere — a specific plan is snoozed only by its own part, a generic
-    /// plan by a part of its type, and a gear-scoped generic plan only by a
-    /// part of its type mounted on that gear at the plan's hook — an
-    /// incoherent pair is rejected. The floor is 0; a fraction of 0 is a
-    /// no-op (no write, an empty `Summary`). Snoozing records no work: no
-    /// service is created or modified. Returns the `Summary` carrying the
-    /// updated plan.
+    /// plan by a part of its type, a gear-scoped generic plan only by a
+    /// part of its type mounted on that gear at the plan's hook, and a
+    /// positioned plan only by a part whose attachment at the plan's hook
+    /// (on the plan's gear, when gear-scoped) carries the plan's position —
+    /// an incoherent pair is rejected. Position-less plans keep the
+    /// position-blind rules. The floor is 0; a fraction of 0 is a no-op
+    /// (no write, an empty `Summary`). Snoozing records no work: no service
+    /// is created or modified. Returns the `Summary` carrying the updated
+    /// plan.
     pub(crate) async fn snooze(
         self,
         part: PartId,
@@ -74,14 +77,25 @@ impl ServicePlanId {
         // The (part, plan) pair must cohere: a specific plan (no hook) is
         // snoozed only by its own part; a generic plan (for a hook) by a part
         // of its type — and, when scoped to a gear, a part mounted on that
-        // gear at the hook. An incoherent pair would store an inert entry the
-        // plan never applies.
+        // gear at the hook. A positioned plan adds the position: the part's
+        // attachment at the hook must carry the plan's position. An
+        // incoherent pair would store an inert entry the plan never applies.
         let coherent = match plan.hook {
             None => plan.part.is_some_and(|plan_part| plan_part == part),
             Some(hook) => {
                 let p = part.read(store).await?;
                 if p.what != plan.what {
                     false
+                } else if let Some(position) = plan.position {
+                    Attachment::attached_at_position(
+                        part,
+                        plan.part,
+                        hook,
+                        position,
+                        OffsetDateTime::now_utc(),
+                        store,
+                    )
+                    .await?
                 } else if let Some(gear) = plan.part {
                     Attachment::attached_at(part, gear, hook, OffsetDateTime::now_utc(), store)
                         .await?

@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding the class constructors.
+ * `any` keeps the builders flexible without forcing every caller to cast. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   partForPlanGear,
@@ -604,6 +607,301 @@ describe("plansForAssembly", () => {
     plans.setMap([P1, P4, P3]);
     const res = plansForAssembly(bike);
     expect(res.map((p) => p.id)).toEqual(["P1", "P4", "P3"]);
+  });
+});
+
+// Issue #1104: plan matching and the badge must honor the position of
+// positioned types. The fixture is the verified repro: a bike carrying a
+// front pad (warn band) and a rear pad (ok), plus generic pad plans.
+describe("positioned plans (issue #1104)", () => {
+  const posBikeType = {
+    id: 1,
+    name: "Bike",
+    main: 1,
+    hooks: [1, 2],
+    order: 1,
+    group: "gear",
+    positions: [],
+  };
+  const posWheelType = {
+    id: 30,
+    name: "Wheel",
+    main: 1,
+    hooks: [1],
+    order: 2,
+    group: "wheels",
+    positions: [],
+  };
+  const posPadType = {
+    id: 21,
+    name: "Brake pad",
+    main: 1,
+    hooks: [30],
+    order: 3,
+    group: "brakes",
+    positions: ["front", "rear"],
+  };
+
+  function padData(id: number, name: string, usageId: string) {
+    return {
+      id,
+      owner: 1,
+      what: 21,
+      name,
+      purchase: "2023-01-01T00:00:00Z",
+      last_used: "2024-01-01T00:00:00Z",
+      usage: usageId,
+      disposed_at: null,
+      shop: null,
+    };
+  }
+
+  function bikePart() {
+    return new Part({
+      id: 100,
+      owner: 1,
+      what: 1,
+      name: "Bike",
+      purchase: "2023-01-01T00:00:00Z",
+      last_used: "2024-01-01T00:00:00Z",
+      usage: "ub",
+      disposed_at: null,
+      shop: null,
+    });
+  }
+
+  function padAttachment(
+    partId: number,
+    position: "front" | "rear",
+    usageId: string,
+  ) {
+    return new Attachment({
+      part_id: partId,
+      attached: "2023-01-01T00:00:00Z",
+      gear: 100,
+      hook: 30,
+      what: 21,
+      position,
+      detached: maxDate.getTime(),
+      name: position,
+      usage: usageId,
+    });
+  }
+
+  // front pad: 97 km used of 100 (warn band); rear pad: 1 km (ok)
+  function seedPads(secondBikeRearOnly = false) {
+    parts.setMap([
+      bikePart(),
+      new Part(padData(7, "Front pad", "uf")),
+      new Part(padData(8, "Rear pad", "ur")),
+      ...(secondBikeRearOnly
+        ? [
+            new Part({
+              id: 200,
+              owner: 1,
+              what: 1,
+              name: "Bike 2",
+              purchase: "2023-01-01T00:00:00Z",
+              last_used: "2024-01-01T00:00:00Z",
+              usage: "u200",
+              disposed_at: null,
+              shop: null,
+            }),
+            new Part(padData(9, "Rear pad 2", "u9")),
+          ]
+        : []),
+    ]);
+    usages.setMap([
+      usage("uf", { distance: 97000 }),
+      usage("ur", { distance: 1000 }),
+      usage("ub", {}),
+      ...(secondBikeRearOnly
+        ? [usage("u200", {}), usage("u9", { distance: 1000 })]
+        : []),
+    ]);
+    attachments.setMap([
+      padAttachment(7, "front", "uf"),
+      padAttachment(8, "rear", "ur"),
+      ...(secondBikeRearOnly
+        ? [
+            new Attachment({
+              part_id: 9,
+              attached: "2023-01-01T00:00:00Z",
+              gear: 200,
+              hook: 30,
+              what: 21,
+              position: "rear",
+              detached: maxDate.getTime(),
+              name: "rear",
+              usage: "u9",
+            }),
+          ]
+        : []),
+    ]);
+  }
+
+  const frontPlan = () =>
+    new ServicePlan({
+      id: "PF",
+      part: null,
+      what: 21,
+      hook: 30,
+      position: "front",
+      name: "Front pads",
+      km: 100,
+    });
+  const rearPlan = () =>
+    new ServicePlan({
+      id: "PR",
+      part: null,
+      what: 21,
+      hook: 30,
+      position: "rear",
+      name: "Rear pads",
+      km: 100,
+    });
+  const genericPlan = () =>
+    new ServicePlan({
+      id: "PG",
+      part: null,
+      what: 21,
+      hook: 30,
+      position: null,
+      name: "Pads",
+      km: 100,
+    });
+  const dedicatedFront = () =>
+    new ServicePlan({
+      id: "DF",
+      part: 7,
+      what: 21,
+      hook: 30,
+      name: "Front pad plan",
+      km: 100,
+    });
+  const dedicatedRear = () =>
+    new ServicePlan({
+      id: "DR",
+      part: 8,
+      what: 21,
+      hook: 30,
+      name: "Rear pad plan",
+      km: 100,
+    });
+
+  beforeEach(async () => {
+    parts.setMap([]);
+    attachments.setMap([]);
+    plans.setMap([]);
+    services.setMap([]);
+    usages.setMap([]);
+    await loadTypes([posBikeType, posWheelType, posPadType]);
+  });
+
+  it("resolves a front-position plan's row to the front pad", () => {
+    seedPads();
+    plans.setMap([frontPlan()]);
+    const rows = plansForAssembly(bikePart()).filter((p) => p.id == "PF");
+    expect(rows.map((p) => p.part)).toEqual([7]);
+    expect(partForPlanGear(frontPlan(), 100)?.id).toBe(7);
+  });
+
+  it("resolves a rear-position plan's row to the rear pad", () => {
+    seedPads();
+    plans.setMap([rearPlan()]);
+    const rows = plansForAssembly(bikePart()).filter((p) => p.id == "PR");
+    expect(rows.map((p) => p.part)).toEqual([8]);
+    expect(partForPlanGear(rearPlan(), 100)?.id).toBe(8);
+  });
+
+  it("counts the front pad's due-ness for the front plan's badge", () => {
+    seedPads();
+    plans.setMap([frontPlan()]);
+    expect(alertCounts([frontPlan()])).toEqual({ warn: 1, alert: 0 });
+  });
+
+  it("gives a position-less plan one row per attached position", () => {
+    seedPads();
+    plans.setMap([genericPlan()]);
+    const rows = plansForAssembly(bikePart()).filter((p) => p.id == "PG");
+    expect(rows.map((p) => p.part)).toEqual([7, 8]);
+  });
+
+  it("counts each position's due-ness for a position-less plan's badge", () => {
+    seedPads();
+    plans.setMap([genericPlan()]);
+    expect(alertCounts([genericPlan()])).toEqual({ warn: 1, alert: 0 });
+  });
+
+  it("never matches an attachment at a different position", () => {
+    seedPads();
+    plans.setMap([frontPlan()]);
+    // plan list: no row for the rear pad
+    const rows = plansForAssembly(bikePart()).filter((p) => p.id == "PF");
+    expect(rows.map((p) => p.part)).toEqual([7]);
+    // service-modal candidates: absent for the rear pad, present for the front
+    expect(plansForPart(8).map((p) => p.id)).not.toContain("PF");
+    expect(plansForPart(7).map((p) => p.id)).toContain("PF");
+  });
+
+  it("ignores other-position attachments in a positioned plan's coverage", () => {
+    seedPads(true);
+    // a dedicated plan for bike 200's rear pad: the rear attachment and its
+    // plan must not affect the front plan's coverage
+    plans.setMap([
+      frontPlan(),
+      new ServicePlan({
+        id: "DR2",
+        part: 9,
+        what: 21,
+        hook: 30,
+        name: "Rear pad 2 plan",
+        km: 100,
+      }),
+    ]);
+    const gears = gearsForPlan(frontPlan())
+      .map((p) => p.id!)
+      .sort((a, b) => a - b);
+    expect(gears).toEqual([100, 200]);
+  });
+
+  it("removes only the dedicated part's position from a position-less plan's coverage", () => {
+    seedPads();
+    plans.setMap([genericPlan(), dedicatedFront()]);
+    // the bike stays in coverage: the rear pad is still uncovered
+    expect(gearsForPlan(genericPlan()).map((p) => p.id)).toEqual([100]);
+    // the plan list keeps the rear pad's row and the front under its plan
+    const rows = plansForAssembly(bikePart()).filter((p) => p.id == "PG");
+    expect(rows.map((p) => p.part)).toEqual([8]);
+    // the badge counts the front pad under the dedicated plan and the
+    // uncovered rear pad under the generic one
+    expect(alertCounts(plansForAssembly(bikePart()))).toEqual({
+      warn: 1,
+      alert: 0,
+    });
+  });
+
+  it("removes the gear once every position has a dedicated plan", () => {
+    seedPads();
+    plans.setMap([genericPlan(), dedicatedFront(), dedicatedRear()]);
+    expect(gearsForPlan(genericPlan())).toEqual([]);
+  });
+
+  it("lists a position-less gear-level plan once on a positioned type", () => {
+    seedPads();
+    // a plan bound to the gear itself (no position) matches both attached
+    // positions; the plan list carries it once, not once per position
+    const gearPlan = new ServicePlan({
+      id: "GP",
+      part: 100,
+      what: 21,
+      hook: 30,
+      name: "Bike pads",
+      km: 100,
+    });
+    plans.setMap([gearPlan]);
+    const rows = plansForAssembly(bikePart()).filter((p) => p.id == "GP");
+    expect(rows.map((p) => p.part)).toEqual([100]);
   });
 });
 

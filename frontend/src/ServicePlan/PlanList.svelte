@@ -21,7 +21,10 @@
 </script>
 
 <div class="flex flex-col gap-3">
-  {#each planlist as plan (plan.id)}
+  <!-- the key carries the resolved part: a position-less plan on a
+  positioned type renders one row per attached position, and those
+  clones share the plan's id -->
+  {#each planlist as plan (plan.id + ":" + (plan.part ?? ""))}
     <PlanBlock {plan} />
   {/each}
 </div>

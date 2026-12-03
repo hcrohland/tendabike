@@ -3,7 +3,7 @@
   import { Part } from "../lib/part";
   import {
     alertForPlan,
-    partForPlanGear,
+    partsForPlanGear,
     duesForPlans,
     ServicePlan,
   } from "../lib/serviceplan";
@@ -26,17 +26,20 @@
 
   let show_more = $state(false);
 
-  let part = $derived(partForPlanGear(plan, gear?.id)) as Part;
-  let [ActiveService, ...serviceList] = $derived(plan.services(part));
-  let due_list = $derived(duesForPlans(part, [plan]));
-  // The (part, plan) is snoozed when the plan carries an accumulated
-  // fraction for it; the action is offered only while it is in the warn band
-  // or overdue, never when it is ok (no pre-snooze).
-  let snoozed = $derived(part.id != null && (plan.snoozes[part.id] ?? 0) > 0);
-  let severity = $derived(alertForPlan(plan, part, ActiveService));
+  // one row per part the plan targets on the gear: the part at the plan's
+  // position, each part at an attached position for a position-less plan
+  // on a positioned type, the gear itself when nothing is attached
+  let parts = $derived(partsForPlanGear(plan, gear?.id));
 </script>
 
-{#if part}
+{#each parts as part (part.id)}
+  {@const [ActiveService, ...serviceList] = plan.services(part)}
+  {@const due_list = duesForPlans(part, [plan])}
+  <!-- The (part, plan) is snoozed when the plan carries an accumulated
+  fraction for it; the action is offered only while it is in the warn band
+  or overdue, never when it is ok (no pre-snooze). -->
+  {@const snoozed = (plan.snoozes[part.id!] ?? 0) > 0}
+  {@const severity = alertForPlan(plan, part, ActiveService)}
   <div class="rounded-lg border tb-surface-primary p-3">
     <!-- Header -->
     <div class="flex items-center justify-between gap-2">
@@ -98,4 +101,4 @@
       </div>
     {/if}
   </div>
-{/if}
+{/each}
