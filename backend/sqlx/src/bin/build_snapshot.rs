@@ -417,10 +417,8 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     .await?;
 
     // ─── Activities on Bike A (for usage calculation) ─────────────────
-    // The activity ids are `dev:`-prefixed (issue #1103): the prefix is opaque
-    // domain data, and a `dev:` id makes the `/source/activities/{id}`
-    // redirect fail safely (a `strava:`-prefixed id would generate a real
-    // Strava URL pointing at a random activity).
+    // The activity ids are `dev:`-prefixed: the prefix is opaque domain data
+    // (see the `snapshot.rs` guard test for why it must not be `strava:`).
     let base = sample_purchase_date() - time::Duration::days(180);
     mk_activity(
         ActivityId::from("dev:1"),

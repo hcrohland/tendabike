@@ -2820,7 +2820,7 @@ async fn redirect_activity_icu_prefix_routes_to_icu() {
 }
 
 /// `GET /source/activities/{id}` for a `dev:`-prefixed id (the dev-login
-/// fixture's activity ids, issue #1103) parses no provider (there is no
+/// fixture's activity ids) parses no provider (there is no
 /// `dev:` branch in `ProviderActivityId`), so the `activity_url` op fails and
 /// the handler falls back to a permanent redirect to `/` — not a real provider
 /// URL pointing at a random activity.

@@ -1,4 +1,4 @@
-//! The dev-login route (issue #1103): a compile-gated (`dev` feature) login
+//! The dev-login route: a compile-gated (`dev` feature) login
 //! for the fully-offline dev instance. It turns an offline instance into an
 //! authenticated one carrying the canonical workshop's data, in a single hit:
 //! it seeds the canonical fixture into the domain store on first use, inserts
@@ -9,8 +9,7 @@
 //!
 //! The dev user is identified by a row in the existing `strava_users` table
 //! (no `Provider::Dev` variant — the activity ids are `dev:`-prefixed, which
-//! is opaque domain data and makes the `/source/activities/{id}` redirect fail
-//! safely).
+//! is opaque domain data).
 
 use axum::{Router, extract::Query, response::Redirect, routing::get};
 use tb_domain::{TbResult, UserId};
@@ -25,10 +24,20 @@ use crate::{RequestSession, error::AppError};
 pub use tb_sqlx::DbPool;
 
 /// The `?admin=1` query: the dev session's admin flag (default non-admin).
+/// The value is a string so the query accepts `1`/`0` (the form the docs use)
+/// as well as `true`/`false` — `serde_urlencoded`'s `bool` deserializer only
+/// accepts the latter, so a `bool` field would 400 on `?admin=1`.
 #[derive(serde::Deserialize)]
 struct DevQuery {
     #[serde(default)]
-    admin: bool,
+    admin: Option<String>,
+}
+
+impl DevQuery {
+    /// The admin flag: `true` for `?admin=1` (or `?admin=true`), else `false`.
+    fn admin_flag(&self) -> bool {
+        matches!(self.admin.as_deref(), Some("1") | Some("true"))
+    }
 }
 
 /// The dev-login router (feature-gated): mounted at `/dev` by the
@@ -41,29 +50,24 @@ pub(crate) fn router(db_pool: tb_sqlx::DbPool) -> Router {
             async move |Query(q): Query<DevQuery>,
                         session: Session|
                         -> Result<Redirect, AppError> {
-                dev_login(db_pool, q.admin, session).await
+                dev_login(db_pool, q.admin_flag(), session).await
             },
         ),
     )
 }
 
 /// Test support: build the production router plus the dev-login route over the
-/// given service API, provider service, `DbPool`, and session store, with the
+/// given service API, provider service, and `DbPool`, with a `MemoryStore`
 /// session layer applied. The integration suite (`tests/dev_login.rs`) uses it
-/// to drive the offline contract against a real scratch database. Generic over
-/// the session store so the main crate never names a concrete (dev-gated)
-/// store type.
+/// to drive the offline contract against a real scratch database.
 #[doc(hidden)]
-pub fn dev_test_router<S>(
+pub fn dev_test_router(
     api: std::sync::Arc<dyn tb_exec::ServiceApi>,
     provider: std::sync::Arc<dyn tb_provider::ProviderService>,
     db_pool: tb_sqlx::DbPool,
-    store: S,
-) -> Router
-where
-    S: tower_sessions::SessionStore + Clone + Send + Sync + 'static,
-{
-    let session_layer = tower_sessions::SessionManagerLayer::new(store);
+) -> Router {
+    let session_layer =
+        tower_sessions::SessionManagerLayer::new(tower_sessions::MemoryStore::default());
     crate::routes(
         crate::AppState::new(api, provider, std::time::Duration::from_millis(100)),
         None,

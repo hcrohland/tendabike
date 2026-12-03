@@ -11,7 +11,7 @@
 //!
 //! [`load_snapshot`] is the standard store path for seeding that fixture into
 //! a live database: the seam suites use it to seed their scratch database,
-//! and the dev-login route (`tb_axum`, issue #1103) uses it to seed the
+//! and the dev-login route (`tb_axum`) uses it to seed the
 //! canonical workshop on a fully-offline dev instance.
 
 pub use crate::prepopulated_data::SNAPSHOT_JSON;
@@ -99,11 +99,11 @@ mod tests {
     use super::StoreSnapshot;
     use crate::SNAPSHOT_JSON;
 
-    /// The canonical fixture's activity ids are `dev:`-prefixed (issue #1103):
-    /// the prefix is opaque domain data, and a `dev:` id makes the
-    /// `/source/activities/{id}` redirect fail safely (a `strava:`-prefixed id
-    /// would generate a real Strava URL pointing at a random activity). This is
-    /// the guard so the prefix does not silently revert to `strava:`.
+    /// The canonical fixture's activity ids are `dev:`-prefixed: the prefix is
+    /// opaque domain data, and a `dev:` id makes the `/source/activities/{id}`
+    /// redirect fail safely (a `strava:`-prefixed id would generate a real
+    /// Strava URL pointing at a random activity). This is the guard so the
+    /// prefix does not silently revert to `strava:`.
     #[test]
     fn snapshot_activity_ids_are_dev_prefixed() {
         let snap: StoreSnapshot =

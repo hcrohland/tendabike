@@ -190,7 +190,7 @@ pub async fn start(
         .parse()
         .unwrap_or_else(|_| panic!("BIND_ADDR '{}' could not be parsed", config.bind_addr));
 
-    // The dev-login route (issue #1103, `dev` feature): it seeds the
+    // The dev-login route (`dev` feature): it seeds the
     // canonical fixture and mints a session over the `DbPool`, so build one
     // here (the migrations are idempotent — the caller already ran them).
     #[cfg(feature = "dev")]
@@ -222,7 +222,7 @@ pub async fn start(
 
     let app = routes(app_state, Some(path));
 
-    // The dev-login route (issue #1103, `dev` feature): mounted at `/dev` on
+    // The dev-login route (`dev` feature): mounted at `/dev` on
     // a fully-offline instance. Absent from any production build.
     #[cfg(feature = "dev")]
     let app = app.nest("/dev", dev::router(dev_pool));

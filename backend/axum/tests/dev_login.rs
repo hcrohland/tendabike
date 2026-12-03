@@ -1,4 +1,4 @@
-//! The dev-login route's offline contract (issue #1103): on a fully-offline
+//! The dev-login route's offline contract: on a fully-offline
 //! instance (no enabled providers), `GET /dev/login` mints a session for the
 //! dev user (id 1), seeds the canonical fixture into the domain store, and
 //! redirects to `/` — so the seeded user is readable via `GET /api/user`.
@@ -10,7 +10,7 @@
 //! initializes it with providers enabled and is a separate process.
 
 #[cfg(feature = "dev")]
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 
 #[cfg(feature = "dev")]
 use axum::Router;
@@ -22,24 +22,30 @@ use http_body_util::BodyExt;
 use sqlx::migrate::MigrateDatabase;
 #[cfg(feature = "dev")]
 use tower::ServiceExt;
-#[cfg(feature = "dev")]
-use tower_sessions::MemoryStore;
 
-/// The scratch database url from the environment (the contract needs a
-/// disposable Postgres, like the `#[ignore]`d sqlx seam suites).
+/// The scratch database url for `db_name`: `SCRATCH_DATABASE_URL`'s host with
+/// the database name swapped to `db_name` (each test uses its own database, so
+/// the offline-contract tests can run in parallel without racing on one DB).
+/// The contract needs a disposable Postgres, like the `#[ignore]`d sqlx seam
+/// suites.
 #[cfg(feature = "dev")]
-fn scratch_url() -> String {
-    std::env::var("SCRATCH_DATABASE_URL").expect(
+fn scratch_url(db_name: &str) -> String {
+    let base = std::env::var("SCRATCH_DATABASE_URL").expect(
         "SCRATCH_DATABASE_URL is not set — the dev-login contract needs a scratch \
          database; set it to a disposable database URL and re-run",
-    )
+    );
+    let (prefix, _) = base
+        .rsplit_once('/')
+        .expect("scratch URL has a database name");
+    format!("{prefix}/{db_name}")
 }
 
-/// A clean scratch database pool: force-drop any leftover database, create a
-/// fresh one, and connect (so the "user has no data" check is meaningful).
+/// A clean scratch database pool for `db_name`: force-drop any leftover
+/// database, create a fresh one, and connect (so the "user has no data" check
+/// is meaningful).
 #[cfg(feature = "dev")]
-async fn fresh_scratch_pool() -> sqlx::PgPool {
-    let url = scratch_url();
+async fn fresh_scratch_pool(db_name: &str) -> sqlx::PgPool {
+    let url = scratch_url(db_name);
     let exists = sqlx::Postgres::database_exists(&url)
         .await
         .expect("check the scratch database");
@@ -85,29 +91,36 @@ async fn run(
     (status, headers, body.to_vec())
 }
 
+/// The full offline dev-login app over the `db_name` scratch database: the
+/// provider config with no enabled providers, a clean scratch database, the
+/// Registry over it, and the production router plus the dev-login route over a
+/// `MemoryStore` session layer. The offline-contract tests share this setup.
 #[cfg(feature = "dev")]
-#[tokio::test]
-#[ignore]
-async fn dev_login_offline_mints_a_session_and_seeds_the_fixture() {
-    // 1. Initialize the provider config with NO providers (fully offline).
-    tb_provider::init(tb_provider::ProviderConfig {
-        strava_client_id: None,
-        strava_client_secret: None,
-        strava_redirect_url: "http://localhost:8000/strava/token".to_string(),
-        icu_client_id: None,
-        icu_client_secret: None,
-        icu_redirect_url: "http://localhost:8000/icu/token".to_string(),
-        icu_webhook_secret: String::new(),
+async fn offline_app(db_name: &str) -> Router {
+    // Initialize the provider config with NO providers (fully offline). The
+    // provider crate's `init` is once-per-process, so guard it: both offline
+    // tests run in one process and initialize with the same (offline) config.
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        tb_provider::init(tb_provider::ProviderConfig {
+            strava_client_id: None,
+            strava_client_secret: None,
+            strava_redirect_url: "http://localhost:8000/strava/token".to_string(),
+            icu_client_id: None,
+            icu_client_secret: None,
+            icu_redirect_url: "http://localhost:8000/icu/token".to_string(),
+            icu_webhook_secret: String::new(),
+        });
     });
 
-    // 2. Build a clean scratch database pool.
-    let pg_pool = fresh_scratch_pool().await;
+    // Build a clean scratch database pool (a per-test database).
+    let pg_pool = fresh_scratch_pool(db_name).await;
     let db_pool = tb_axum::dev::DbPool::new(pg_pool)
         .await
         .expect("migrate the scratch database");
 
-    // 3. Build the Registry (ServiceApi + ProviderService) over the pool — the
-    //    same composition the app's binary uses.
+    // Build the Registry (ServiceApi + ProviderService) over the pool — the
+    // same composition the app's binary uses.
     let registry = tb_exec::Registry::with_defaults(
         tb_exec::DetachedBegin::new(db_pool.clone()),
         tb_exec::DomainFacadeImpl,
@@ -123,13 +136,19 @@ async fn dev_login_offline_mints_a_session_and_seeds_the_fixture() {
     let api: Arc<dyn tb_exec::ServiceApi> = Arc::new(registry.clone());
     let provider: Arc<dyn tb_provider::ProviderService> = Arc::new(registry);
 
-    // 4. Build the production router plus the dev-login route, over a
-    //    `MemoryStore` session layer.
-    let store = MemoryStore::default();
-    let app: Router = tb_axum::dev::dev_test_router(api, provider, db_pool, store);
+    // Build the production router plus the dev-login route, over a
+    // `MemoryStore` session layer.
+    tb_axum::dev::dev_test_router(api, provider, db_pool)
+}
 
-    // 5. `GET /dev/login` → a `303` redirect to `/` with a `Set-Cookie` (the
-    //    minted session).
+#[cfg(feature = "dev")]
+#[tokio::test]
+#[ignore]
+async fn dev_login_offline_mints_a_session_and_seeds_the_fixture() {
+    let app = offline_app("dev_login").await;
+
+    // `GET /dev/login` → a `303` redirect to `/` with a `Set-Cookie` (the
+    // minted session).
     let (status, headers, _body) = run(&app, Method::GET, "/dev/login", None).await;
     assert_eq!(
         status,
@@ -145,8 +164,8 @@ async fn dev_login_offline_mints_a_session_and_seeds_the_fixture() {
     let cookie = set_cookie.split(';').next().expect("cookie value");
     assert!(!cookie.is_empty(), "the session cookie must be non-empty");
 
-    // 6. `GET /api/user` with the cookie → `200` carrying the dev user (id 1,
-    //    provider "strava") — the seeded user is readable.
+    // `GET /api/user` with the cookie → `200` carrying the dev user (id 1,
+    // provider "strava") — the seeded user is readable.
     let (status, _headers, body) = run(&app, Method::GET, "/api/user", Some(cookie)).await;
     assert_eq!(
         status,
@@ -166,5 +185,27 @@ async fn dev_login_offline_mints_a_session_and_seeds_the_fixture() {
             .map(|o| !o.is_empty())
             .unwrap_or(false),
         "the dev user must carry the seeded fixture's parts"
+    );
+}
+
+/// `GET /dev/login?admin=1` is accepted (not a 400): the `?admin=1` form the
+/// docs use must parse, and the admin path mints a session exactly like the
+/// non-admin path — a `303` redirect to `/` with a `Set-Cookie`.
+#[cfg(feature = "dev")]
+#[tokio::test]
+#[ignore]
+async fn dev_login_admin_flag_is_accepted() {
+    let app = offline_app("dev_login_admin").await;
+
+    let (status, headers, _body) = run(&app, Method::GET, "/dev/login?admin=1", None).await;
+    assert_eq!(
+        status,
+        StatusCode::SEE_OTHER,
+        "`?admin=1` must be accepted (a redirect home), not a 400"
+    );
+    assert_eq!(headers["location"], "/", "the dev login must redirect to /");
+    assert!(
+        headers.get(header::SET_COOKIE).is_some(),
+        "the admin dev login must set the session cookie"
     );
 }
