@@ -283,7 +283,7 @@ pub async fn start(
     // providers) — a configured subset is a normal mode.
     #[cfg(feature = "dev")]
     tracing::info!(
-        "dev build: running offline (providers disabled) — authenticate via GET /dev/login (?admin=1 for an admin session)"
+        "dev build: running offline (providers disabled) — authenticate via GET /dev/login"
     );
     #[cfg(not(feature = "dev"))]
     warn_if_offline();
