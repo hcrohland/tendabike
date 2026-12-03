@@ -2699,6 +2699,7 @@ dependencies = [
  "tb_domain",
  "tb_exec",
  "tb_provider",
+ "tb_sqlx",
  "thiserror 2.0.21",
  "time",
  "tokio",

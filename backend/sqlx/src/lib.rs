@@ -10,7 +10,7 @@ mod store;
 mod stravastore;
 mod tb_sqlx;
 
-pub use snapshot::{SNAPSHOT_JSON, StoreSnapshot};
+pub use snapshot::{SNAPSHOT_JSON, StoreSnapshot, load_snapshot};
 
 fn into_domain(err: sqlx::Error) -> tb_domain::Error {
     match err {
