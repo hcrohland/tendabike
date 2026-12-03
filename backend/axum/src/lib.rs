@@ -66,6 +66,9 @@ pub struct AxumConfig {
 
 mod admin;
 
+#[cfg(feature = "dev")]
+pub mod dev;
+
 mod domain;
 
 mod icu;
@@ -187,6 +190,14 @@ pub async fn start(
         .parse()
         .unwrap_or_else(|_| panic!("BIND_ADDR '{}' could not be parsed", config.bind_addr));
 
+    // The dev-login route (`dev` feature): it seeds the
+    // canonical fixture and mints a session over the `DbPool`, so build one
+    // here (the migrations are idempotent — the caller already ran them).
+    #[cfg(feature = "dev")]
+    let dev_pool = dev::DbPool::new(pool.clone())
+        .await
+        .context("Dev-login pool migration")?;
+
     // The web layer chose a `PostgresStore` for its sessions, so the
     // caller hands over the postgres connection — the same pool the
     // service API's registry was built from.
@@ -209,7 +220,14 @@ pub async fn start(
         )))
         .with_secure(false);
 
-    let app = routes(app_state, Some(path))
+    let app = routes(app_state, Some(path));
+
+    // The dev-login route (`dev` feature): mounted at `/dev` on
+    // a fully-offline instance. Absent from any production build.
+    #[cfg(feature = "dev")]
+    let app = app.nest("/dev", dev::router(dev_pool));
+
+    let app = app
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .layer(tower_http::compression::CompressionLayer::new())
         .layer(session_layer);

@@ -19,37 +19,46 @@ is written into the repo, and no real provider credentials are needed.
    — without it, sqlx prompts for confirmation and fails. Done when: the
    last line reads `Applied …`.
 
-2. **Build the backend.** From the repo root: `cargo build`. The binary is
-   `target/debug/tendabike` — the Cargo workspace root is the repo root, not
-   `backend/`.
+2. **Build the backend with the dev feature.** From the repo root:
+   `cargo build --features dev`. The binary is `target/debug/tendabike` — the
+   Cargo workspace root is the repo root, not `backend/`. The `dev` feature
+   compiles the `GET /dev/login` route (the offline dev login, step 5).
 
-3. **Run the backend** (in the background):
+3. **Run the backend** (in the background), with **no provider credentials** —
+   the dev instance is fully offline:
 
    ```bash
    mkdir -p /tmp/www
    DATABASE_URL=postgres://tendabike@localhost/tendabike_dev \
    STATIC_WWW=/tmp/www \
-   STRAVA_CLIENT_ID=dummy STRAVA_CLIENT_SECRET=dummy \
-   ICU_CLIENT_ID=dummy ICU_CLIENT_SECRET=dummy \
    ./target/debug/tendabike
    ```
 
-   Provider credentials are optional: a provider is enabled iff its client id
-   is set. Without any, the instance runs offline — `/api/providers` returns
-   `[]` and the frontend shows the offline message instead of provider
-   cards. The dummies above enable both providers, so the connect cards
-   render for UI checks. `STATIC_WWW` may be any existing directory; Vite
-   serves the frontend. Done when:
-   `curl -s localhost:8000/api/providers` returns 200.
+   No provider credentials: a provider is enabled iff its client id is set, so
+   with none the instance runs offline — `/api/providers` returns `[]` and the
+   frontend shows the offline banner. That is the state the dev login needs:
+   it refuses whenever a provider is enabled. `STATIC_WWW` may be any existing
+   directory; Vite serves the frontend. Done when:
+   `curl -s localhost:8000/api/providers` returns `[]`.
 
 4. **Run the dev server** (in the background). From the repo root:
-   `npm run dev`. Vite proxies `/api`, `/strava`, `/icu`, and `/source` to
-   `:8000`. Its log floods with paraglide HMR reload lines — grep for
+   `npm run dev`. Vite proxies `/api`, `/strava`, `/icu`, `/source`, and
+   `/dev` to `:8000`. Its log floods with paraglide HMR reload lines — grep
+   for
    `ready` and `error` rather than reading it. To reach the dev server from
    outside the container, set `HOST=0.0.0.0` (it defaults to `127.0.0.1`).
    Done when: `curl -s localhost:5173/about` returns 200.
 
-5. **Drive it with Playwright.** Playwright is installed globally
+5. **Authenticate via the dev login.** `GET /dev/login` mints a session for
+   the dev user (id 1), seeding the canonical workshop's data on first use,
+   and redirects to `/`. In a browser, visit `http://localhost:5173/dev/login`
+   (the Vite proxy forwards it to the backend). In Playwright,
+   `page.goto(BASE + "/dev/login")` — the `Set-Cookie` + redirect handle the
+   session, no manual cookie. Append `?admin=1` for an admin session. Done
+   when: `curl -s -c /tmp/cj localhost:5173/dev/login` follows to `/` and
+   `curl -s -b /tmp/cj localhost:5173/api/user` returns the dev user.
+
+6. **Drive it with Playwright.** Playwright is installed globally
    (`/usr/lib/node_modules`), which ESM scripts outside the repo cannot
    resolve. Symlink it next to the script, then run the script with
    `import { chromium } from "playwright"`:

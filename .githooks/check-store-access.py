@@ -64,6 +64,8 @@ def is_exempt(relpath: str) -> bool:
         return True
     if relpath.endswith("build_snapshot.rs"):  # snapshot seed tool
         return True
+    if relpath.endswith("snapshot.rs"):  # the seed tool (`load_snapshot`)
+        return True
     return False
 
 

@@ -50,7 +50,7 @@ export default defineConfig({
   server: {
     host: process.env.HOST ?? "127.0.0.1",
     proxy: {
-      "^/(api|strava|icu|source|logout|admin)": {
+      "^/(api|strava|icu|source|logout|admin|dev)": {
         target: "http://localhost:8000",
         changeOrigin: true,
       },

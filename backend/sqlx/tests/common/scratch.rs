@@ -59,10 +59,8 @@
 
 use sqlx::migrate::MigrateDatabase;
 use std::time::Duration;
-use tb_domain::{ActivityStore, AttachmentStore, UsageStore};
 use tb_sqlx::{DbPool, SNAPSHOT_JSON, SqlxConn, StoreSnapshot};
 use tokio::sync::{Mutex, OnceCell};
-use uuid::Uuid;
 
 /// The one lock that serializes a suite's database work: at most one test
 /// touches the scratch database at a time, so a run is deterministic
@@ -288,60 +286,10 @@ pub async fn seed(pool: &DbPool) -> tb_domain::TbResult<FixtureMarks> {
     Ok(marks)
 }
 
-/// Load the snapshot into the database: users and parts through raw inserts
-/// (the trait cannot set their serial ids; the column mapping mirrors
-/// `DbUser`/`DbPart` in `store/user.rs`/`store/part.rs`), everything else
-/// through the existing domain-to-row conversions in the store traits.
+/// Load the snapshot into the database: the standard store path (the
+/// [`tb_sqlx::load_snapshot`] the dev-login route also uses).
 pub async fn load_fixture(tx: &mut SqlxConn<'_>, snap: &StoreSnapshot) -> tb_domain::TbResult<()> {
-    let exec: &mut sqlx::PgConnection = tx;
-
-    for user in &snap.users {
-        sqlx::query(
-            "INSERT INTO users (id, name, firstname, is_admin, avatar, onboarding_status)
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(i32::from(user.id))
-        .bind(&user.name)
-        .bind(&user.firstname)
-        .bind(user.is_admin)
-        .bind(&user.avatar)
-        .bind(i32::from(user.onboarding_status))
-        .execute(&mut *exec)
-        .await
-        .map_err(db_err)?;
-    }
-
-    for part in &snap.parts {
-        sqlx::query(
-            "INSERT INTO parts (id, owner, what, name, vendor, model, purchase, last_used,
-                                disposed_at, usage, source, shop)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-        )
-        .bind(i32::from(part.id))
-        .bind(i32::from(part.owner))
-        .bind(i32::from(part.what))
-        .bind(&part.name)
-        .bind(&part.vendor)
-        .bind(&part.model)
-        .bind(part.purchase)
-        .bind(part.last_used)
-        .bind(part.disposed_at)
-        .bind(Uuid::from(part.usage))
-        .bind(&part.source)
-        .bind(part.shop.map(i32::from))
-        .execute(&mut *exec)
-        .await
-        .map_err(db_err)?;
-    }
-
-    for att in &snap.attachments {
-        tx.attachment_create(*att).await?;
-    }
-    UsageStore::usages_update(tx, &snap.usages).await?;
-    for act in &snap.activities {
-        tx.activity_create(act.clone()).await?;
-    }
-    Ok(())
+    tb_sqlx::load_snapshot(tx, snap).await
 }
 
 /// Point the sequences just past the fixture's highest ids inside the open

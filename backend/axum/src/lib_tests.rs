@@ -83,6 +83,28 @@ fn test_app(
     .layer(session_layer)
 }
 
+/// Builds the production routes plus the dev-login route (the `dev` feature)
+/// over the service API and a `MemoryStore` session layer. The dev route's
+/// `DbPool` is lazy: the refused (404) case returns before touching the pool,
+/// so it never connects.
+#[cfg(feature = "dev")]
+fn test_app_dev(
+    store: MemoryStore,
+    api: Arc<dyn ServiceApi>,
+    provider: Arc<dyn ProviderService>,
+) -> Router {
+    init_test_config_once();
+    let session_layer = SessionManagerLayer::new(store);
+    routes(
+        AppState::new(api, provider, Duration::from_millis(100)),
+        None,
+    )
+    .merge(crate::dev::router(crate::dev::DbPool::lazy(
+        "postgres://unused@localhost/unused",
+    )))
+    .layer(session_layer)
+}
+
 /// Creates a session in `store` containing `value` and returns the cookie
 /// header value that authenticates with it.
 async fn cookie_for(store: &MemoryStore, value: RequestSession) -> String {
@@ -480,6 +502,33 @@ fn build_app(store: &MemoryStore, mock: MockServiceApi, provider: MockProviderSe
     let api: Arc<dyn tb_exec::ServiceApi> = Arc::new(mock);
     let provider: Arc<dyn ProviderService> = Arc::new(provider);
     test_app(store.clone(), api, provider)
+}
+
+/// Build the production router plus the dev-login route over the mocks (the
+/// `dev` feature; call after setting up expectations).
+#[cfg(feature = "dev")]
+fn build_app_dev(
+    store: &MemoryStore,
+    mock: MockServiceApi,
+    provider: MockProviderService,
+) -> Router {
+    let api: Arc<dyn tb_exec::ServiceApi> = Arc::new(mock);
+    let provider: Arc<dyn ProviderService> = Arc::new(provider);
+    test_app_dev(store.clone(), api, provider)
+}
+
+/// `GET /dev/login` (the `dev` feature) refuses at request time when a
+/// provider is enabled: the dev login never coexists with a real (or
+/// dummy-credential) provider, so it answers a `404` — no session is minted.
+/// The test config initializes the provider crate with both client ids set, so
+/// the enabled set is non-empty.
+#[cfg(feature = "dev")]
+#[tokio::test]
+async fn dev_login_refused_when_a_provider_is_enabled() {
+    let (store, mock, provider) = mock_ctx();
+    let app = build_app_dev(&store, mock, provider);
+    let (status, _headers, _body) = run(app, Method::GET, "/dev/login", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 /// An unauthenticated request to an authenticated route answers `401` with
@@ -2768,6 +2817,30 @@ async fn redirect_activity_icu_prefix_routes_to_icu() {
         headers["location"],
         "https://intervals.icu/activities/i55751783"
     );
+}
+
+/// `GET /source/activities/{id}` for a `dev:`-prefixed id (the dev-login
+/// fixture's activity ids) parses no provider (there is no
+/// `dev:` branch in `ProviderActivityId`), so the `activity_url` op fails and
+/// the handler falls back to a permanent redirect to `/` — not a real provider
+/// URL pointing at a random activity.
+#[tokio::test]
+async fn redirect_activity_dev_prefix_falls_back_to_root() {
+    let (store, mock, mut provider) = mock_ctx();
+    provider
+        .expect_activity_url()
+        .times(1)
+        .returning(|_session, _id| {
+            Err(tb_domain::Error::BadRequest(
+                "not a provider activity: dev:1".to_string(),
+            ))
+        });
+    let app = build_app(&store, mock, provider);
+    let cookie = user_cookie(&store).await;
+    let (status, headers, _body) =
+        run(app, Method::GET, "/source/activities/dev:1", Some(&cookie)).await;
+    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(headers["location"], "/");
 }
 
 /// `GET /source/users/{id}` is the user redirect direct op (ADR-0014, no
