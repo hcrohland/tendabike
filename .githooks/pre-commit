@@ -13,13 +13,15 @@ if [ "$current_branch" = "$protected_branch" ]; then
     exit 1
 fi
 
-# --- console.log guard: always on, scoped to the staged diff ---
+# --- console.log guard: always on, scoped to staged code files ---
+# Docs may quote the tokens in prose (a test guide naming console.log), so the
+# guard scans only the languages the tokens come from.
 consoleregexp='^[^-].*(console\.log|@debug|\$inspect)'
 filenamewithconsole='^[^-].*(console\.log|@debug|\$inspect)|^\+\+\+'
-if test $(git diff --cached * | egrep $consoleregexp | wc -l) != 0
+if test $(git diff --cached -- '*.rs' '*.ts' '*.svelte' '*.js' | egrep $consoleregexp | wc -l) != 0
 then
   echo do not commit console.log:
-  exec git diff --cached * | egrep -ne $filenamewithconsole #| egrep -B 1 $consoleregexp
+  exec git diff --cached -- '*.rs' '*.ts' '*.svelte' '*.js' | egrep -ne $filenamewithconsole #| egrep -B 1 $consoleregexp
   exit 1; # THE USER DONT WANT TO CONTINUE SO ROLLBACK
 fi
 
