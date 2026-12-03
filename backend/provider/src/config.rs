@@ -31,15 +31,42 @@ static ENABLED: OnceLock<Vec<Provider>> = OnceLock::new();
 
 /// Initialize the provider configuration. Must be called exactly once,
 /// before any provider function that needs the config. Derives the enabled
-/// providers (ADR-0016) from the config's client ids.
+/// providers (ADR-0016) from the config's client ids. Under the `dev`
+/// feature the enabled set is forced empty (the dev build runs offline
+/// unconditionally), and configured credentials are named in a startup
+/// warning.
 pub fn init(config: ProviderConfig) {
     let enabled = derive_enabled(&config);
+    #[cfg(feature = "dev")]
+    warn_if_credentials_ignored(&config);
     CONFIG
         .set(config)
         .expect("ProviderConfig already initialized");
     ENABLED
         .set(enabled)
         .expect("enabled providers already initialized");
+}
+
+/// The dev build's ignored-credentials warning (`dev` feature): names the
+/// configured providers whose credentials the dev build ignores — the dev
+/// build runs offline unconditionally, so the warning prevents a "why
+/// doesn't OAuth work?" surprise for a dev with real credentials in the env.
+#[cfg(feature = "dev")]
+fn warn_if_credentials_ignored(config: &ProviderConfig) {
+    let ignored: Vec<&str> = [
+        (config.strava_client_id.is_some(), Provider::Strava),
+        (config.icu_client_id.is_some(), Provider::Icu),
+    ]
+    .into_iter()
+    .filter(|(set, _)| *set)
+    .map(|(_, provider)| provider.wire_value())
+    .collect();
+    if !ignored.is_empty() {
+        log::warn!(
+            "dev build: ignoring configured {} provider credentials — the dev build runs offline",
+            ignored.join(", ")
+        );
+    }
 }
 
 /// The enabled providers (ADR-0016): the runtime, ordered subset of
@@ -77,16 +104,28 @@ pub(crate) fn require_enabled(provider: Provider) -> Result<(), Error> {
 }
 
 /// The enabled providers of a config: a provider is enabled iff its client
-/// id is set (ADR-0016), in the `Provider` enum's definition order.
+/// id is set (ADR-0016), in the `Provider` enum's definition order. Under
+/// the `dev` feature the set is forced empty — the dev build runs offline
+/// unconditionally, whatever credentials are configured.
+#[cfg_attr(feature = "dev", allow(unused_variables))]
 fn derive_enabled(config: &ProviderConfig) -> Vec<Provider> {
-    let mut enabled = Vec::new();
-    if config.strava_client_id.is_some() {
-        enabled.push(Provider::Strava);
+    #[cfg(feature = "dev")]
+    {
+        // The dev build runs offline unconditionally: the enabled set is
+        // forced empty, whatever credentials are configured.
+        return Vec::new();
     }
-    if config.icu_client_id.is_some() {
-        enabled.push(Provider::Icu);
+    #[cfg(not(feature = "dev"))]
+    {
+        let mut enabled = Vec::new();
+        if config.strava_client_id.is_some() {
+            enabled.push(Provider::Strava);
+        }
+        if config.icu_client_id.is_some() {
+            enabled.push(Provider::Icu);
+        }
+        enabled
     }
-    enabled
 }
 
 /// The initialized config (panics if [`init`] has not been called).
@@ -114,6 +153,10 @@ mod tests {
         }
     }
 
+    // The ADR-0016 derivation tests assume the normal rule (a provider is
+    // enabled iff its client id is set); under the `dev` feature the set is
+    // forced empty, so they are gated out of dev builds.
+    #[cfg(not(feature = "dev"))]
     /// A provider is enabled iff its client id is set (ADR-0016); the set
     /// is in the `Provider` enum's definition order.
     #[test]
@@ -122,22 +165,38 @@ mod tests {
         assert_eq!(enabled, vec![Provider::Strava, Provider::Icu]);
     }
 
+    #[cfg(not(feature = "dev"))]
     #[test]
     fn only_strava_client_id_set_enables_only_strava() {
         let enabled = derive_enabled(&config(Some("sid"), None));
         assert_eq!(enabled, vec![Provider::Strava]);
     }
 
+    #[cfg(not(feature = "dev"))]
     #[test]
     fn only_icu_client_id_set_enables_only_icu() {
         let enabled = derive_enabled(&config(None, Some("iid")));
         assert_eq!(enabled, vec![Provider::Icu]);
     }
 
+    #[cfg(not(feature = "dev"))]
     #[test]
     fn no_client_id_set_enables_nothing() {
         let enabled = derive_enabled(&config(None, None));
         assert!(enabled.is_empty());
+    }
+
+    /// The `dev` feature forces the enabled set empty: configured
+    /// credentials are ignored, so the dev instance runs offline
+    /// unconditionally.
+    #[cfg(feature = "dev")]
+    #[test]
+    fn dev_build_forces_the_enabled_set_empty() {
+        let enabled = derive_enabled(&config(Some("sid"), Some("iid")));
+        assert!(
+            enabled.is_empty(),
+            "the dev build must run offline even with credentials configured"
+        );
     }
 
     /// The disabled-provider error names the provider and says it is

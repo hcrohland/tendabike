@@ -14,3 +14,7 @@ A provider is **enabled** iff its primary credential (client id) is set; the ena
 - The provider layer owns the enabled set (a runtime subset of the `Provider` enum); the web layer reads it through the provider facade, and the domain stays provider-ignorant (ADR-0013/0014/0015).
 - A new unauthenticated endpoint exposes the enabled set (ordered wire values) so the frontend offers only the configured providers and shows a failure page when the set is empty.
 - Every surface a disabled provider touches degrades gracefully: its login entry is hidden and direct hits return a clear "unavailable"; its webhook route is inert; its users' syncs fail with a clear error; their data remains readable.
+
+## Dev builds
+
+The compile-gated `dev` feature (the dev-login build) overrides the enablement rule: `init` freezes the enabled set empty whatever credentials are configured, so a dev build always runs in the offline state. Configured credentials are named in a startup warning, and the dev-login route no longer needs a request-time refusal (the build, not the request, guarantees the coexistence never happens). The rule above governs production builds, where the enabled set is derived from the client ids.

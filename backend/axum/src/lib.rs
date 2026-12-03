@@ -94,7 +94,10 @@ mod stream;
 
 /// The offline gate: the instance runs offline iff the
 /// enabled provider set is empty (ADR-0016). A proper subset is a normal
-/// mode and never trips the gate.
+/// mode and never trips the gate. Gated out of dev builds: under the `dev`
+/// feature the enabled set is forced empty, so the offline state is the
+/// build's contract, not a condition to warn about.
+#[cfg(not(feature = "dev"))]
 fn is_offline() -> bool {
     tb_provider::enabled_providers().is_empty()
 }
@@ -102,6 +105,7 @@ fn is_offline() -> bool {
 /// The startup offline warning: once at startup, when the
 /// instance runs offline (no enabled providers), log an error naming the
 /// fix. A configured subset is a normal mode and logs nothing.
+#[cfg(not(feature = "dev"))]
 fn warn_if_offline() {
     if is_offline() {
         tracing::error!(
@@ -222,8 +226,8 @@ pub async fn start(
 
     let app = routes(app_state, Some(path));
 
-    // The dev-login route (`dev` feature): mounted at `/dev` on
-    // a fully-offline instance. Absent from any production build.
+    // The dev-login route (`dev` feature): mounted at `/dev` (the dev build
+    // runs offline unconditionally). Absent from any production build.
     #[cfg(feature = "dev")]
     let app = app.nest("/dev", dev::router(dev_pool));
 
@@ -234,8 +238,15 @@ pub async fn start(
 
     tracing::debug!("listening on {}", addr);
 
-    // Once at startup: warn when the instance runs offline (no enabled
+    // Once at startup: in a dev build the offline state is the contract (the
+    // `dev` feature forces the enabled set empty), so log the dev server's
+    // state; otherwise warn when the instance runs offline (no enabled
     // providers) — a configured subset is a normal mode.
+    #[cfg(feature = "dev")]
+    tracing::info!(
+        "dev build: running offline (providers disabled) — authenticate via GET /dev/login (?admin=1 for an admin session)"
+    );
+    #[cfg(not(feature = "dev"))]
     warn_if_offline();
 
     let listener = tokio::net::TcpListener::bind(addr)

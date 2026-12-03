@@ -77,12 +77,14 @@ http-body-util = "0.1"
 serde_json = { workspace = true }
 
 # The `dev` feature compiles the dev-login route (`GET /dev/login`) into the
-# web layer. It is a compile-time gate: a production build
+# web layer and forces the provider layer's enabled set empty (the dev build
+# runs offline unconditionally — configured credentials are ignored, named in
+# a startup warning). It is a compile-time gate: a production build
 # (no `dev` feature) carries no dev-login route and no `tb_sqlx` dependency.
 # It also enables the `memory-store` session backend the test-support
 # `dev_test_router` builds its session layer on.
 [features]
-dev = ["dep:tb_sqlx", "tower-sessions/memory-store"]
+dev = ["dep:tb_sqlx", "tower-sessions/memory-store", "tb_provider/dev"]
 
 [lib]
 doctest = false

@@ -83,28 +83,6 @@ fn test_app(
     .layer(session_layer)
 }
 
-/// Builds the production routes plus the dev-login route (the `dev` feature)
-/// over the service API and a `MemoryStore` session layer. The dev route's
-/// `DbPool` is lazy: the refused (404) case returns before touching the pool,
-/// so it never connects.
-#[cfg(feature = "dev")]
-fn test_app_dev(
-    store: MemoryStore,
-    api: Arc<dyn ServiceApi>,
-    provider: Arc<dyn ProviderService>,
-) -> Router {
-    init_test_config_once();
-    let session_layer = SessionManagerLayer::new(store);
-    routes(
-        AppState::new(api, provider, Duration::from_millis(100)),
-        None,
-    )
-    .merge(crate::dev::router(crate::dev::DbPool::lazy(
-        "postgres://unused@localhost/unused",
-    )))
-    .layer(session_layer)
-}
-
 /// Creates a session in `store` containing `value` and returns the cookie
 /// header value that authenticates with it.
 async fn cookie_for(store: &MemoryStore, value: RequestSession) -> String {
@@ -502,33 +480,6 @@ fn build_app(store: &MemoryStore, mock: MockServiceApi, provider: MockProviderSe
     let api: Arc<dyn tb_exec::ServiceApi> = Arc::new(mock);
     let provider: Arc<dyn ProviderService> = Arc::new(provider);
     test_app(store.clone(), api, provider)
-}
-
-/// Build the production router plus the dev-login route over the mocks (the
-/// `dev` feature; call after setting up expectations).
-#[cfg(feature = "dev")]
-fn build_app_dev(
-    store: &MemoryStore,
-    mock: MockServiceApi,
-    provider: MockProviderService,
-) -> Router {
-    let api: Arc<dyn tb_exec::ServiceApi> = Arc::new(mock);
-    let provider: Arc<dyn ProviderService> = Arc::new(provider);
-    test_app_dev(store.clone(), api, provider)
-}
-
-/// `GET /dev/login` (the `dev` feature) refuses at request time when a
-/// provider is enabled: the dev login never coexists with a real (or
-/// dummy-credential) provider, so it answers a `404` — no session is minted.
-/// The test config initializes the provider crate with both client ids set, so
-/// the enabled set is non-empty.
-#[cfg(feature = "dev")]
-#[tokio::test]
-async fn dev_login_refused_when_a_provider_is_enabled() {
-    let (store, mock, provider) = mock_ctx();
-    let app = build_app_dev(&store, mock, provider);
-    let (status, _headers, _body) = run(app, Method::GET, "/dev/login", None).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 /// An unauthenticated request to an authenticated route answers `401` with
@@ -3230,7 +3181,11 @@ async fn shop_stream_non_owner_is_forbidden() {
 
 /// The offline gate: the instance runs offline iff the enabled
 /// provider set is empty. The test process configures both providers, so a
-/// configured subset is a normal mode and must not trip the gate.
+/// configured subset is a normal mode and must not trip the gate. Gated out
+/// of dev builds: under the `dev` feature the gate is cfg'd out of the crate
+/// (the enabled set is forced empty, so the offline state is the build's
+/// contract, not a condition to test).
+#[cfg(not(feature = "dev"))]
 #[test]
 fn offline_gate_is_false_for_a_configured_subset() {
     init_test_config_once();
