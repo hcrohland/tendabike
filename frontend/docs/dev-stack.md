@@ -58,6 +58,12 @@ is written into the repo, and no real provider credentials are needed.
    when: `curl -s -c /tmp/cj localhost:5173/dev/login` follows to `/` and
    `curl -s -b /tmp/cj localhost:5173/api/user` returns the dev user.
 
+   **Seeding via the API:** write routes nest per entity in
+   `backend/axum/src/domain/*.rs`; several routers share one prefix, so the
+   path is not the module name — attach is `POST /api/part/attach`, not
+   `/api/attachment/attach`. Paths carry no trailing slash (the slash
+   variant 405s).
+
 6. **Drive it with Playwright.** Playwright is installed globally
    (`/usr/lib/node_modules`), which ESM scripts outside the repo cannot
    resolve. Symlink it next to the script, then run the script with
