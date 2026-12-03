@@ -1,5 +1,6 @@
 import {
   att_at_hook,
+  atts_at_hook,
   attachment_for_part,
   part_at_hook,
   type Attachment,
@@ -192,6 +193,15 @@ export function planCmp(a: ServicePlan, b: ServicePlan): number {
   return a.id! < b.id! ? -1 : a.id! > b.id! ? 1 : 0;
 }
 
+/** The row identity of a plan: its id plus the part it resolved to. A
+ * position-less plan on a positioned type clones into one row per attached
+ * position, and the clones share the plan's id, so the part disambiguates
+ * the rows.
+ */
+export function planKey(plan: ServicePlan): string {
+  return plan.id! + ":" + (plan.part ?? "");
+}
+
 /** The plan's effective limit for a key on a part: the base limit extended by
  * the part's accumulated snooze fraction, `base × (1 + f)`. A snoozed
  * (part, plan) shows its remaining limits stretched by this factor.
@@ -280,11 +290,16 @@ function plans_for_this_part(part_id: number | undefined) {
  * If there is a specific plan for this part, the generic plans do not apply
  */
 function plans_for_attachee(att: Attachment) {
+  // a plan matches this attachment iff its position is absent or the
+  // attachment's position: a position-less plan covers the whole type
+  let matches = (p: ServicePlan) =>
+    p.position == null || p.position == att.position;
   // find plans for this part and generic plan for gear
   let res = stateValues(plans).filter(
     (p) =>
-      p.part == att.part_id ||
-      (p.part == att.gear && p.hook == att.hook && p.what == att.what),
+      (p.part == att.part_id ||
+        (p.part == att.gear && p.hook == att.hook && p.what == att.what)) &&
+      matches(p),
   );
   if (res.length != 0) return res;
 
@@ -295,6 +310,7 @@ function plans_for_attachee(att: Attachment) {
         p.part == null &&
         p.hook == att.hook &&
         p.what == att.what &&
+        matches(p) &&
         // only if the is none already for this part already
         !res.some((r) => r.hook == p.hook && r.what == p.what),
     )
@@ -302,8 +318,32 @@ function plans_for_attachee(att: Attachment) {
 }
 
 function plans_at_hook(part: Part, type: Type, hook: number) {
-  let att = att_at_hook(part.id!, type.id, hook);
-  if (att) return plans_for_attachee(att);
+  // a positioned type carries one row per attached position; every other
+  // type resolves the single attachment at the hook
+  let atts =
+    type.positions.length > 0
+      ? type.positions
+          .map((pos) => att_at_hook(part.id!, type.id, hook, pos))
+          .filter((a): a is Attachment => a != null)
+      : [att_at_hook(part.id!, type.id, hook)].filter(
+          (a): a is Attachment => a != null,
+        );
+  if (atts.length > 0) {
+    // a plan matching several attachments (a position-less plan on a
+    // positioned type) is listed once per resolved part; an uncloned plan
+    // (a gear-level one) is listed once
+    let res: ServicePlan[] = [];
+    let seen = new Set<string>();
+    for (const att of atts) {
+      for (const p of plans_for_attachee(att)) {
+        let key = planKey(p);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        res.push(p);
+      }
+    }
+    return res;
+  }
 
   let res = stateValues(plans).filter(
     (p) => p.part == part.id && p.what == type.id && p.hook == hook,
@@ -354,12 +394,45 @@ export class Due {
 }
 
 /**
+ * The physical parts a plan targets at its hook on a gear: the part at the
+ * plan's position for a positioned plan, each part at an attached position
+ * for a position-less plan on a positioned type, the part at the hook for
+ * every other plan, and the gear itself when nothing is attached at the
+ * hook (the install-part row).
+ */
+export function partsForPlanGear(plan: ServicePlan, gear?: number): Part[] {
+  let base = gear ?? plan.part;
+  if (!base) return [];
+  let positions =
+    plan.position != null
+      ? [plan.position]
+      : (types?.[plan.what]?.positions ?? []);
+  if (positions.length == 0) {
+    let p = parts[part_at_hook(base, plan.what, plan.hook)];
+    return p ? [p] : [];
+  }
+  let res: Part[] = [];
+  for (const pos of positions) {
+    let att = att_at_hook(base, plan.what, plan.hook, pos);
+    if (!att) continue;
+    let p = parts[att.part_id];
+    if (p != null && !res.some((x) => x.id == p.id)) res.push(p);
+  }
+  // nothing attached at the plan's position: the gear itself
+  if (res.length == 0) {
+    let p = parts[base];
+    if (p) res.push(p);
+  }
+  return res;
+}
+
+/**
  * Resolve the physical part for a plan's gear: the part attached at the
- * plan's hook on the gear, falling back to the gear part itself.
+ * plan's hook on the gear, at the plan's position, falling back to the
+ * gear part itself.
  */
 export function partForPlanGear(plan: ServicePlan, gear?: number): Part | null {
-  let part = gear ? gear : plan.part;
-  return part ? parts[part_at_hook(part, plan.what, plan.hook)] : null;
+  return partsForPlanGear(plan, gear)[0] ?? null;
 }
 
 /**
@@ -373,11 +446,25 @@ export function gearsForPlan(plan: ServicePlan): Part[] {
   let all = stateValues(plans);
   return stateValues(parts).filter((p) => {
     if (p.disposed_at != null || main != p.what) return false;
-    let att = att_at_hook(p.id!, plan.what, plan.hook);
-    return !all.some(
-      (r) =>
-        (r.part == p.id && r.hook == plan.hook && r.what == plan.what) ||
-        (att != null && r.part == att.part_id),
+    // the gear's live attachments of the plan's type at the hook,
+    // restricted to the plan's position for a positioned plan
+    let atts = atts_at_hook(p.id!, plan.what, plan.hook, plan.position);
+    // a gear with no targeted attachment is in coverage unless a
+    // gear-level plan of the same hook and type covers it
+    if (atts.length == 0) {
+      return !all.some(
+        (r) => r.part == p.id && r.hook == plan.hook && r.what == plan.what,
+      );
+    }
+    // a gear stays in coverage while any of its targeted attachments is
+    // not covered by a dedicated plan
+    return atts.some(
+      (att) =>
+        !all.some(
+          (r) =>
+            (r.part == p.id && r.hook == plan.hook && r.what == plan.what) ||
+            r.part == att.part_id,
+        ),
     );
   });
 }
@@ -393,13 +480,12 @@ export function alertCounts(plans: ServicePlan[]): {
   let res = { warn: 0, alert: 0 };
   plans.forEach((plan) => {
     gearsForPlan(plan).forEach((gear) => {
-      let part = partForPlanGear(plan, gear.id);
-      if (part != null) {
+      partsForPlanGear(plan, gear.id).forEach((part) => {
         let serviceList = plan.services(part);
         let alert = alertForPlan(plan, part, serviceList.at(0));
         if (alert == "warn") res.warn++;
         else if (alert == "alert") res.alert++;
-      }
+      });
     });
   });
   return res;

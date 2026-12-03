@@ -253,6 +253,46 @@ describe("part_at_hook", () => {
   });
 });
 
+describe("att_at_hook position", () => {
+  beforeEach(reset);
+
+  it("restricts to the requested position", () => {
+    const front = att({ part_id: 7, position: "front" });
+    const rear = att({ part_id: 8, position: "rear" });
+    attachments.setMap([front, rear]);
+    expect(att_at_hook(100, 10, 1, "front")).toEqual(front);
+    expect(att_at_hook(100, 10, 1, "rear")).toEqual(rear);
+  });
+
+  it("returns undefined when the position has no live attachment", () => {
+    attachments.setMap([att({ part_id: 7, position: "front" })]);
+    expect(att_at_hook(100, 10, 1, "rear")).toBeUndefined();
+  });
+
+  it("matches no position for a non-positioned attachment", () => {
+    attachments.setMap([att({ part_id: 7 })]);
+    expect(att_at_hook(100, 10, 1, "front")).toBeUndefined();
+  });
+});
+
+describe("part_at_hook position", () => {
+  beforeEach(reset);
+
+  it("returns the part id at the requested position", () => {
+    attachments.setMap([
+      att({ part_id: 7, position: "front" }),
+      att({ part_id: 8, position: "rear" }),
+    ]);
+    expect(part_at_hook(100, 10, 1, "front")).toBe(7);
+    expect(part_at_hook(100, 10, 1, "rear")).toBe(8);
+  });
+
+  it("falls back to the gear when the position has no attachment", () => {
+    attachments.setMap([att({ part_id: 7, position: "front" })]);
+    expect(part_at_hook(100, 10, 1, "rear")).toBe(100);
+  });
+});
+
 describe("attachment_for_part", () => {
   // The door reads the module state object in its body (#387); seed the
   // world and reset it between tests.

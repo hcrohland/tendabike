@@ -65,27 +65,45 @@ export class Attachment {
   }
 }
 
-/// find attachment for part at a specific hook right now
-export function att_at_hook(gear: number, what: number, hook: number | null) {
-  return stateValues(attachments)
-    .filter(
-      (att) =>
-        att.gear == gear &&
-        att.what == what &&
-        att.hook == hook &&
-        att.isAttached(),
-    )
-    .pop();
+/// find the live attachments for a type at a specific hook right now,
+/// optionally restricted to one position of a positioned type
+export function atts_at_hook(
+  gear: number,
+  what: number,
+  hook: number | null,
+  position?: Position | null,
+) {
+  return stateValues(attachments).filter(
+    (att) =>
+      att.gear == gear &&
+      att.what == what &&
+      att.hook == hook &&
+      att.isAttached() &&
+      (position == null || att.position == position),
+  );
 }
 
-/// find part id for part at a specific hook right now
+/// find attachment for part at a specific hook right now, optionally
+/// restricted to one position of a positioned type
+export function att_at_hook(
+  gear: number,
+  what: number,
+  hook: number | null,
+  position?: Position | null,
+) {
+  return atts_at_hook(gear, what, hook, position).pop();
+}
+
+/// find part id for part at a specific hook right now, optionally
+/// restricted to one position of a positioned type
 /// if there is no part at that hook, return parameter part
 export function part_at_hook(
   gear: number,
   what: number,
   hook: number | null,
+  position?: Position | null,
 ): number {
-  let att = att_at_hook(gear, what, hook);
+  let att = att_at_hook(gear, what, hook, position);
   return att ? att.part_id : gear;
 }
 

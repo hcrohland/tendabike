@@ -802,6 +802,188 @@ async fn service_plan_delete_unlinks_part_owner_via_shop_session() -> TbResult<(
     Ok(())
 }
 
+// === ServicePlan — snooze position coherence ===
+
+/// SP-42: snoozing a positioned generic plan by a part of its type mounted at
+/// the plan's position is coherent and records the fraction — the positioned
+/// counterpart of SP-27.
+#[tokio::test]
+async fn service_plan_snooze_positioned_coherent_position() -> TbResult<()> {
+    let part = PartId::from(1);
+    let mut stored = sample_plan(None, "Positioned Plan", Some(test_user()));
+    // a generic plan names a hook; the plan's type matches the part's type,
+    // and the part is mounted at the plan's position
+    stored.hook = Some(PartTypeId::from(1));
+    stored.what = PartTypeId::from(4);
+    stored.position = Some(Position::Front);
+    let plan_id = stored.id;
+
+    let att = Attachment::new(
+        part,
+        sample_purchase_date(),
+        PartId::from(10),
+        PartTypeId::from(1),
+        Some(Position::Front),
+        MAX_TIME,
+    );
+
+    let mut store = MockStore::new();
+    store
+        .expect_serviceplan_get()
+        .returning(move |_| Ok(stored.clone()));
+    store
+        .expect_partid_get_part()
+        .returning(move |_| Ok(part_row(part, test_user())));
+    store
+        .expect_attachment_get_by_part_and_time()
+        .returning(move |_, _| Ok(Some(att)));
+    store.expect_serviceplan_update().returning(Ok);
+
+    let summary = plan_id
+        .snooze(part, 0.5, &test_session(), &mut store)
+        .await?;
+
+    let plan = sole_live(&summary.plans);
+    assert_eq!(plan.snoozes.get(&part), Some(&0.5));
+    Ok(())
+}
+
+/// SP-43: snoozing a positioned generic plan by a part of its type mounted at a
+/// different position is rejected: the plan applies only to its position, so
+/// an incoherent pair stores no inert entry.
+#[tokio::test]
+async fn service_plan_snooze_positioned_incoherent_position_rejected() -> TbResult<()> {
+    let part = PartId::from(1);
+    let mut stored = sample_plan(None, "Positioned Plan", Some(test_user()));
+    stored.hook = Some(PartTypeId::from(1));
+    stored.what = PartTypeId::from(4);
+    stored.position = Some(Position::Front);
+    let plan_id = stored.id;
+
+    // the part is mounted at the plan's hook, at a different position
+    let att = Attachment::new(
+        part,
+        sample_purchase_date(),
+        PartId::from(10),
+        PartTypeId::from(1),
+        Some(Position::Rear),
+        MAX_TIME,
+    );
+
+    let mut store = MockStore::new();
+    store
+        .expect_serviceplan_get()
+        .returning(move |_| Ok(stored.clone()));
+    store
+        .expect_partid_get_part()
+        .returning(move |_| Ok(part_row(part, test_user())));
+    store
+        .expect_attachment_get_by_part_and_time()
+        .returning(move |_, _| Ok(Some(att)));
+
+    let result = plan_id.snooze(part, 0.5, &test_session(), &mut store).await;
+    assert!(matches!(result, Err(Error::BadRequest(_))));
+    Ok(())
+}
+
+/// SP-44: snoozing a gear-scoped positioned plan by a part of its type mounted
+/// on the plan's gear at the plan's position is coherent and records the
+/// fraction.
+#[tokio::test]
+async fn service_plan_snooze_positioned_gear_scoped_coherent() -> TbResult<()> {
+    let part = PartId::from(1);
+    let gear = PartId::from(10);
+    let hook = PartTypeId::from(7);
+    let mut stored = sample_plan(Some(gear), "Gear Scoped Positioned", None);
+    stored.hook = Some(hook);
+    stored.what = PartTypeId::from(4);
+    stored.position = Some(Position::Front);
+    let plan_id = stored.id;
+
+    let gear_row = part_row(gear, test_user());
+    let part_value = part_row(part, test_user());
+    let att = Attachment::new(
+        part,
+        sample_purchase_date(),
+        gear,
+        hook,
+        Some(Position::Front),
+        MAX_TIME,
+    );
+
+    let mut store = MockStore::new();
+    store
+        .expect_serviceplan_get()
+        .returning(move |_| Ok(stored.clone()));
+    // the ownership check reads the gear; the coherence check reads the part
+    store.expect_partid_get_part().returning(move |id| {
+        if id == gear {
+            Ok(gear_row.clone())
+        } else {
+            Ok(part_value.clone())
+        }
+    });
+    store
+        .expect_attachment_get_by_part_and_time()
+        .returning(move |_, _| Ok(Some(att)));
+    store.expect_serviceplan_update().returning(Ok);
+
+    let summary = plan_id
+        .snooze(part, 0.5, &test_session(), &mut store)
+        .await?;
+
+    let plan = sole_live(&summary.plans);
+    assert_eq!(plan.snoozes.get(&part), Some(&0.5));
+    Ok(())
+}
+
+/// SP-45: snoozing a gear-scoped positioned plan by a part of its type mounted
+/// on a different gear is rejected, even when the position matches: the plan
+/// applies only to parts on its gear.
+#[tokio::test]
+async fn service_plan_snooze_positioned_gear_scoped_wrong_gear_rejected() -> TbResult<()> {
+    let part = PartId::from(1);
+    let gear = PartId::from(10);
+    let other_gear = PartId::from(20);
+    let hook = PartTypeId::from(7);
+    let mut stored = sample_plan(Some(gear), "Gear Scoped Positioned", None);
+    stored.hook = Some(hook);
+    stored.what = PartTypeId::from(4);
+    stored.position = Some(Position::Front);
+    let plan_id = stored.id;
+
+    let gear_row = part_row(gear, test_user());
+    let part_value = part_row(part, test_user());
+    // the part is mounted at the plan's position, on a different gear
+    let att = Attachment::new(
+        part,
+        sample_purchase_date(),
+        other_gear,
+        hook,
+        Some(Position::Front),
+        MAX_TIME,
+    );
+
+    let mut store = MockStore::new();
+    store
+        .expect_serviceplan_get()
+        .returning(move |_| Ok(stored.clone()));
+    store.expect_partid_get_part().returning(move |id| {
+        if id == gear {
+            Ok(gear_row.clone())
+        } else {
+            Ok(part_value.clone())
+        }
+    });
+    store
+        .expect_attachment_get_by_part_and_time()
+        .returning(move |_, _| Ok(Some(att)));
+
+    let result = plan_id.snooze(part, 0.5, &test_session(), &mut store).await;
+    assert!(matches!(result, Err(Error::BadRequest(_))));
+    Ok(())
+}
+
 // === ServicePlan — position validation ===
 
 /// SP-40: creating a generic plan with a valid position for a positioned type

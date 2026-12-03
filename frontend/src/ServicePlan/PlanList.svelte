@@ -1,7 +1,12 @@
 <script lang="ts">
   import { stateValues } from "../lib/mapable.svelte";
   import type { Part } from "../lib/part";
-  import { plans, plansForAssembly, planCmp } from "../lib/serviceplan";
+  import {
+    plans,
+    plansForAssembly,
+    planCmp,
+    planKey,
+  } from "../lib/serviceplan";
   import { getCategory, types } from "../lib/types.svelte";
   import PlanBlock from "./PlanBlock.svelte";
 
@@ -21,7 +26,7 @@
 </script>
 
 <div class="flex flex-col gap-3">
-  {#each planlist as plan (plan.id)}
+  {#each planlist as plan (planKey(plan))}
     <PlanBlock {plan} />
   {/each}
 </div>

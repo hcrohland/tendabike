@@ -328,6 +328,26 @@ impl Attachment {
             .is_some_and(|a| a.gear == gear && a.hook == hook))
     }
 
+    /// Whether `part` is mounted at `hook` carrying `position` at `time` —
+    /// the position refinement of [`Self::attached_at`] for positioned
+    /// types. When `gear` is given, the attachment must also be on that
+    /// gear; a position-less mount (no position carried) never matches.
+    pub(crate) async fn attached_at_position(
+        part: PartId,
+        gear: Option<PartId>,
+        hook: PartTypeId,
+        position: Position,
+        time: OffsetDateTime,
+        store: &mut impl AttachmentStore,
+    ) -> TbResult<bool> {
+        Ok(store
+            .attachment_get_by_part_and_time(part, time)
+            .await?
+            .is_some_and(|a| {
+                a.hook == hook && a.position == Some(position) && gear.is_none_or(|g| a.gear == g)
+            }))
+    }
+
     pub(crate) async fn register_activity(
         gear: Option<PartId>,
         start: OffsetDateTime,
