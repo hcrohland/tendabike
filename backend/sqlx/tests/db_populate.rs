@@ -16,10 +16,10 @@
 //! The `db-populate` prep step's integration suite.
 //!
 //! Verifies [`tb_sqlx::snapshot::populate`] — the library function the
-//! `db-populate` bin wraps — against a real Postgres database: the fixture
-//! state (user 1 present) is a populated state (`AlreadyPopulated`), a wiped
-//! database comes back `Populated` with the dev user readable and the
-//! provider row in place, and a call after the populate is a no-op again.
+//! `db-populate` bin wraps — against a real Postgres database: the load is
+//! conflict-safe, so the fixture state (user 1 present) is a no-op, a wiped
+//! database comes back with the dev user readable and the provider row in
+//! place, and a call after the populate is a no-op again.
 //!
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
 //! disposable Postgres), so it is `#[ignore]`d (run with
@@ -44,7 +44,7 @@ use scratch::{
 };
 
 use tb_domain::{TbResult, UserId, UserStore};
-use tb_sqlx::{PopulateOutcome, snapshot::populate};
+use tb_sqlx::snapshot::populate;
 
 /// The suite's scratch database url (suffixed, so the parallel store-seam
 /// and executor-seam suites never drop this suite's database out from under
@@ -63,9 +63,10 @@ async fn wipe(pool: &tb_sqlx::DbPool) -> TbResult<()> {
     Ok(())
 }
 
-/// The populate contract: the fixture state is already populated, a wiped
-/// database comes back `Populated` with the dev user (id 1) readable and the
-/// provider row in place, and a call after the populate is a no-op.
+/// The populate contract: the load is conflict-safe — the fixture state
+/// (user 1 present) is a no-op, a wiped database comes back with the dev
+/// user (id 1) readable and the provider row in place, and a call after the
+/// populate is a no-op again.
 #[tokio::test]
 #[ignore]
 async fn populate_fills_an_empty_db_and_is_a_noop_when_populated() -> TbResult<()> {
@@ -83,22 +84,13 @@ async fn populate_fills_an_empty_db_and_is_a_noop_when_populated() -> TbResult<(
         .await
         .map_err(|e| tb_domain::Error::AnyFailure(anyhow::anyhow!(e)))?;
 
-    // The fixture state (user 1 present) is a populated state: a call over
-    // it is a no-op.
+    // The fixture state (user 1 present): the conflict-safe load is a no-op.
     fresh_fixture(&pool).await?;
-    assert_eq!(
-        populate(&pool).await?,
-        PopulateOutcome::AlreadyPopulated,
-        "the fixture state must report AlreadyPopulated"
-    );
+    populate(&pool).await?;
 
     // Wipe the database: populate must load the canonical fixture.
     wipe(&pool).await?;
-    assert_eq!(
-        populate(&pool).await?,
-        PopulateOutcome::Populated,
-        "populating an empty database must report Populated"
-    );
+    populate(&pool).await?;
 
     // The dev user (id 1) is readable, and the provider row is in place
     // (the row `user_provider` reads — the provider resolves).
@@ -121,11 +113,7 @@ async fn populate_fills_an_empty_db_and_is_a_noop_when_populated() -> TbResult<(
     );
     store.rollback().await?;
 
-    // A call after the populate: a no-op.
-    assert_eq!(
-        populate(&pool).await?,
-        PopulateOutcome::AlreadyPopulated,
-        "re-running populate must report AlreadyPopulated"
-    );
+    // A call after the populate: a no-op (the load is conflict-safe).
+    populate(&pool).await?;
     Ok(())
 }

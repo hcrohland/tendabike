@@ -11,8 +11,7 @@ mod stravastore;
 mod tb_sqlx;
 
 pub use snapshot::{
-    PopulateOutcome, SNAPSHOT_JSON, StoreSnapshot, StravaUser, insert_strava_user, load_snapshot,
-    populate,
+    SNAPSHOT_JSON, StoreSnapshot, StravaUser, insert_strava_user, load_snapshot, populate,
 };
 
 fn into_domain(err: sqlx::Error) -> tb_domain::Error {

@@ -163,11 +163,12 @@ fn loop_ctx(
     frames: broadcast::Sender<Summary>,
     events: broadcast::Sender<StravaEvent>,
     rx: RequestReceiver,
+    user: UserId,
 ) -> impl std::future::Future<Output = tb_domain::TbResult<()>> {
     LoopContext::new(
         DetachedBegin::new(pool),
         DomainFacadeImpl,
-        UserId::from(1),
+        user,
         frames,
         Box::new(NoopPusher),
         ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
@@ -344,7 +345,13 @@ async fn api_write_end_to_end() {
     );
     tx.send(request).expect("the channel is open");
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(1),
+    ));
 
     // The route's oneshot resolves with the write's outcome; the part
     // write's `Summary` is the frame the loop delivers through the pusher
@@ -400,7 +407,7 @@ async fn idle_loop_reclaims() {
     let started = std::time::Instant::now();
     let outcome = tokio::time::timeout(
         TEST_TIMEOUT,
-        loop_ctx(seam.pool.clone(), frames, events, rx),
+        loop_ctx(seam.pool.clone(), frames, events, rx, UserId::from(1)),
     )
     .await
     .expect("an idle loop must reap in time");
@@ -431,7 +438,13 @@ async fn read_as_message_round_trip() {
         Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
     tx.send(request).expect("the channel is open");
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(1),
+    ));
 
     // The route's oneshot resolves with the read's data — the unified user
     // read (spec #558 §3.5): the fixture's full state.
@@ -444,7 +457,7 @@ async fn read_as_message_round_trip() {
         panic!("the User read returns the UserState composite");
     };
     assert_eq!(state.user.id, test_identity().0);
-    assert_eq!(state.summary.parts.len(), 17, "the fixture's full state");
+    assert_eq!(state.summary.parts.len(), 25, "the fixture's full state");
 
     // A read pushes no frame (spec #558 §3.6): the reply resolved after the
     // loop's committed read, so any frame would already be in the channel.
@@ -508,9 +521,15 @@ async fn shop_context_read_is_scoped_to_the_request_session() {
         Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
     tx.send(personal_read).expect("the channel is open");
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(1),
+    ));
 
-    // The shop-context read is scoped to the shop's part (not the 17-part
+    // The shop-context read is scoped to the shop's part (not the 25-part
     // fixture state) — the request's shop session scopes the read.
     let shop_state = tokio::time::timeout(TEST_TIMEOUT, shop_reply)
         .await
@@ -538,7 +557,7 @@ async fn shop_context_read_is_scoped_to_the_request_session() {
     };
     assert_eq!(
         personal_state.summary.parts.len(),
-        17,
+        25,
         "the personal read returns the full state"
     );
 
@@ -587,7 +606,13 @@ async fn personal_read_returns_personal_data() {
 
     // The loop is identity-only (a `user_id`, no shop): the read runs against
     // the request's personal session alone, so a shop context can't leak in.
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(1),
+    ));
 
     // The personal read returns the FULL state — not the shop's one part —
     // even though the executor was spawned in the shop context.
@@ -601,7 +626,7 @@ async fn personal_read_returns_personal_data() {
     };
     assert_eq!(
         personal_state.summary.parts.len(),
-        17,
+        25,
         "a personal read on a shop-spawned executor returns the full state"
     );
 
@@ -642,7 +667,13 @@ async fn read_sees_every_earlier_write() {
         Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
     tx.send(read_request).expect("the channel is open");
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(1),
+    ));
 
     // The write commits first (its oneshot resolves with its `Summary`).
     let write_outcome = tokio::time::timeout(TEST_TIMEOUT, write_reply)
@@ -661,11 +692,11 @@ async fn read_sees_every_earlier_write() {
     let ReadOutcome::User(state) = read_outcome else {
         panic!("the User read returns the UserState composite");
     };
-    // The fixture's 17 parts plus the write's — and the written part is in
+    // The fixture's 25 parts plus the write's — and the written part is in
     // the read's state, exactly as committed.
     assert_eq!(
         state.summary.parts.len(),
-        18,
+        26,
         "the read must see the earlier write"
     );
     assert_eq!(
@@ -685,7 +716,7 @@ async fn read_sees_every_earlier_write() {
 /// The onboarding gear import's store boundary end to end on the live adapter
 /// (spec #829, the first step): the `UserOnboardingGear` write travels the
 /// in-memory channel, runs the provider's gear import in one live loop-owned
-/// transaction, and commits — the created part row (the fixture's 17 plus the
+/// transaction, and commits — the created part row (the fixture's 25 plus the
 /// onboarding's) is visible to a fresh connection, and the oneshot carries the
 /// discovered gear items. No activity sync is queued. The `User` read enqueued
 /// after it (FIFO total order per user) sees the committed row.
@@ -693,9 +724,11 @@ async fn read_sees_every_earlier_write() {
 #[ignore]
 async fn onboarding_gear_imports_gear_and_fifo_read() {
     let seam = ready().await;
-    // The user's Strava row: the onboarding's gear import derives the provider
-    // from the provider-internal user data (ADR-0014).
-    seed_strava_user(&seam.pool, false).await;
+    // The onboarding user's Strava row: the onboarding's gear import derives
+    // the provider from the provider-internal user data (ADR-0014). The
+    // fixture user is already completed, so the transition is driven on a
+    // fresh, pending user the test mints itself.
+    mint_onboarding_user(&seam.pool).await;
     // The offline seam: the onboarding's canned Strava gear (one `b-seam` bike
     // the fixture does not know) in the process-wide `CANNED_STRAVA` global —
     // the loop runs in a spawned task, so the thread-local map is the wrong
@@ -712,15 +745,21 @@ async fn onboarding_gear_imports_gear_and_fifo_read() {
     // before the loop starts (the channel is the FIFO the loop consumes in
     // order).
     let (gear_request, gear_reply) = Request::new_write(
-        Box::new(mock_session(UserId::from(1))),
+        Box::new(mock_session(UserId::from(2))),
         ApiWrite::UserOnboardingGear,
     );
     tx.send(gear_request).expect("the channel is open");
     let (read_request, read_reply) =
-        Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
+        Request::new_read(Box::new(mock_session(UserId::from(2))), ApiRead::User);
     tx.send(read_request).expect("the channel is open");
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(2),
+    ));
 
     // The onboarding gear import commits: the oneshot resolves with the
     // onboarding outcome (the created gear items).
@@ -742,18 +781,18 @@ async fn onboarding_gear_imports_gear_and_fifo_read() {
         "the gear item's name is the part's"
     );
 
-    // The created part row is committed: the fixture's 17 parts plus the
+    // The created part row is committed: the fixture's 25 parts plus the
     // onboarding's, visible to a fresh connection.
     let mut conn = seam.pool.raw().acquire().await.expect("a fresh connection");
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM parts")
         .fetch_one(&mut *conn)
         .await
         .expect("reading the parts table");
-    assert_eq!(n, 18, "the onboarding's part row is committed (17 → 18)");
+    assert_eq!(n, 26, "the onboarding's part row is committed (25 → 26)");
     drop(conn);
 
     // The read — enqueued after the onboarding gear import — sees the committed
-    // row: the fixture's 17 parts plus the onboarding's.
+    // row: the onboarding user's single part (the fixture's 25 belong to user 1).
     let read_outcome = tokio::time::timeout(TEST_TIMEOUT, read_reply)
         .await
         .expect("the read's reply must resolve in time")
@@ -764,8 +803,8 @@ async fn onboarding_gear_imports_gear_and_fifo_read() {
     };
     assert_eq!(
         state.summary.parts.len(),
-        18,
-        "the FIFO read sees the committed onboarding gear"
+        1,
+        "the FIFO read sees the onboarding user's committed gear"
     );
 
     drop(frame_rx);
@@ -804,7 +843,13 @@ async fn failed_write_rolls_back_and_reclaims() {
     );
     tx.send(request).expect("the channel is open");
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(1),
+    ));
 
     // The route gets the domain error, not a 500 and not a hang.
     let err = tokio::time::timeout(TEST_TIMEOUT, reply)
@@ -848,9 +893,11 @@ async fn failed_write_rolls_back_and_reclaims() {
 #[ignore]
 async fn onboarding_sync_write_queues_the_sync_event() {
     let seam = ready().await;
-    // The user's Strava row: the sync write derives the provider from the
-    // provider-internal user data (ADR-0014) to queue on the strava_events queue.
-    seed_strava_user(&seam.pool, false).await;
+    // The onboarding user's Strava row: the sync write derives the provider
+    // from the provider-internal user data (ADR-0014) to queue on the
+    // strava_events queue. The fixture user is already completed, so the
+    // transition is driven on a fresh, pending user the test mints itself.
+    mint_onboarding_user(&seam.pool).await;
     // The offline seam: an empty activity page for the queued sync's fetch —
     // the loop runs in a spawned task, so the thread-local map is the wrong
     // seam here.
@@ -862,7 +909,7 @@ async fn onboarding_sync_write_queues_the_sync_event() {
     // the no-streams reap rule (spec §4.4, amended — #446) never fires.
     drop(_frame_rx);
     let (request, reply) = Request::new_write(
-        Box::new(mock_session(UserId::from(1))),
+        Box::new(mock_session(UserId::from(2))),
         ApiWrite::UserOnboardingSync { time: 100 },
     );
     tx.send(request).expect("the channel is open");
@@ -874,10 +921,16 @@ async fn onboarding_sync_write_queues_the_sync_event() {
     // without the barrier the check races the probe and the row can be gone
     // before it reads (CI scheduling lets the loop win that race).
     let (read_request, read_reply) =
-        Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
+        Request::new_read(Box::new(mock_session(UserId::from(2))), ApiRead::User);
     tx.send(read_request).expect("the channel is open");
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(2),
+    ));
 
     // The write commits: the oneshot resolves with the plain Summary outcome —
     // no gear to report (the sync step imports no gear).
@@ -1119,6 +1172,35 @@ async fn seed_strava_user(pool: &DbPool, queue_event: bool) {
         .expect("seeding the queued event");
     }
     conn.commit().await.expect("committing the seed");
+}
+
+/// Mint the onboarding tests' fresh user (user 2, pending onboarding) plus its
+/// Strava row and token: the fixture user (user 1) is already completed, so the
+/// pending-to-completed transition is driven on a fresh user the test mints
+/// itself. The user's Strava id is the same the fixture user's uses (the
+/// canned offline seam is not user-specific).
+async fn mint_onboarding_user(pool: &DbPool) {
+    let (user, strava) = (UserId::from(2), StravaId::from(42));
+    let mut conn = pool.begin().await.expect("a transaction");
+    sqlx::query(
+        "INSERT INTO users (id, name, firstname, is_admin, onboarding_status) \
+         VALUES (2, 'Seam', 'Onboard', false, 0)",
+    )
+    .execute(&mut **conn)
+    .await
+    .expect("minting the onboarding user");
+    sqlx::query(
+        "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok')",
+    )
+    .bind(i64::from(strava))
+    .bind(i32::from(user))
+    .execute(&mut **conn)
+    .await
+    .expect("seeding the onboarding user's strava row");
+    conn.commit().await.expect("committing the mint");
+    // The loop's Strava path reads its token from the `TokenCache`; the
+    // `ready()` seed covers only the fixture user, so seed user 2's too.
+    seed_token_cache(user, strava, "test-access-token");
 }
 
 /// Seed the fixture user's icu row (the user is icu-only: no Strava row) —
@@ -1790,11 +1872,19 @@ async fn stream_survives_executor_reap() {
 
     // A write-only spawn: no stream attached, so the executor reaps as
     // soon as its work is done (the no-streams rule — immediate, not after
-    // an idle window).
+    // an idle window). A part create: the fixture user is onboarded, so an
+    // onboarding write would be rejected for them and a plain part write is
+    // the valid write here.
     registry
         .write(
             Box::new(mock_session(UserId::from(1))),
-            ApiWrite::UserOnboardingPostpone,
+            ApiWrite::PartCreate {
+                name: "Seam Reap".to_string(),
+                vendor: "Shimano".to_string(),
+                model: "CN-HG62".to_string(),
+                what: CHAIN,
+                purchase: datetime!(2024-01-01 00:00 UTC),
+            },
         )
         .await
         .expect("the write must succeed");
@@ -1888,7 +1978,13 @@ async fn request_burst_does_not_fire_transaction_notice() {
     // probe's `Empty` + no-streams rule reaps the loop in the gap, before
     // the second read can land in the probe's window).
 
-    let mut loop_task = tokio::spawn(loop_ctx(seam.pool.clone(), frames, events, rx));
+    let mut loop_task = tokio::spawn(loop_ctx(
+        seam.pool.clone(),
+        frames,
+        events,
+        rx,
+        UserId::from(1),
+    ));
 
     // Warm the pool with a full complement of idle connections: the bug's
     // window is between the probe's `BEGIN` being sent and its response
