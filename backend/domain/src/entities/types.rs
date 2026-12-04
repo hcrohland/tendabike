@@ -48,6 +48,9 @@ pub enum Position {
     /// The rear of the bike.
     #[display("rear")]
     Rear,
+    /// The single (unpaired) slot: a part that has no front/rear distinction.
+    #[display("single")]
+    Single,
 }
 
 impl FromStr for Position {
@@ -57,6 +60,7 @@ impl FromStr for Position {
         match s {
             "front" => Ok(Self::Front),
             "rear" => Ok(Self::Rear),
+            "single" => Ok(Self::Single),
             _ => Err(format!("unknown position: {s}")),
         }
     }
