@@ -42,6 +42,10 @@ use time::OffsetDateTime;
 /// * Every attachment of a part to a specified hook on a gear is an entry
 /// * Start and end time are noted
 ///
+/// One flat row per attached part (ADR-0003): `gear` is the top-level part
+/// of the assembly (the part itself while loose), `hook` the type of the
+/// part it is mounted on directly — the mount tree is derived from the rows,
+/// not stored.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Attachment {
     /// the sub-part, which is attached to the hook
@@ -49,9 +53,9 @@ pub struct Attachment {
     /// when it was attached
     #[serde(with = "time::serde::rfc3339")]
     pub attached: OffsetDateTime,
-    /// The gear the part is attached to
+    /// The top-level part of the assembly (the part itself while loose)
     pub gear: PartId,
-    /// the hook on that gear
+    /// The type of the part this one is mounted on directly (the mount slot)
     pub hook: PartTypeId,
     /// The position of this attachment's place in the assembly: set for
     /// positioned types (one of the type's declared positions), absent for

@@ -79,20 +79,28 @@ impl FromStr for Position {
 )]
 pub struct PartTypeId(i32);
 
-/// List of of all valid part types.
+/// List of all valid part types.
 ///
-/// We distingish main parts from spares:
+/// We distinguish main parts from spares:
 /// - Main parts can be used for an activity - like a bike
 /// - Spares can be attached to other parts and are subparts of main parts
+///
+/// Where a part mounts is the pair (`main`, `hooks`): `hooks` are the types
+/// of the parts it mounts on directly (the valid mount slots for an
+/// attachment's `hook`), `main` the top-level gear type of the assembly it
+/// rides in. Attachments store one flat row per part (ADR-0003): `gear` is
+/// the top-level part, `hook` the type mounted on directly — a brake pad on
+/// a bike carries `gear` = the bike, `hook` = the brake type, whether or not
+/// a brake part sits between them.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PartType {
     /// The primary key
     pub id: PartTypeId,
     /// The display name
     pub name: String,
-    /// To which main gear type this part belongs
+    /// The top-level gear type of the assembly this part rides in
     pub main: PartTypeId,
-    /// Part types that can be attached
+    /// The types of parts this type mounts on directly (its valid mount slots)
     pub hooks: Vec<PartTypeId>,
     /// the order for displaying types
     pub order: i32,
