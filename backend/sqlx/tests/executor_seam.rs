@@ -1862,8 +1862,9 @@ async fn stream_survives_executor_reap() {
 
     // A write-only spawn: no stream attached, so the executor reaps as
     // soon as its work is done (the no-streams rule — immediate, not after
-    // an idle window). A part create — the fixture user is post-onboarding,
-    // so an onboarding write (the old choice) would be rejected.
+    // an idle window). A part create: the fixture user is onboarded, so an
+    // onboarding write would be rejected for them and a plain part write is
+    // the valid write here.
     registry
         .write(
             Box::new(mock_session(UserId::from(1))),

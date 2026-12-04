@@ -155,10 +155,15 @@ mod tests {
         );
     }
 
-    /// The fixture carries 25 parts in the canonical workshop shape — including
-    /// Bike B's direct-mount brake pads (hook = the brake type, explicit
-    /// position, on the bike — the flat-row direct-mount case) and Bike A's
-    /// pad-on-brake pads (position inherited, the flat row on the bike).
+    /// The fixture carries 25 parts in the canonical workshop shape. The
+    /// brake-related parts (18–23) each carry one attachment: Bike A's brakes
+    /// (18/19) sit on the bike at the bike hook with an explicit position;
+    /// Bike A's pads (20/21) are attached to their brake — the flat-row model
+    /// (ADR-0003) stores the mounted part on the top-level bike at the brake
+    /// hook, and the position the attach op inherits from the brake's row is
+    /// materialized on the pad's row; Bike B's pads (22/23) are attached
+    /// directly to their bike at the brake hook with an explicit position (the
+    /// flat-row direct-mount case).
     #[test]
     fn snapshot_has_25_parts_with_the_workshop_assembly() {
         let snap = fixture();
@@ -170,46 +175,46 @@ mod tests {
             "the part ids are the canonical 1–25"
         );
 
-        // Each brake-related part carries one attachment with the expected
-        // hook, gear, and position: the direct-mount pads (22/23) and the
-        // pad-on-brake pads (20/21) both sit on the bike (the flat row) at the
-        // brake hook; the brakes (18/19) sit on the bike at the bike hook.
-        let expected: [(PartId, PartTypeId, PartId, Position); 6] = [
+        // (part, hook, gear, position) for the six brake-related parts: the
+        // position is explicit on the brakes (18/19) and the direct-mount pads
+        // (22/23), inherited from the brake on Bike A's pads (20/21) — the
+        // flat row carries it, so it is present on the row.
+        let expected: [(PartId, PartTypeId, PartId, Option<Position>); 6] = [
             (
                 PartId::from(18),
                 PartTypeId::from_id(1),
                 PartId::from(1),
-                Position::Front,
+                Some(Position::Front),
             ),
             (
                 PartId::from(19),
                 PartTypeId::from_id(1),
                 PartId::from(1),
-                Position::Rear,
+                Some(Position::Rear),
             ),
             (
                 PartId::from(20),
                 PartTypeId::from_id(7),
                 PartId::from(1),
-                Position::Front,
+                Some(Position::Front),
             ),
             (
                 PartId::from(21),
                 PartTypeId::from_id(7),
                 PartId::from(1),
-                Position::Rear,
+                Some(Position::Rear),
             ),
             (
                 PartId::from(22),
                 PartTypeId::from_id(7),
                 PartId::from(7),
-                Position::Front,
+                Some(Position::Front),
             ),
             (
                 PartId::from(23),
                 PartTypeId::from_id(7),
                 PartId::from(7),
-                Position::Rear,
+                Some(Position::Rear),
             ),
         ];
         for (part_id, hook, gear, position) in expected {
@@ -219,56 +224,108 @@ mod tests {
                 .find(|a| a.part_id == part_id)
                 .unwrap_or_else(|| panic!("part {part_id} must be attached"));
             assert_eq!(att.hook, hook, "part {part_id} hook");
-            assert_eq!(att.gear, gear, "part {part_id} gear (the flat row)");
             assert_eq!(
-                att.position,
-                Some(position),
-                "part {part_id} carries an explicit position"
+                att.gear, gear,
+                "part {part_id} gear (the flat row's top-level part)"
+            );
+            assert_eq!(
+                att.position, position,
+                "part {part_id} position (inherited positions are \
+                 materialized on the flat row)"
             );
         }
     }
 
-    /// The fixture carries five service plans with their usage-based limit keys
-    /// (km and rides; none day-based) and the snooze on the rear-tire plan.
-    /// Severities are a client-side derivative, so the guard asserts the plan
-    /// fields and the usage data from which they derive, not the severities.
+    /// The fixture carries the five plans with their limit values — chain
+    /// 100 km, front tire 130 km, front brake pad 1000 km, generic 10 rides,
+    /// rear tire 100 km plus the 0.3 snooze — and the usage data (125 km,
+    /// 3 rides) from which their due-ness severities derive. Severities are a
+    /// client-side derivative, so the guard asserts the plan fields and the
+    /// usage data, not the severities themselves.
     #[test]
-    fn snapshot_has_five_plans_with_limit_keys_and_the_snooze() {
+    fn snapshot_has_five_plans_with_their_limits_and_the_usage_data() {
         let snap = fixture();
         assert_eq!(snap.plans.len(), 5, "the fixture carries five plans");
         assert!(
             snap.plans.iter().all(|p| p.days.is_none()),
-            "no day-based limit (it would drift the severity distribution)"
-        );
-        assert!(
-            snap.plans.iter().any(|p| p.km.is_some()),
-            "a km limit is present"
-        );
-        assert!(
-            snap.plans.iter().any(|p| p.rides.is_some()),
-            "a rides limit is present"
+            "no day-based limit"
         );
 
-        // The rear-tire plan (part 6) carries the snooze that stretches its
-        // nominally-overdue base limit into the warn band.
-        let rear_tire = snap
+        let by_part = |id: i32| {
+            snap.plans
+                .iter()
+                .find(|p| p.part == Some(PartId::from(id)))
+                .unwrap_or_else(|| panic!("the plan for part {id} is present"))
+        };
+
+        // The chain plan (part 4): 100 km limit.
+        let chain = by_part(4);
+        assert_eq!(chain.km, Some(100), "the chain plan's km limit");
+        assert!(chain.rides.is_none(), "the chain plan is km-limited");
+        // The front-tire plan (part 5): 130 km limit.
+        let front_tire = by_part(5);
+        assert_eq!(front_tire.km, Some(130), "the front-tire plan's km limit");
+        assert!(
+            front_tire.rides.is_none(),
+            "the front-tire plan is km-limited"
+        );
+        // The front-brake-pad plan (part 20): 1000 km limit on the front
+        // position.
+        let front_pad = by_part(20);
+        assert_eq!(
+            front_pad.km,
+            Some(1000),
+            "the front-brake-pad plan's km limit"
+        );
+        assert_eq!(
+            front_pad.position,
+            Some(Position::Front),
+            "the front-brake-pad plan targets the front position"
+        );
+        // The generic plan (no part): 10 rides on the bike hook.
+        let generic = snap
             .plans
             .iter()
-            .find(|p| p.part == Some(PartId::from(6)))
-            .expect("the rear-tire plan is present");
+            .find(|p| p.part.is_none())
+            .expect("the generic plan is present");
+        assert_eq!(
+            generic.hook,
+            Some(PartTypeId::from_id(1)),
+            "the generic plan targets the bike hook"
+        );
+        assert_eq!(generic.rides, Some(10), "the generic plan's rides limit");
+        assert!(generic.km.is_none(), "the generic plan is rides-limited");
+        // The rear-tire plan (part 6): 100 km base limit plus the snooze that
+        // stretches it into the yellow band.
+        let rear_tire = by_part(6);
         assert_eq!(rear_tire.km, Some(100), "the rear-tire plan's base limit");
         assert_eq!(
             rear_tire.snoozes.get(&PartId::from(6)),
             Some(&0.3),
             "the rear-tire plan is snoozed"
         );
+
+        // The usage data the severities derive from: the rescan's 125 km and
+        // 3 rides for the chain (and every other part attached to Bike A).
+        let chain_part = snap
+            .parts
+            .iter()
+            .find(|p| p.id == PartId::from(4))
+            .expect("the chain part is present");
+        let chain_usage = snap
+            .usages
+            .iter()
+            .find(|u| u.id == chain_part.usage)
+            .expect("the chain part's usage is present");
+        assert_eq!(
+            chain_usage.distance, 125_000,
+            "the chain's usage distance (125 km)"
+        );
+        assert_eq!(chain_usage.count, 3, "the chain's usage ride count");
     }
 
-    /// The fixture carries two service logs on the chain, linked by a
-    /// successor chain, both predating the fixture's activities — a
-    /// load-bearing ordering: due-ness counts usage since the latest service,
-    /// so the logs must predate the activities for the chain plan to stay
-    /// overdue.
+    /// The fixture carries two service logs on the chain (part 4), linked by
+    /// a successor chain, both predating the fixture's activities.
     #[test]
     fn snapshot_has_two_logs_with_a_successor_chain() {
         let snap = fixture();

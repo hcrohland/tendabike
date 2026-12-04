@@ -93,6 +93,31 @@ async fn mk_part(
     .await
 }
 
+/// Attach a part to a gear at a hook with the fixture's fixed attach time
+/// (never detached, no subpart reattach) — the canonical sequence's
+/// attachment shape.
+async fn attach(
+    session: &dyn Session,
+    part: PartId,
+    gear: PartId,
+    hook: PartTypeId,
+    position: Option<Position>,
+    store: &mut tb_sqlx::SqlxConn<'_>,
+) -> tb_domain::TbResult<()> {
+    attach_assembly(
+        session,
+        part,
+        ATTACH_TIME,
+        gear,
+        hook,
+        position,
+        false,
+        store,
+    )
+    .await
+    .map(|_| ())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn mk_activity(
     id: ActivityId,
@@ -119,6 +144,39 @@ fn mk_activity(
         gear: Some(gear),
         device_name: None,
         external_id: None,
+    }
+}
+
+/// Build a service plan for the canonical sequence: a fresh v7 id and the
+/// usage-based limit fields (days/hours/climb/descend/energy unset).
+#[allow(clippy::too_many_arguments)]
+fn mk_plan(
+    part: Option<PartId>,
+    what: PartTypeId,
+    hook: Option<PartTypeId>,
+    position: Option<Position>,
+    name: &str,
+    km: Option<i32>,
+    rides: Option<i32>,
+    uid: Option<UserId>,
+    snoozes: HashMap<PartId, f64>,
+) -> ServicePlan {
+    ServicePlan {
+        id: ServicePlanId::from(Uuid::now_v7()),
+        part,
+        what,
+        hook,
+        position,
+        name: name.into(),
+        days: None,
+        hours: None,
+        km,
+        climb: None,
+        descend: None,
+        rides,
+        uid,
+        energy: None,
+        snoozes,
     }
 }
 
@@ -210,58 +268,24 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
 
-    attach_assembly(
-        &s,
-        fw_a.id,
-        ATTACH_TIME,
-        bike_a.id,
-        part_type::BIKE,
-        None,
-        false,
-        &mut store,
-    )
-    .await?;
-    attach_assembly(
-        &s,
-        rw_a.id,
-        ATTACH_TIME,
-        bike_a.id,
-        part_type::BIKE,
-        None,
-        false,
-        &mut store,
-    )
-    .await?;
-    attach_assembly(
-        &s,
-        ch_a.id,
-        ATTACH_TIME,
-        bike_a.id,
-        part_type::BIKE,
-        None,
-        false,
-        &mut store,
-    )
-    .await?;
-    attach_assembly(
+    attach(&s, fw_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
+    attach(&s, rw_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
+    attach(&s, ch_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
+    attach(
         &s,
         t_a1.id,
-        ATTACH_TIME,
         bike_a.id,
         part_type::FRONT_WHEEL,
         None,
-        false,
         &mut store,
     )
     .await?;
-    attach_assembly(
+    attach(
         &s,
         t_a2.id,
-        ATTACH_TIME,
         bike_a.id,
         part_type::REAR_WHEEL,
         None,
-        false,
         &mut store,
     )
     .await?;
@@ -325,58 +349,24 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
 
-    attach_assembly(
-        &s,
-        fw_b.id,
-        ATTACH_TIME,
-        bike_b.id,
-        part_type::BIKE,
-        None,
-        false,
-        &mut store,
-    )
-    .await?;
-    attach_assembly(
-        &s,
-        rw_b.id,
-        ATTACH_TIME,
-        bike_b.id,
-        part_type::BIKE,
-        None,
-        false,
-        &mut store,
-    )
-    .await?;
-    attach_assembly(
-        &s,
-        ch_b.id,
-        ATTACH_TIME,
-        bike_b.id,
-        part_type::BIKE,
-        None,
-        false,
-        &mut store,
-    )
-    .await?;
-    attach_assembly(
+    attach(&s, fw_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
+    attach(&s, rw_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
+    attach(&s, ch_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
+    attach(
         &s,
         t_b1.id,
-        ATTACH_TIME,
         bike_b.id,
         part_type::FRONT_WHEEL,
         None,
-        false,
         &mut store,
     )
     .await?;
-    attach_assembly(
+    attach(
         &s,
         t_b2.id,
-        ATTACH_TIME,
         bike_b.id,
         part_type::REAR_WHEEL,
         None,
-        false,
         &mut store,
     )
     .await?;
@@ -428,17 +418,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         &mut store,
     )
     .await?;
-    attach_assembly(
-        &s,
-        st2.id,
-        ATTACH_TIME,
-        sw.id,
-        part_type::FRONT_WHEEL,
-        None,
-        false,
-        &mut store,
-    )
-    .await?;
+    attach(&s, st2.id, sw.id, part_type::FRONT_WHEEL, None, &mut store).await?;
 
     // ─── Brakes and brake pads ────────────────────────────────────────
     // Bike A's front and rear brakes (positioned, attached to the bike), each
@@ -523,72 +503,60 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     .await?;
 
     // Bike A's brakes: positioned, attached to the bike.
-    attach_assembly(
+    attach(
         &s,
         fa_brake_a.id,
-        ATTACH_TIME,
         bike_a.id,
         part_type::BIKE,
         Some(Position::Front),
-        false,
         &mut store,
     )
     .await?;
-    attach_assembly(
+    attach(
         &s,
         ra_brake_a.id,
-        ATTACH_TIME,
         bike_a.id,
         part_type::BIKE,
         Some(Position::Rear),
-        false,
         &mut store,
     )
     .await?;
     // Bike A's pads: attached to the brake, position inherited from the brake.
-    attach_assembly(
+    attach(
         &s,
         fa_pad_a.id,
-        ATTACH_TIME,
         fa_brake_a.id,
         part_type::BRAKE,
         None,
-        false,
         &mut store,
     )
     .await?;
-    attach_assembly(
+    attach(
         &s,
         ra_pad_a.id,
-        ATTACH_TIME,
         ra_brake_a.id,
         part_type::BRAKE,
         None,
-        false,
         &mut store,
     )
     .await?;
     // Bike B's pads: attached directly to the bike with explicit positions
     // (no brake parts — the flat-row direct-mount case).
-    attach_assembly(
+    attach(
         &s,
         fa_pad_b.id,
-        ATTACH_TIME,
         bike_b.id,
         part_type::BRAKE,
         Some(Position::Front),
-        false,
         &mut store,
     )
     .await?;
-    attach_assembly(
+    attach(
         &s,
         ra_pad_b.id,
-        ATTACH_TIME,
         bike_b.id,
         part_type::BRAKE,
         Some(Position::Rear),
-        false,
         &mut store,
     )
     .await?;
@@ -648,108 +616,76 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // front-brake-pad plan green (ok), the generic chain plan green (ok), and
     // the rear-tire plan nominally overdue but snoozed into the yellow band.
     let chain_plan = store
-        .serviceplan_create(ServicePlan {
-            id: ServicePlanId::from(Uuid::now_v7()),
-            part: Some(ch_a.id),
-            what: part_type::CHAIN,
-            hook: None,
-            position: None,
-            name: "Chain Replacement".into(),
-            days: None,
-            hours: None,
-            km: Some(100),
-            climb: None,
-            descend: None,
-            rides: None,
-            uid: None,
-            energy: None,
-            snoozes: HashMap::new(),
-        })
+        .serviceplan_create(mk_plan(
+            Some(ch_a.id),
+            part_type::CHAIN,
+            None,
+            None,
+            "Chain Replacement",
+            Some(100),
+            None,
+            None,
+            HashMap::new(),
+        ))
         .await?;
     let _front_tire_plan = store
-        .serviceplan_create(ServicePlan {
-            id: ServicePlanId::from(Uuid::now_v7()),
-            part: Some(t_a1.id),
-            what: part_type::TIRE,
-            hook: None,
-            position: None,
-            name: "Front Tire".into(),
-            days: None,
-            hours: None,
-            km: Some(130),
-            climb: None,
-            descend: None,
-            rides: None,
-            uid: None,
-            energy: None,
-            snoozes: HashMap::new(),
-        })
+        .serviceplan_create(mk_plan(
+            Some(t_a1.id),
+            part_type::TIRE,
+            None,
+            None,
+            "Front Tire",
+            Some(130),
+            None,
+            None,
+            HashMap::new(),
+        ))
         .await?;
     let _front_pad_plan = store
-        .serviceplan_create(ServicePlan {
-            id: ServicePlanId::from(Uuid::now_v7()),
-            part: Some(fa_pad_a.id),
-            what: part_type::BRAKE_PAD,
-            hook: None,
-            position: Some(Position::Front),
-            name: "Front Brake Pads".into(),
-            days: None,
-            hours: None,
-            km: Some(1000),
-            climb: None,
-            descend: None,
-            rides: None,
-            uid: None,
-            energy: None,
-            snoozes: HashMap::new(),
-        })
+        .serviceplan_create(mk_plan(
+            Some(fa_pad_a.id),
+            part_type::BRAKE_PAD,
+            None,
+            Some(Position::Front),
+            "Front Brake Pads",
+            Some(1000),
+            None,
+            None,
+            HashMap::new(),
+        ))
         .await?;
     let _generic_chain_plan = store
-        .serviceplan_create(ServicePlan {
-            id: ServicePlanId::from(Uuid::now_v7()),
-            part: None,
-            what: part_type::CHAIN,
-            hook: Some(part_type::BIKE),
-            position: None,
-            name: "Chain Check".into(),
-            days: None,
-            hours: None,
-            km: None,
-            climb: None,
-            descend: None,
-            rides: Some(10),
-            uid: Some(UserId::from(1)),
-            energy: None,
-            snoozes: HashMap::new(),
-        })
+        .serviceplan_create(mk_plan(
+            None,
+            part_type::CHAIN,
+            Some(part_type::BIKE),
+            None,
+            "Chain Check",
+            None,
+            Some(10),
+            Some(UserId::from(1)),
+            HashMap::new(),
+        ))
         .await?;
     // The rear-tire plan: nominally overdue (base limit 100 km < 125 km used)
     // but snoozed by 0.3, stretching the effective limit to 130 km and the
     // remaining due into the yellow band (5 km < 6.5 km = 5% of 130). The warn
     // band keeps the snooze action offered in the UI (re-snoozable) — the
     // snooze feature's core story.
+    let mut rear_tire_snoozes = HashMap::new();
+    rear_tire_snoozes.insert(t_a2.id, 0.3);
     let _rear_tire_plan = store
-        .serviceplan_create(ServicePlan {
-            id: ServicePlanId::from(Uuid::now_v7()),
-            part: Some(t_a2.id),
-            what: part_type::TIRE,
-            hook: None,
-            position: None,
-            name: "Rear Tire".into(),
-            days: None,
-            hours: None,
-            km: Some(100),
-            climb: None,
-            descend: None,
-            rides: None,
-            uid: None,
-            energy: None,
-            snoozes: {
-                let mut m = HashMap::new();
-                m.insert(t_a2.id, 0.3);
-                m
-            },
-        })
+        .serviceplan_create(mk_plan(
+            Some(t_a2.id),
+            part_type::TIRE,
+            None,
+            None,
+            "Rear Tire",
+            Some(100),
+            None,
+            None,
+            rear_tire_snoozes,
+        ))
         .await?;
 
     // ─── Service logs ─────────────────────────────────────────────────
@@ -896,11 +832,10 @@ async fn main() -> anyhow::Result<()> {
     // Pin the identity sequences at 1 (a committed step before the workshop
     // build): the initial schema restarts `parts_id_seq` at 300 for real
     // (non-fixture) data, but the fixture's canonical sequence mints the
-    // reserved ids 1–17 and new parts continue from 18. Restarting both
-    // sequences at 1 aligns the generator with that design, so a rebuild
-    // keeps the fixture's part/user ids and the diff shows only intentional
-    // content changes (the fresh v7 UUIDs are the only churn — nothing
-    // couples to fixture UUIDs).
+    // reserved ids 1–25. Restarting both sequences at 1 aligns the generator
+    // with that design, so a rebuild keeps the fixture's part/user ids and
+    // the diff shows only intentional content changes (the fresh v7 UUIDs are
+    // the only churn — nothing couples to fixture UUIDs).
     {
         let mut conn = pool.begin().await?;
         sqlx::query("ALTER SEQUENCE parts_id_seq RESTART WITH 1")
