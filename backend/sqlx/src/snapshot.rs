@@ -11,16 +11,31 @@
 //!
 //! [`load_snapshot`] is the standard store path for seeding that fixture into
 //! a live database: the seam suites use it to seed their scratch database,
-//! and the dev-login route (`tb_axum`) uses it to seed the
-//! canonical workshop on a fully-offline dev instance.
+//! and the `db-populate` bin uses it to load the canonical workshop into the
+//! dev database.
 
 pub use crate::prepopulated_data::SNAPSHOT_JSON;
 
-use crate::SqlxConn;
+use crate::{DbPool, SqlxConn};
 use tb_domain::{
     Activity, ActivityStore, Attachment, AttachmentStore, Part, Usage, UsageStore, User,
 };
 use uuid::Uuid;
+
+/// A row in the `strava_users` table: the provider's user row for a domain
+/// user. The canonical fixture carries the dev user's row (provider id 1,
+/// domain user id 1) — it is what makes the dev user's provider resolve, so
+/// `db-populate` (which loads the fixture verbatim) leaves the dev user with
+/// a resolvable provider.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, sqlx::FromRow,
+)]
+pub struct StravaUser {
+    /// The (opaque) provider user id.
+    pub id: i64,
+    /// The domain user id the provider row belongs to.
+    pub tendabike_id: i32,
+}
 
 /// Serializable snapshot of store data for JSON persistence.
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -30,6 +45,7 @@ pub struct StoreSnapshot {
     pub attachments: Vec<Attachment>,
     pub usages: Vec<Usage>,
     pub activities: Vec<Activity>,
+    pub strava_users: Vec<StravaUser>,
 }
 
 /// Load a [`StoreSnapshot`] into the database: users and parts through raw
@@ -56,6 +72,22 @@ pub async fn load_snapshot(
         .bind(user.is_admin)
         .bind(&user.avatar)
         .bind(i32::from(user.onboarding_status))
+        .execute(&mut *exec)
+        .await
+        .map_err(crate::into_domain)?;
+    }
+
+    // The provider rows, after the users they belong to. The id is the
+    // (opaque) provider id; the insert is idempotent (a re-load of the same
+    // snapshot keeps the existing row).
+    for user in &snap.strava_users {
+        sqlx::query(
+            "INSERT INTO strava_users (id, tendabike_id, refresh_token)
+             VALUES ($1, $2, NULL)
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(user.id)
+        .bind(user.tendabike_id)
         .execute(&mut *exec)
         .await
         .map_err(crate::into_domain)?;
@@ -94,10 +126,66 @@ pub async fn load_snapshot(
     Ok(())
 }
 
+/// The outcome of [`populate`]: whether the fixture was loaded now, or the
+/// database already carried the dev user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PopulateOutcome {
+    /// The canonical fixture was loaded into the database.
+    Populated,
+    /// The dev user (id 1) already existed; nothing was loaded.
+    AlreadyPopulated,
+}
+
+/// Populate the database with the canonical fixture if it is not already
+/// populated: in one transaction, check whether the dev user (id 1) exists —
+/// absent, [`load_snapshot`] the `SNAPSHOT_JSON` (which carries the dev
+/// user's `strava_users` row); present, do nothing. The `db-populate` bin
+/// wraps this function; the dev-login route (`tb_axum`) relies on it having
+/// run (an unpopulated database is a 409 that names the bin).
+pub async fn populate(pool: &DbPool) -> tb_domain::TbResult<PopulateOutcome> {
+    let mut store = pool.begin().await?;
+
+    // The dev user exists iff user 1 is present (the fixture is the dev
+    // database's only source of user 1).
+    let has_user: bool = sqlx::query_scalar("SELECT count(*) > 0 FROM users WHERE id = $1")
+        .bind(1i32)
+        .fetch_one(&mut **store)
+        .await
+        .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?;
+
+    if has_user {
+        store.rollback().await?;
+        return Ok(PopulateOutcome::AlreadyPopulated);
+    }
+
+    let snap: StoreSnapshot = serde_json::from_str(SNAPSHOT_JSON)
+        .map_err(|e| tb_domain::Error::AnyFailure(anyhow::anyhow!("bad fixture: {e}")))?;
+    load_snapshot(&mut store, &snap).await?;
+    store.commit().await?;
+    Ok(PopulateOutcome::Populated)
+}
+
 #[cfg(test)]
 mod tests {
     use super::StoreSnapshot;
     use crate::SNAPSHOT_JSON;
+
+    /// The canonical fixture carries the dev user's `strava_users` row (the
+    /// provider row that makes the dev user's provider resolve): `db-populate`
+    /// loads the fixture verbatim, and `GET /dev/login` mints only when the
+    /// provider resolves. This is the guard so the row is not silently dropped
+    /// from the fixture.
+    #[test]
+    fn snapshot_carries_the_dev_user_provider_row() {
+        let snap: StoreSnapshot =
+            serde_json::from_str(SNAPSHOT_JSON).expect("SNAPSHOT_JSON must be valid JSON");
+        let row = snap
+            .strava_users
+            .iter()
+            .find(|u| u.tendabike_id == 1)
+            .expect("the fixture must carry the dev user's strava_users row");
+        assert_eq!(row.id, 1, "the dev user's provider row has provider id 1");
+    }
 
     /// The canonical fixture's activity ids are `dev:`-prefixed: the prefix is
     /// opaque domain data, and a `dev:` id makes the `/source/activities/{id}`

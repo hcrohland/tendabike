@@ -11,13 +11,13 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "name": "Bike",
       "firstname": "Tenda",
       "avatar": null,
-      "is_admin": false,
+      "is_admin": true,
       "onboarding_status": "pending"
     }
   ],
   "parts": [
     {
-      "id": 1,
+      "id": 300,
       "owner": 1,
       "what": 1,
       "name": "Main Bike",
@@ -26,12 +26,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2022-11-14T22:00:00Z",
       "last_used": "2023-05-19T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-9308156a4379",
+      "usage": "01a23e54-8155-7291-8606-c0618394fb36",
       "source": null,
       "shop": null
     },
     {
-      "id": 2,
+      "id": 301,
       "owner": 1,
       "what": 2,
       "name": "Front Wheel A",
@@ -40,12 +40,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-931309886fa1",
+      "usage": "01a23e54-8156-74a7-8211-664b306d0cc9",
       "source": null,
       "shop": null
     },
     {
-      "id": 3,
+      "id": 302,
       "owner": 1,
       "what": 5,
       "name": "Rear Wheel A",
@@ -54,12 +54,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-932b2c49c00a",
+      "usage": "01a23e54-8156-74a7-8211-664cdfb79cc8",
       "source": null,
       "shop": null
     },
     {
-      "id": 4,
+      "id": 303,
       "owner": 1,
       "what": 4,
       "name": "Chain A",
@@ -68,12 +68,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-93361f58866d",
+      "usage": "01a23e54-8157-7605-a414-11b173aafef4",
       "source": null,
       "shop": null
     },
     {
-      "id": 5,
+      "id": 304,
       "owner": 1,
       "what": 3,
       "name": "Tire Front A",
@@ -82,12 +82,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-934ae2196cca",
+      "usage": "01a23e54-8157-7605-a414-11b2523d995a",
       "source": null,
       "shop": null
     },
     {
-      "id": 6,
+      "id": 305,
       "owner": 1,
       "what": 3,
       "name": "Tire Rear A",
@@ -96,12 +96,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-935365a98c46",
+      "usage": "01a23e54-8157-7605-a414-11b3a36394da",
       "source": null,
       "shop": null
     },
     {
-      "id": 7,
+      "id": 306,
       "owner": 1,
       "what": 1,
       "name": "Road Bike",
@@ -110,12 +110,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2022-11-14T22:00:00Z",
       "last_used": "2022-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-fee0fa984276",
+      "usage": "01a23e54-816c-7594-8f5e-87864bf7ef97",
       "source": null,
       "shop": null
     },
     {
-      "id": 8,
+      "id": 307,
       "owner": 1,
       "what": 2,
       "name": "Front Wheel B",
@@ -124,12 +124,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-fef7a8a35436",
+      "usage": "01a23e54-816c-7594-8f5e-8787bb50be47",
       "source": null,
       "shop": null
     },
     {
-      "id": 9,
+      "id": 308,
       "owner": 1,
       "what": 5,
       "name": "Rear Wheel B",
@@ -138,12 +138,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff0550db33b7",
+      "usage": "01a23e54-816c-7594-8f5e-8788cd484e1e",
       "source": null,
       "shop": null
     },
     {
-      "id": 10,
+      "id": 309,
       "owner": 1,
       "what": 4,
       "name": "Chain B",
@@ -152,12 +152,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff1eb617d2d1",
+      "usage": "01a23e54-816d-7528-9098-b706c98883bf",
       "source": null,
       "shop": null
     },
     {
-      "id": 11,
+      "id": 310,
       "owner": 1,
       "what": 3,
       "name": "Tire Front B",
@@ -166,12 +166,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff2d8828accf",
+      "usage": "01a23e54-816d-7528-9098-b70749c73023",
       "source": null,
       "shop": null
     },
     {
-      "id": 12,
+      "id": 311,
       "owner": 1,
       "what": 3,
       "name": "Tire Rear B",
@@ -180,12 +180,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff39cf4923c8",
+      "usage": "01a23e54-816d-7528-9098-b70809fabc71",
       "source": null,
       "shop": null
     },
     {
-      "id": 13,
+      "id": 312,
       "owner": 1,
       "what": 4,
       "name": "Spare Chain 1",
@@ -194,12 +194,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ffe8ff782328",
+      "usage": "01a23e54-8175-7431-bd63-814a57b00bae",
       "source": null,
       "shop": null
     },
     {
-      "id": 14,
+      "id": 313,
       "owner": 1,
       "what": 4,
       "name": "Spare Chain 2",
@@ -208,12 +208,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-fff6116d6ab3",
+      "usage": "01a23e54-8176-7512-91fa-ee88223eab4e",
       "source": null,
       "shop": null
     },
     {
-      "id": 15,
+      "id": 314,
       "owner": 1,
       "what": 3,
       "name": "Spare Tire",
@@ -222,12 +222,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-849a-000b1c5f6a63",
+      "usage": "01a23e54-8176-7512-91fa-ee895ab729d5",
       "source": null,
       "shop": null
     },
     {
-      "id": 16,
+      "id": 315,
       "owner": 1,
       "what": 2,
       "name": "Spare Wheel",
@@ -236,12 +236,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-849a-001513a91707",
+      "usage": "01a23e54-8176-7512-91fa-ee8a0c6afc92",
       "source": null,
       "shop": null
     },
     {
-      "id": 17,
+      "id": 316,
       "owner": 1,
       "what": 3,
       "name": "Spare Wheel Tire",
@@ -250,104 +250,115 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-849a-002c7fe2ef8e",
+      "usage": "01a23e54-8177-72ae-ab88-9cde3ee66264",
       "source": null,
       "shop": null
     }
   ],
   "attachments": [
     {
-      "part_id": 2,
+      "part_id": 301,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 1,
+      "gear": 300,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3570-7d83-b2b2-9372c8c30395"
+      "usage": "01a23e54-815c-74ca-bfc3-60048c9d08e4"
     },
     {
-      "part_id": 3,
+      "part_id": 302,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 1,
+      "gear": 300,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3570-7d83-b2b2-939fd1656828"
+      "usage": "01a23e54-8162-71e6-9aee-1f4eb3cc5021"
     },
     {
-      "part_id": 4,
+      "part_id": 303,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 1,
+      "gear": 300,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3570-7d83-b2b2-93b48e8c159d"
+      "usage": "01a23e54-8166-769a-aa4d-37753d8d393b"
     },
     {
-      "part_id": 5,
+      "part_id": 304,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 1,
+      "gear": 300,
       "hook": 2,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-feb96957a6ea"
+      "usage": "01a23e54-8168-71f2-974d-394035ede56d"
     },
     {
-      "part_id": 6,
+      "part_id": 305,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 1,
+      "gear": 300,
       "hook": 5,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-fed693a2d32e"
+      "usage": "01a23e54-816b-7025-bf39-19466c62ab53"
     },
     {
-      "part_id": 8,
+      "part_id": 307,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 7,
+      "gear": 306,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ff50396f698b"
+      "usage": "01a23e54-816e-773c-abfb-a6e2729e3a86"
     },
     {
-      "part_id": 9,
+      "part_id": 308,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 7,
+      "gear": 306,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ff7173f39984"
+      "usage": "01a23e54-816f-7052-a99d-69079833ee5d"
     },
     {
-      "part_id": 10,
+      "part_id": 309,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 7,
+      "gear": 306,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ff9dadf1f7db"
+      "usage": "01a23e54-8170-770a-80e6-e5ed11a2d667"
     },
     {
-      "part_id": 11,
+      "part_id": 310,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 7,
+      "gear": 306,
       "hook": 2,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ffb0567d38c6"
+      "usage": "01a23e54-8171-763e-bc96-ff59cda46a4e"
     },
     {
-      "part_id": 12,
+      "part_id": 311,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 7,
+      "gear": 306,
       "hook": 5,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ffdc9695830e"
+      "usage": "01a23e54-8174-73c8-b8f3-e41074ec5530"
     },
     {
-      "part_id": 17,
+      "part_id": 316,
       "attached": "2023-01-01T00:00:00Z",
-      "gear": 16,
+      "gear": 315,
       "hook": 2,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-849a-004ab16c5751"
+      "usage": "01a23e54-8179-767c-856c-c17a5b6190e7"
     }
   ],
   "usages": [
     {
-      "id": "01a0bb12-3570-7d83-b2b2-9308156a4379",
+      "id": "01a23e54-8155-7291-8606-c0618394fb36",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -356,7 +367,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-931309886fa1",
+      "id": "01a23e54-8156-74a7-8211-664b306d0cc9",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -365,7 +376,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-932b2c49c00a",
+      "id": "01a23e54-8156-74a7-8211-664cdfb79cc8",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -374,7 +385,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-93361f58866d",
+      "id": "01a23e54-8157-7605-a414-11b173aafef4",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -383,7 +394,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-934ae2196cca",
+      "id": "01a23e54-8157-7605-a414-11b2523d995a",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -392,7 +403,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-935365a98c46",
+      "id": "01a23e54-8157-7605-a414-11b3a36394da",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -401,7 +412,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-9372c8c30395",
+      "id": "01a23e54-815c-74ca-bfc3-60048c9d08e4",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -410,7 +421,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-939fd1656828",
+      "id": "01a23e54-8162-71e6-9aee-1f4eb3cc5021",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -419,7 +430,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-93b48e8c159d",
+      "id": "01a23e54-8166-769a-aa4d-37753d8d393b",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -428,7 +439,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3571-7d42-8499-feb96957a6ea",
+      "id": "01a23e54-8168-71f2-974d-394035ede56d",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -437,7 +448,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3571-7d42-8499-fed693a2d32e",
+      "id": "01a23e54-816b-7025-bf39-19466c62ab53",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -459,7 +470,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "climb": 400,
       "descend": null,
       "energy": 500,
-      "gear": 1,
+      "gear": 300,
       "device_name": null,
       "external_id": null
     },
@@ -475,7 +486,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "climb": 600,
       "descend": null,
       "energy": 500,
-      "gear": 1,
+      "gear": 300,
       "device_name": null,
       "external_id": null
     },
@@ -491,9 +502,15 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "climb": 100,
       "descend": null,
       "energy": 500,
-      "gear": 1,
+      "gear": 300,
       "device_name": null,
       "external_id": null
+    }
+  ],
+  "strava_users": [
+    {
+      "id": 1,
+      "tendabike_id": 1
     }
   ]
 }"#;

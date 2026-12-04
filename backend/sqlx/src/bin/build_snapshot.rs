@@ -127,6 +127,20 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // Create user 1 (the customer who owns all workshop parts).
     store.user_create("Tenda", "Bike", &None).await?;
 
+    // The dev user's provider row (the `strava_users` row that makes the dev
+    // user's provider resolve): inserted like `load_snapshot` re-inserts it,
+    // so the read-back below is a true snapshot of the DB state.
+    sqlx::query(
+        "INSERT INTO strava_users (id, tendabike_id, refresh_token)
+         VALUES ($1, $2, NULL)
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(1i64)
+    .bind(1i32)
+    .execute(&mut **store)
+    .await
+    .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?;
+
     // ─── Bike A: Main Bike ────────────────────────────────────────────
     let bike_a = Part::create(
         "Main Bike".into(),
@@ -488,6 +502,12 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
 
     let activities = ActivityStore::activity_get_really_all(&mut store).await?;
 
+    let strava_users: Vec<tb_sqlx::StravaUser> =
+        sqlx::query_as("SELECT id, tendabike_id FROM strava_users ORDER BY id")
+            .fetch_all(&mut **store)
+            .await
+            .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?;
+
     // Commit the transaction.
     store.commit().await?;
 
@@ -498,12 +518,14 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         attachments,
         usages,
         activities,
+        strava_users,
     };
     snap.users.sort_by_key(|u| i32::from(u.id));
     snap.parts.sort_by_key(|p| p.id);
     snap.attachments.sort_by_key(|a| (a.part_id, a.attached));
     snap.usages.sort_by_key(|u| u.id);
     snap.activities.sort_by_key(|a| a.id.clone());
+    snap.strava_users.sort_by_key(|u| u.id);
     Ok(snap)
 }
 

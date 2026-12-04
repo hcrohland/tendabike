@@ -951,7 +951,9 @@ async fn sync_enqueues() {
     {
         let mut conn = seam.pool.begin().await.expect("a transaction");
         sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok')",
+            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
+         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
+         refresh_token = EXCLUDED.refresh_token",
         )
         .bind(i64::from(strava))
         .bind(i32::from(user))
@@ -1005,7 +1007,9 @@ async fn trigger_processing_drains_each_queued_user() {
         .await
         .expect("seeding the second user");
         sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok')",
+            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
+         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
+         refresh_token = EXCLUDED.refresh_token",
         )
         .bind(i64::from(strava))
         .bind(i32::from(user))
@@ -1013,7 +1017,9 @@ async fn trigger_processing_drains_each_queued_user() {
         .await
         .expect("seeding the strava user");
         sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok')",
+            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
+         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
+         refresh_token = EXCLUDED.refresh_token",
         )
         .bind(i64::from(strava2))
         .bind(i32::from(user2))
@@ -1092,7 +1098,9 @@ async fn seed_strava_user(pool: &DbPool, queue_event: bool) {
     let (user, strava) = test_identity();
     let mut conn = pool.begin().await.expect("a transaction");
     sqlx::query(
-        "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok')",
+        "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
+         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
+         refresh_token = EXCLUDED.refresh_token",
     )
     .bind(i64::from(strava))
     .bind(i32::from(user))
@@ -1353,7 +1361,9 @@ async fn accept_event_stores_a_64bit_owner_id() {
     {
         let mut conn = seam.pool.begin().await.expect("a transaction");
         sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok')",
+            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
+         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
+         refresh_token = EXCLUDED.refresh_token",
         )
         .bind(owner)
         .bind(1i32)

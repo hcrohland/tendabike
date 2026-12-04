@@ -38,12 +38,6 @@ serde = { workspace = true, features = ["derive"] }
 serde_derive = { workspace = true }
 serde_json = { workspace = true }
 serde_with = { workspace = true, features = ["time_0_3"] }
-# `tb_sqlx` is optional and pulled in only by the `dev` feature: the
-# dev-login route seeds the canonical fixture through the
-# standard store path (`tb_sqlx::load_snapshot`) and mints a session over the
-# `DbPool`. Production builds (no `dev` feature) keep the `axum → exec` edge
-# and never depend on `tb_sqlx`.
-tb_sqlx = { workspace = true, optional = true }
 time = { workspace = true, features = [
     "serde",
     "parsing",
@@ -75,17 +69,23 @@ tower-sessions = { version = "0.14", features = ["memory-store"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 serde_json = { workspace = true }
+# The dev-login contract suites build a real `DbPool` over their scratch
+# database and run the `db-populate` prep step (`tb_sqlx::snapshot::populate`)
+# against it. A dev-dependency: it never enters the library's build graph (no
+# feature references it), so the production `axum → exec` edge holds in every
+# configuration.
+tb_sqlx = { workspace = true }
 
 # The `dev` feature compiles the dev-login route (`GET /dev/login`) into the
 # web layer and makes the dev build run offline unconditionally: `start`
 # blanks the provider credentials before `tb_provider::init` (the ignored
 # credentials are named in a startup warning), so the enablement rule
 # (ADR-0016) derives an empty enabled set. It is a compile-time gate: a
-# production build (no `dev` feature) carries no dev-login route and no
-# `tb_sqlx` dependency. It also enables the `memory-store` session backend
-# the test-support `dev_test_router` builds its session layer on.
+# production build (no `dev` feature) carries no dev-login route. It also
+# enables the `memory-store` session backend the test-support
+# `dev_test_router` builds its session layer on.
 [features]
-dev = ["dep:tb_sqlx", "tower-sessions/memory-store"]
+dev = ["tower-sessions/memory-store"]
 
 [lib]
 doctest = false
