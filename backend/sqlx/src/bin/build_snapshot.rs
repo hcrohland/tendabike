@@ -10,6 +10,7 @@
 //!
 //! Run: `cargo run -p tb_sqlx --bin build-snapshot`
 
+use sqlx::Row;
 use sqlx::migrate::MigrateDatabase;
 use std::time::Duration;
 
@@ -198,6 +199,10 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // user).
     UserStore::update_onboarding_status(&mut store, &UserId::from(1), OnboardingStatus::Completed)
         .await?;
+
+    // The dev user's provider row: inserted like `load_snapshot` re-inserts
+    // it, so the read-back below is a true snapshot of the DB state.
+    tb_sqlx::insert_strava_user(&mut store, 1, UserId::from(1)).await?;
 
     // ─── Bike A: Main Bike ────────────────────────────────────────────
     let bike_a = Part::create(
@@ -730,6 +735,18 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
 
     let activities = ActivityStore::activity_get_really_all(&mut store).await?;
 
+    let strava_users: Vec<tb_sqlx::StravaUser> =
+        sqlx::query("SELECT id, tendabike_id FROM strava_users ORDER BY id")
+            .fetch_all(&mut **store)
+            .await
+            .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?
+            .into_iter()
+            .map(|row| tb_sqlx::StravaUser {
+                id: row.get::<i64, _>(0),
+                tendabike_id: UserId::from(row.get::<i32, _>(1)),
+            })
+            .collect();
+
     // Commit the transaction.
     store.commit().await?;
 
@@ -742,10 +759,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         activities,
         plans,
         services,
-        // The dev user's provider row is a manual exception in the
-        // checked-in fixture (see `prepopulated_data.rs`'s header); the
-        // generator emits the section empty.
-        strava_users: vec![],
+        strava_users,
     };
     snap.users.sort_by_key(|u| i32::from(u.id));
     snap.parts.sort_by_key(|p| p.id);
@@ -754,6 +768,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     snap.activities.sort_by_key(|a| a.id.clone());
     snap.plans.sort_by_key(|p| Uuid::from(p.id));
     snap.services.sort_by_key(|s| Uuid::from(s.id));
+    snap.strava_users.sort_by_key(|u| u.id);
     Ok(snap)
 }
 
