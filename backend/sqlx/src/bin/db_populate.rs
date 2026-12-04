@@ -1,8 +1,7 @@
 //! Populates the dev database with the canonical fixture: if the dev user
-//! (id 1) is absent, the canonical snapshot (`SNAPSHOT_JSON` — which carries
-//! the dev user's `strava_users` row) is loaded into the database, so the
-//! dev user exists with the canonical workshop's data and a resolvable
-//! provider and `GET /dev/login` can mint a session.
+//! (id 1) is absent, the canonical snapshot (`SNAPSHOT_JSON`) is loaded into
+//! the database, so the dev user exists with the canonical workshop's data
+//! and a resolvable provider and `GET /dev/login` can mint a session.
 //!
 //! Re-running is a no-op ("already populated", exit 0), so scripted flows
 //! (Playwright setup) can run it unconditionally.

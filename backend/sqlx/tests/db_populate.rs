@@ -38,7 +38,10 @@
 
 #[path = "common/scratch.rs"]
 mod scratch;
-use scratch::*;
+use scratch::{
+    LOCK, NO_SCRATCH_URL, build_workshop_store, fresh_fixture, pool, suffixed_scratch_url,
+    truncate_all,
+};
 
 use tb_domain::{TbResult, UserId, UserStore};
 use tb_sqlx::{PopulateOutcome, snapshot::populate};
@@ -51,22 +54,11 @@ fn suite_url() -> Result<String, String> {
 }
 
 /// Wipe the scratch database (committed): truncate every table to the empty
-/// state `populate` must fill. The migration record table is kept (a
-/// truncated `_sqlx_migrations` would make the next `DbPool::new` re-apply
-/// migrations that already ran).
+/// state `populate` must fill (the shared [`scratch::truncate_all`], which
+/// keeps the migration record table).
 async fn wipe(pool: &tb_sqlx::DbPool) -> TbResult<()> {
     let mut tx = pool.begin().await?;
-    let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT table_name FROM information_schema.tables \
-         WHERE table_schema = 'public' AND table_name NOT IN ('sqlx_migrations', '_sqlx_migrations')",
-    )
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db_err)?;
-    sqlx::query(&format!("TRUNCATE {} RESTART IDENTITY", tables.join(", ")))
-        .execute(&mut **tx)
-        .await
-        .map_err(db_err)?;
+    truncate_all(&mut tx).await?;
     tx.commit().await?;
     Ok(())
 }

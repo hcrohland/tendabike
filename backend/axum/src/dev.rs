@@ -3,11 +3,10 @@
 //! the provider credentials at startup — see ADR-0016's dev-builds note).
 //! It turns the offline instance into an authenticated one in a single hit:
 //! it mints a session for the dev user (id 1) through the app's own
-//! `RequestSession` path and redirects home. The dev user's data — the
-//! canonical fixture and the `strava_users` row that makes the provider
-//! resolve — is loaded by the `db-populate` prep step (`tb_sqlx`), not by
-//! this route: an unpopulated database is a `409` that names the command.
-//! The route is absent from any production binary.
+//! `RequestSession` path and redirects home. The dev user's data is loaded
+//! by the `db-populate` prep step (`tb_sqlx`): an unpopulated database is a
+//! `409` that names the command. The route is absent from any production
+//! binary.
 //!
 //! The dev user is identified by a row in the existing `strava_users` table
 //! (no `Provider::Dev` variant — the activity ids are `dev:`-prefixed, which
@@ -81,9 +80,8 @@ pub fn dev_test_router(
 /// `GET /dev/login`: the dev-login body.
 async fn dev_login(state: &AppState, admin: bool, session: Session) -> Result<Redirect, AppError> {
     // The dev user (id 1) must exist with a resolvable provider: the
-    // `db-populate` prep step loads the canonical fixture, which carries the
-    // dev user's `strava_users` row. An unpopulated database (no row →
-    // `NotFound`) is a 409 that names the fix.
+    // `db-populate` prep step loaded the canonical fixture. An unpopulated
+    // database (`NotFound`) is a 409 that names the fix.
     match state.provider.user_provider(UserId::from(1)).await {
         Ok(_) => {}
         Err(Error::NotFound(_)) => {

@@ -18,7 +18,7 @@ pub use crate::prepopulated_data::SNAPSHOT_JSON;
 
 use crate::{DbPool, SqlxConn};
 use tb_domain::{
-    Activity, ActivityStore, Attachment, AttachmentStore, Part, Usage, UsageStore, User,
+    Activity, ActivityStore, Attachment, AttachmentStore, Part, Usage, UsageStore, User, UserId,
 };
 use uuid::Uuid;
 
@@ -27,14 +27,12 @@ use uuid::Uuid;
 /// domain user id 1) — it is what makes the dev user's provider resolve, so
 /// `db-populate` (which loads the fixture verbatim) leaves the dev user with
 /// a resolvable provider.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, sqlx::FromRow,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StravaUser {
     /// The (opaque) provider user id.
     pub id: i64,
     /// The domain user id the provider row belongs to.
-    pub tendabike_id: i32,
+    pub tendabike_id: UserId,
 }
 
 /// Serializable snapshot of store data for JSON persistence.
@@ -46,6 +44,27 @@ pub struct StoreSnapshot {
     pub usages: Vec<Usage>,
     pub activities: Vec<Activity>,
     pub strava_users: Vec<StravaUser>,
+}
+
+/// Insert one `strava_users` row: `id` is the (opaque) provider id,
+/// `tendabike_id` the domain user id. Idempotent (a re-insert of the same
+/// provider id keeps the existing row).
+pub async fn insert_strava_user(
+    exec: &mut sqlx::PgConnection,
+    id: i64,
+    tendabike_id: UserId,
+) -> tb_domain::TbResult<()> {
+    sqlx::query(
+        "INSERT INTO strava_users (id, tendabike_id, refresh_token)
+         VALUES ($1, $2, NULL)
+         ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(id)
+    .bind(i32::from(tendabike_id))
+    .execute(&mut *exec)
+    .await
+    .map_err(crate::into_domain)?;
+    Ok(())
 }
 
 /// Load a [`StoreSnapshot`] into the database: users and parts through raw
@@ -77,20 +96,9 @@ pub async fn load_snapshot(
         .map_err(crate::into_domain)?;
     }
 
-    // The provider rows, after the users they belong to. The id is the
-    // (opaque) provider id; the insert is idempotent (a re-load of the same
-    // snapshot keeps the existing row).
+    // The provider rows, after the users they belong to.
     for user in &snap.strava_users {
-        sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token)
-             VALUES ($1, $2, NULL)
-             ON CONFLICT (id) DO NOTHING",
-        )
-        .bind(user.id)
-        .bind(user.tendabike_id)
-        .execute(&mut *exec)
-        .await
-        .map_err(crate::into_domain)?;
+        insert_strava_user(exec, user.id, user.tendabike_id).await?;
     }
 
     for part in &snap.parts {
@@ -138,10 +146,10 @@ pub enum PopulateOutcome {
 
 /// Populate the database with the canonical fixture if it is not already
 /// populated: in one transaction, check whether the dev user (id 1) exists —
-/// absent, [`load_snapshot`] the `SNAPSHOT_JSON` (which carries the dev
-/// user's `strava_users` row); present, do nothing. The `db-populate` bin
-/// wraps this function; the dev-login route (`tb_axum`) relies on it having
-/// run (an unpopulated database is a 409 that names the bin).
+/// absent, [`load_snapshot`] the `SNAPSHOT_JSON`; present, do nothing. The
+/// `db-populate` bin wraps this function; the dev-login route (`tb_axum`)
+/// relies on it having run (an unpopulated database is a 409 that names the
+/// bin).
 pub async fn populate(pool: &DbPool) -> tb_domain::TbResult<PopulateOutcome> {
     let mut store = pool.begin().await?;
 
@@ -169,12 +177,14 @@ pub async fn populate(pool: &DbPool) -> tb_domain::TbResult<PopulateOutcome> {
 mod tests {
     use super::StoreSnapshot;
     use crate::SNAPSHOT_JSON;
+    use tb_domain::UserId;
 
     /// The canonical fixture carries the dev user's `strava_users` row (the
     /// provider row that makes the dev user's provider resolve): `db-populate`
     /// loads the fixture verbatim, and `GET /dev/login` mints only when the
-    /// provider resolves. This is the guard so the row is not silently dropped
-    /// from the fixture.
+    /// provider resolves. It also pins the dev user's `is_admin` flag to the
+    /// fixture's value. This is the guard so a regeneration that drops the
+    /// row or flips the flag fails loudly.
     #[test]
     fn snapshot_carries_the_dev_user_provider_row() {
         let snap: StoreSnapshot =
@@ -182,9 +192,19 @@ mod tests {
         let row = snap
             .strava_users
             .iter()
-            .find(|u| u.tendabike_id == 1)
+            .find(|u| u.tendabike_id == UserId::from(1))
             .expect("the fixture must carry the dev user's strava_users row");
         assert_eq!(row.id, 1, "the dev user's provider row has provider id 1");
+        let dev = snap
+            .users
+            .iter()
+            .find(|u| u.id == UserId::from(1))
+            .expect("the fixture must carry the dev user (id 1)");
+        assert!(
+            dev.is_admin,
+            "the fixture's dev user must be an admin (a regeneration that \
+             flips the flag fails the guard)"
+        );
     }
 
     /// The canonical fixture's activity ids are `dev:`-prefixed: the prefix is

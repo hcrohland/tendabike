@@ -78,9 +78,8 @@ pub async fn run(
 /// The full dev-login app over the `db_name` scratch database: the given
 /// provider config (initialized once per process), a clean scratch database,
 /// the canonical fixture loaded when `populated` (the `db-populate` prep
-/// step — the route itself no longer seeds), the Registry over it, and the
-/// production router plus the dev-login route over a `MemoryStore` session
-/// layer.
+/// step), the Registry over it, and the production router plus the
+/// dev-login route over a `MemoryStore` session layer.
 pub async fn dev_login_app(
     provider_config: tb_provider::ProviderConfig,
     db_name: &str,

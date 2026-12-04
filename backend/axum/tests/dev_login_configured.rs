@@ -2,8 +2,7 @@
 //! *configured*, `GET /dev/login` mints a session for the dev user (id 1) —
 //! the dev build blanks the credentials at startup (`dev` feature), so the
 //! dev login never coexists with a real provider. The dev user and its data
-//! are loaded by the `db-populate` prep step (the route itself no longer
-//! seeds).
+//! are loaded by the `db-populate` prep step.
 //!
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
 //! disposable Postgres), so it is `#[ignore]`d (run with

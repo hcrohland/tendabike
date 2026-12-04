@@ -10,6 +10,7 @@
 //!
 //! Run: `cargo run -p tb_sqlx --bin build-snapshot`
 
+use sqlx::Row;
 use sqlx::migrate::MigrateDatabase;
 use std::time::Duration;
 
@@ -127,19 +128,9 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // Create user 1 (the customer who owns all workshop parts).
     store.user_create("Tenda", "Bike", &None).await?;
 
-    // The dev user's provider row (the `strava_users` row that makes the dev
-    // user's provider resolve): inserted like `load_snapshot` re-inserts it,
-    // so the read-back below is a true snapshot of the DB state.
-    sqlx::query(
-        "INSERT INTO strava_users (id, tendabike_id, refresh_token)
-         VALUES ($1, $2, NULL)
-         ON CONFLICT (id) DO NOTHING",
-    )
-    .bind(1i64)
-    .bind(1i32)
-    .execute(&mut **store)
-    .await
-    .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?;
+    // The dev user's provider row: inserted like `load_snapshot` re-inserts
+    // it, so the read-back below is a true snapshot of the DB state.
+    tb_sqlx::insert_strava_user(&mut store, 1, UserId::from(1)).await?;
 
     // ─── Bike A: Main Bike ────────────────────────────────────────────
     let bike_a = Part::create(
@@ -503,10 +494,16 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     let activities = ActivityStore::activity_get_really_all(&mut store).await?;
 
     let strava_users: Vec<tb_sqlx::StravaUser> =
-        sqlx::query_as("SELECT id, tendabike_id FROM strava_users ORDER BY id")
+        sqlx::query("SELECT id, tendabike_id FROM strava_users ORDER BY id")
             .fetch_all(&mut **store)
             .await
-            .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?;
+            .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?
+            .into_iter()
+            .map(|row| tb_sqlx::StravaUser {
+                id: row.get::<i64, _>(0),
+                tendabike_id: UserId::from(row.get::<i32, _>(1)),
+            })
+            .collect();
 
     // Commit the transaction.
     store.commit().await?;

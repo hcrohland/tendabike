@@ -5,8 +5,7 @@
 //! a `409` whose body names the `db-populate` command.
 //!
 //! The dev user and its data are loaded by the `db-populate` prep step (the
-//! `populate` function the `db-populate` bin wraps) — the route itself no
-//! longer seeds.
+//! `populate` function the `db-populate` bin wraps).
 //!
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
 //! disposable Postgres), so it is `#[ignore]`d (run with `-- --include-ignored`).
