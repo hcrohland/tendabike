@@ -45,17 +45,7 @@ impl DevQuery {
 /// is stateless beyond the shared `AppState` (the `ProviderService` seam is
 /// how it checks the dev user's provider — the legal `axum → exec` edge).
 pub(crate) fn router() -> Router<AppState> {
-    Router::new().route(
-        "/login",
-        get(
-            async |State(state): State<AppState>,
-                   Query(q): Query<DevQuery>,
-                   session: Session|
-                   -> Result<Redirect, AppError> {
-                dev_login(&state, q.admin_flag(), session).await
-            },
-        ),
-    )
+    Router::new().route("/login", get(dev_login))
 }
 
 /// Test support: build the production router plus the dev-login route over
@@ -77,8 +67,16 @@ pub fn dev_test_router(
     .layer(session_layer)
 }
 
-/// `GET /dev/login`: the dev-login body.
-async fn dev_login(state: &AppState, admin: bool, session: Session) -> Result<Redirect, AppError> {
+/// `GET /dev/login`: the dev-login route handler (feature-gated): it takes
+/// the axum extractors directly — the shared `AppState`, the `?admin=1`
+/// query, and the session — checks that the dev user's provider resolves,
+/// mints a session for the dev user (id 1) through the app's own
+/// `RequestSession` path, and redirects home.
+async fn dev_login(
+    State(state): State<AppState>,
+    Query(q): Query<DevQuery>,
+    session: Session,
+) -> Result<Redirect, AppError> {
     // The dev user (id 1) must exist with a resolvable provider: the
     // `db-populate` prep step loaded the canonical fixture. An unpopulated
     // database (`NotFound`) is a 409 that names the fix.
@@ -95,6 +93,6 @@ async fn dev_login(state: &AppState, admin: bool, session: Session) -> Result<Re
         Err(e) => return Err(e.into()),
     }
     // Mint a session through the app's own path and redirect home.
-    RequestSession::create_from_token(UserId::from(1), admin, session).await?;
+    RequestSession::create_from_token(UserId::from(1), q.admin_flag(), session).await?;
     Ok(Redirect::to("/"))
 }

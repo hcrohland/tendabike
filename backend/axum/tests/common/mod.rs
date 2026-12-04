@@ -77,13 +77,13 @@ pub async fn run(
 
 /// The full dev-login app over the `db_name` scratch database: the given
 /// provider config (initialized once per process), a clean scratch database,
-/// the canonical fixture loaded when `populated` (the `db-populate` prep
-/// step), the Registry over it, and the production router plus the
+/// the canonical fixture loaded when asked to `populate` (the `db-populate`
+/// prep step), the Registry over it, and the production router plus the
 /// dev-login route over a `MemoryStore` session layer.
 pub async fn dev_login_app(
     provider_config: tb_provider::ProviderConfig,
     db_name: &str,
-    populated: bool,
+    populate: bool,
 ) -> Router {
     // The provider crate's `init` is once-per-process, so guard it: every
     // test in this binary shares the one config the suite passed in.
@@ -98,7 +98,7 @@ pub async fn dev_login_app(
 
     // The dev user and its data exist only when the `db-populate` prep step
     // has run (the route mints only when the dev user's provider resolves).
-    if populated {
+    if populate {
         tb_sqlx::snapshot::populate(&db_pool)
             .await
             .expect("populate the scratch database");

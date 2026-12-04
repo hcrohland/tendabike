@@ -114,6 +114,28 @@ fn warn_if_offline() {
     }
 }
 
+/// The dev build's credential blanking (`dev` feature): the dev build runs
+/// offline unconditionally, so `start` strips the provider credentials
+/// before `tb_provider::init` — the enablement rule (ADR-0016) then derives
+/// an empty enabled set from the blanked config. Returns the wire values of
+/// the providers whose credentials were ignored, for the startup warning.
+#[cfg(feature = "dev")]
+fn blank_dev_credentials(config: &mut tb_provider::ProviderConfig) -> Vec<&str> {
+    let ignored: Vec<&str> = [
+        (config.strava_client_id.is_some(), Provider::Strava),
+        (config.icu_client_id.is_some(), Provider::Icu),
+    ]
+    .into_iter()
+    .filter(|(set, _)| *set)
+    .map(|(_, provider)| provider.wire_value())
+    .collect();
+    config.strava_client_id = None;
+    config.strava_client_secret = None;
+    config.icu_client_id = None;
+    config.icu_client_secret = None;
+    ignored
+}
+
 /// The web router over the app state: every route (including the dev-login
 /// route, nested at `/dev` by the `dev` feature) is mounted on the shared
 /// `AppState`.
@@ -144,28 +166,6 @@ fn routes(app_state: AppState, static_path: Option<std::path::PathBuf>) -> Route
     }
 
     router.with_state(app_state)
-}
-
-/// The dev build's credential blanking (`dev` feature): the dev build runs
-/// offline unconditionally, so `start` strips the provider credentials
-/// before `tb_provider::init` — the enablement rule (ADR-0016) then derives
-/// an empty enabled set from the blanked config. Returns the wire values of
-/// the providers whose credentials were ignored, for the startup warning.
-#[cfg(feature = "dev")]
-fn blank_dev_credentials(config: &mut tb_provider::ProviderConfig) -> Vec<&str> {
-    let ignored: Vec<&str> = [
-        (config.strava_client_id.is_some(), Provider::Strava),
-        (config.icu_client_id.is_some(), Provider::Icu),
-    ]
-    .into_iter()
-    .filter(|(set, _)| *set)
-    .map(|(_, provider)| provider.wire_value())
-    .collect();
-    config.strava_client_id = None;
-    config.strava_client_secret = None;
-    config.icu_client_id = None;
-    config.icu_client_secret = None;
-    ignored
 }
 
 pub async fn start(
