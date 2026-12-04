@@ -1100,6 +1100,65 @@ mod position {
         Ok(())
     }
 
+    /// Attaching a brake pad directly to the bike with an explicit position
+    /// (no brake part in between) — the flat-row direct-mount case: the pad's
+    /// attachment row sits on the bike at the brake hook with the given
+    /// position. No type-table change is needed: the attach op's two-check
+    /// validation (the hook is in the type's hooks; the gear type is the
+    /// type's main or in its hooks) passes for a brake pad (hooks = [brake],
+    /// main = bike) on a bike at the brake hook.
+    #[tokio::test]
+    async fn attach_brake_pad_directly_to_bike_with_explicit_position() -> TbResult<()> {
+        let pad = PartId::from(2);
+        let bike = PartId::from(1);
+
+        let mut store = MockStore::new();
+        store.expect_partid_get_part().returning(move |id| {
+            Ok(if id == pad {
+                part_row(id, test_user(), BRAKE_PAD, UsageId::new())
+            } else {
+                part_row(id, test_user(), BIKE, UsageId::new())
+            })
+        });
+        // No attachment rows at the attach time: the pad is fresh, and the
+        // bike's own attachment is not read for a top-level attach.
+        store
+            .expect_attachment_get_by_part_and_time()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_of_type_at_hook_and_time()
+            .returning(|_, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_successor()
+            .returning(|_, _, _, _, _| Ok(None));
+        store
+            .expect_attachment_find_later_attachment_for_part()
+            .returning(|_, _| Ok(None));
+        store
+            .expect_attachment_find_part_attached_already()
+            .returning(|_, _, _, _| Ok(None));
+        wire_create_path(&mut store);
+
+        let summary = attach_assembly(
+            &test_session(),
+            pad,
+            attachment_time(),
+            bike,
+            BRAKE, // the brake hook: a brake part mounted on the bike
+            Some(Position::Front),
+            false,
+            &mut store,
+        )
+        .await?;
+
+        let att = sole_live(&summary.attachments);
+        assert_eq!(att.a.part_id, pad);
+        assert_eq!(att.a.gear, bike);
+        assert_eq!(att.a.hook, BRAKE);
+        assert_eq!(att.a.position, Some(Position::Front));
+        Ok(())
+    }
+
     /// Attaching a brake pad to a rear brake inherits the brake's rear
     /// position.
     #[tokio::test]
