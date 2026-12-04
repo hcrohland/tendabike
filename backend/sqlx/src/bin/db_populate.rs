@@ -3,8 +3,9 @@
 //! transaction, so the dev user exists with the canonical workshop's data
 //! and a resolvable provider and `GET /dev/login` can mint a session.
 //!
-//! The load is conflict-safe, so re-running is a no-op (exit 0); scripted
-//! flows (Playwright setup) can run it unconditionally.
+//! It loads the fixture into an empty (reset) database — the dev workflow
+//! resets the database before populating — so a re-run over a populated
+//! database fails loudly on the duplicate inserts (reset first).
 //!
 //! Run: `DATABASE_URL=… cargo run -p tb_sqlx --bin db-populate`
 

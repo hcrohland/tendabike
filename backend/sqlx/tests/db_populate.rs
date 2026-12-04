@@ -16,10 +16,10 @@
 //! The `db-populate` prep step's integration suite.
 //!
 //! Verifies [`tb_sqlx::snapshot::populate`] — the library function the
-//! `db-populate` bin wraps — against a real Postgres database: the load is
-//! conflict-safe, so the fixture state (user 1 present) is a no-op, a wiped
+//! `db-populate` bin wraps — against a real Postgres database: a wiped
 //! database comes back with the dev user readable and the provider row in
-//! place, and a call after the populate is a no-op again.
+//! place. There is no no-op contract: the load is not conflict-safe, and the
+//! dev workflow resets the database before populating.
 //!
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
 //! disposable Postgres), so it is `#[ignore]`d (run with
@@ -63,13 +63,13 @@ async fn wipe(pool: &tb_sqlx::DbPool) -> TbResult<()> {
     Ok(())
 }
 
-/// The populate contract: the load is conflict-safe — the fixture state
-/// (user 1 present) is a no-op, a wiped database comes back with the dev
-/// user (id 1) readable and the provider row in place, and a call after the
-/// populate is a no-op again.
+/// The populate contract: a wiped database comes back with the dev user
+/// (id 1) readable and the provider row in place. The wipe starts from the
+/// fixture state a prior populate left (the dev workflow resets the
+/// database before populating).
 #[tokio::test]
 #[ignore]
-async fn populate_fills_an_empty_db_and_is_a_noop_when_populated() -> TbResult<()> {
+async fn populate_loads_the_fixture_into_a_wiped_db() -> TbResult<()> {
     let _lock = LOCK.lock().await;
     let url = suite_url().map_err(|e| tb_domain::Error::AnyFailure(anyhow::anyhow!(e)))?;
 
@@ -84,11 +84,12 @@ async fn populate_fills_an_empty_db_and_is_a_noop_when_populated() -> TbResult<(
         .await
         .map_err(|e| tb_domain::Error::AnyFailure(anyhow::anyhow!(e)))?;
 
-    // The fixture state (user 1 present): the conflict-safe load is a no-op.
+    // The dev database's pre-reset state: the canonical fixture, as a prior
+    // `db-populate` left it.
     fresh_fixture(&pool).await?;
-    populate(&pool).await?;
 
-    // Wipe the database: populate must load the canonical fixture.
+    // Wipe the database (the dev workflow's reset step): populate must load
+    // the canonical fixture.
     wipe(&pool).await?;
     populate(&pool).await?;
 
@@ -112,8 +113,5 @@ async fn populate_fills_an_empty_db_and_is_a_noop_when_populated() -> TbResult<(
         "the populated database must carry the dev user's strava_users row"
     );
     store.rollback().await?;
-
-    // A call after the populate: a no-op (the load is conflict-safe).
-    populate(&pool).await?;
     Ok(())
 }

@@ -12,15 +12,17 @@
 //! [`load_snapshot`] is the standard store path for seeding that fixture into
 //! a live database: the seam suites use it to seed their scratch database,
 //! and the `db-populate` bin uses it to load the canonical workshop into the
-//! dev database. Its inserts are conflict-safe, so loading the fixture over
-//! an already-populated database is a silent no-op.
+//! dev database.
 
 pub use crate::prepopulated_data::SNAPSHOT_JSON;
 
 use crate::{DbPool, SqlxConn};
 use tb_domain::{
-    Activity, Attachment, Part, Service, ServicePlan, Usage, UsageStore, User, UserId,
+    Activity, ActivityStore, Attachment, AttachmentStore, Part, Service, ServicePlan,
+    ServicePlanStore, ServiceStore, Usage, UsageStore, User, UserId, UserStore,
 };
+use tb_provider::Store;
+use tb_provider::strava::{StravaId, StravaSpec, StravaUser as ProviderStravaUser};
 use uuid::Uuid;
 
 /// A row in the `strava_users` table: the provider's user row for a domain
@@ -50,70 +52,50 @@ pub struct StoreSnapshot {
     pub strava_users: Vec<StravaUser>,
 }
 
-/// Insert one `strava_users` row: `id` is the (opaque) provider id,
-/// `tendabike_id` the domain user id. Idempotent (a re-insert of the same
-/// provider id keeps the existing row).
-pub async fn insert_strava_user(
-    exec: &mut sqlx::PgConnection,
-    id: i64,
-    tendabike_id: UserId,
-) -> tb_domain::TbResult<()> {
-    sqlx::query(
-        "INSERT INTO strava_users (id, tendabike_id, refresh_token)
-         VALUES ($1, $2, NULL)
-         ON CONFLICT (id) DO NOTHING",
-    )
-    .bind(id)
-    .bind(i32::from(tendabike_id))
-    .execute(&mut *exec)
-    .await
-    .map_err(crate::into_domain)?;
-    Ok(())
-}
-
-/// Load a [`StoreSnapshot`] into the database. Every insert is conflict-safe
-/// (`ON CONFLICT … DO NOTHING`; the usage rows go through
-/// [`UsageStore::usages_update`], which upserts), so loading the fixture over
-/// an already-populated database is a silent no-op — the shared store methods
-/// keep failing on duplicates, and this seed tooling is what is exempted.
-/// The inserts run on the caller's open transaction (`conn` is already the
-/// `PgTransaction` — the seam's contract: one operation, one store, inside
-/// the caller's `begin → … → commit`); a nested `begin` here would be ignored
-/// by Postgres and its `commit` would commit the caller's transaction early.
+/// Load a [`StoreSnapshot`] into the database: users through the user store
+/// (the create, then the fixture's admin flag and onboarding status — the
+/// create hands the first user of an empty database the admin seat and the
+/// pending status), parts through raw inserts (the parts sequence starts at
+/// 300 for real data, so the store cannot mint the fixture's reserved ids
+/// 1–25), everything else through the store traits. The parts inserts run on
+/// the caller's open transaction (`conn` is already the `PgTransaction` —
+/// the seam's contract: one operation, one store, inside the caller's
+/// `begin → … → commit`); a nested `begin` here would be ignored by Postgres
+/// and its `commit` would commit the caller's transaction early.
 pub async fn load_snapshot(
     conn: &mut SqlxConn<'_>,
     snap: &StoreSnapshot,
 ) -> tb_domain::TbResult<()> {
-    let exec: &mut sqlx::PgConnection = conn;
-
     for user in &snap.users {
-        sqlx::query(
-            "INSERT INTO users (id, name, firstname, is_admin, avatar, onboarding_status)
-             VALUES ($1, $2, $3, $4, $5, $6)
-             ON CONFLICT (id) DO NOTHING",
-        )
-        .bind(i32::from(user.id))
-        .bind(&user.name)
-        .bind(&user.firstname)
-        .bind(user.is_admin)
-        .bind(&user.avatar)
-        .bind(i32::from(user.onboarding_status))
-        .execute(&mut *exec)
-        .await
-        .map_err(crate::into_domain)?;
+        // The first user of an empty database takes the admin seat (spec
+        // #905) and starts with the pending onboarding status; set the
+        // fixture's values on the created row.
+        let created =
+            UserStore::user_create(conn, &user.firstname, &user.name, &user.avatar).await?;
+        UserStore::user_setadmin(conn, &created.id, user.is_admin).await?;
+        UserStore::update_onboarding_status(conn, &created.id, user.onboarding_status).await?;
     }
 
     // The provider rows, after the users they belong to.
     for user in &snap.strava_users {
-        insert_strava_user(exec, user.id, user.tendabike_id).await?;
+        Store::<StravaSpec>::user_create(
+            conn,
+            ProviderStravaUser {
+                id: StravaId::from(user.id),
+                tendabike_id: user.tendabike_id,
+                refresh_token: None,
+            },
+        )
+        .await?;
     }
+
+    let exec: &mut sqlx::PgConnection = conn;
 
     for part in &snap.parts {
         sqlx::query(
             "INSERT INTO parts (id, owner, what, name, vendor, model, purchase, last_used,
                                 disposed_at, usage, source, shop)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-             ON CONFLICT (id) DO NOTHING",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(i32::from(part.id))
         .bind(i32::from(part.owner))
@@ -133,110 +115,30 @@ pub async fn load_snapshot(
     }
 
     for att in &snap.attachments {
-        sqlx::query(
-            "INSERT INTO attachments (part_id, attached, gear, hook, position, detached, usage)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
-             ON CONFLICT (part_id, attached) DO NOTHING",
-        )
-        .bind(i32::from(att.part_id))
-        .bind(att.attached)
-        .bind(i32::from(att.gear))
-        .bind(i32::from(att.hook))
-        .bind(att.position.map(|p| p.to_string()))
-        .bind(att.detached)
-        .bind(Uuid::from(att.usage))
-        .execute(&mut *exec)
-        .await
-        .map_err(crate::into_domain)?;
+        conn.attachment_create(*att).await?;
     }
+    UsageStore::usages_update(conn, &snap.usages).await?;
     for act in &snap.activities {
-        sqlx::query(
-            "INSERT INTO activities (id, user_id, what, name, start, duration, time, distance,
-                                     climb, descend, energy, gear, utc_offset, device_name,
-                                     external_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-             ON CONFLICT (id) DO NOTHING",
-        )
-        .bind(act.id.to_string())
-        .bind(i32::from(act.user_id))
-        .bind(i32::from(act.what))
-        .bind(&act.name)
-        .bind(act.start)
-        .bind(act.duration)
-        .bind(act.time)
-        .bind(act.distance)
-        .bind(act.climb)
-        .bind(act.descend)
-        .bind(act.energy)
-        .bind(act.gear.map(i32::from))
-        .bind(act.start.offset().whole_seconds())
-        .bind(&act.device_name)
-        .bind(&act.external_id)
-        .execute(&mut *exec)
-        .await
-        .map_err(crate::into_domain)?;
+        conn.activity_create(act.clone()).await?;
     }
     for plan in &snap.plans {
-        sqlx::query(
-            "INSERT INTO service_plans (id, part, what, hook, position, name, days, hours, km,
-                                        climb, descend, rides, uid, energy, snoozes)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-             ON CONFLICT (id) DO NOTHING",
-        )
-        .bind(Uuid::from(plan.id))
-        .bind(plan.part.map(i32::from))
-        .bind(i32::from(plan.what))
-        .bind(plan.hook.map(i32::from))
-        .bind(plan.position.map(|p| p.to_string()))
-        .bind(&plan.name)
-        .bind(plan.days)
-        .bind(plan.hours)
-        .bind(plan.km)
-        .bind(plan.climb)
-        .bind(plan.descend)
-        .bind(plan.rides)
-        .bind(plan.uid.map(i32::from))
-        .bind(plan.energy)
-        .bind(serde_json::to_value(&plan.snoozes).expect("snooze fractions are finite"))
-        .execute(&mut *exec)
-        .await
-        .map_err(crate::into_domain)?;
+        conn.serviceplan_create(plan.clone()).await?;
     }
     for service in &snap.services {
-        let plans: Vec<Uuid> = service.plans.iter().copied().map(Uuid::from).collect();
-        sqlx::query(
-            "INSERT INTO services (id, part_id, time, redone, name, notes, usage, successor, plans)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             ON CONFLICT (id) DO NOTHING",
-        )
-        .bind(Uuid::from(service.id))
-        .bind(i32::from(service.part_id))
-        .bind(service.time)
-        .bind(service.redone)
-        .bind(&service.name)
-        .bind(&service.notes)
-        .bind(Uuid::from(service.usage))
-        .bind(service.successor.map(Uuid::from))
-        .bind(&plans)
-        .execute(&mut *exec)
-        .await
-        .map_err(crate::into_domain)?;
+        conn.service_create(service.clone()).await?;
     }
-    // The usage rows last: they are FK-independent (the ordering is safe),
-    // and the upsert borrows `conn`, which the `exec` alias above holds
-    // until the services loop.
-    UsageStore::usages_update(conn, &snap.usages).await?;
     Ok(())
 }
 
 /// Populate the database with the canonical fixture: in one transaction,
 /// parse the `SNAPSHOT_JSON` and [`load_snapshot`] it into the database, so
 /// the dev user exists with the canonical workshop's data and a resolvable
-/// provider and `GET /dev/login` can mint a session. Re-running is a no-op:
-/// the load is conflict-safe, so a second load over a populated database
-/// inserts nothing. The `db-populate` bin wraps this function; the dev-login
-/// route (`tb_axum`) relies on it having run (an unpopulated database is a
-/// 409 that names the bin).
+/// provider and `GET /dev/login` can mint a session. It loads the fixture
+/// into an empty (reset) database — the dev workflow resets the database
+/// before populating — so a re-run over a populated database fails loudly on
+/// the duplicate inserts. The `db-populate` bin wraps this function; the
+/// dev-login route (`tb_axum`) relies on it having run (an unpopulated
+/// database is a 409 that names the bin).
 pub async fn populate(pool: &DbPool) -> tb_domain::TbResult<()> {
     let mut store = pool.begin().await?;
 

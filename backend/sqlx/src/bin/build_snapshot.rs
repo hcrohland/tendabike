@@ -22,6 +22,8 @@ use tb_domain::{
     ServicePlanStore, ServiceStore, Session, Usage, UsageId, UsageStore, UserId, UserStore,
     attach_assembly,
 };
+use tb_provider::Store;
+use tb_provider::strava::{StravaId, StravaSpec, StravaUser as ProviderStravaUser};
 use tb_sqlx::{DbPool, StoreSnapshot};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -179,18 +181,13 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     };
 
     // Create user 1 (the customer who owns all workshop parts).
-    store.user_create("Tenda", "Bike", &None).await?;
+    UserStore::user_create(&mut store, "Tenda", "Bike", &None).await?;
 
     // Demote the fixture user from admin: `user_create` gives the first user
     // of an empty database the admin seat (spec #905), but the fixture user
     // is a plain rider — the first-user-is-admin behavior keeps its dedicated
-    // empty-table seam test (`first_user_in_empty_table_is_admin`). A targeted
-    // update, not a domain op: there is no demote operation (out of scope),
-    // and this is test tooling, not a domain rule.
-    sqlx::query("UPDATE users SET is_admin = false WHERE id = 1")
-        .execute(&mut **store)
-        .await
-        .map_err(|err| tb_domain::Error::DatabaseFailure(err.into()))?;
+    // empty-table seam test (`first_user_in_empty_table_is_admin`).
+    UserStore::user_setadmin(&mut store, &UserId::from(1), false).await?;
 
     // Complete the fixture user's onboarding through the existing
     // onboarding-status update (status: completed): the fixture is a
@@ -200,9 +197,18 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     UserStore::update_onboarding_status(&mut store, &UserId::from(1), OnboardingStatus::Completed)
         .await?;
 
-    // The dev user's provider row: inserted like `load_snapshot` re-inserts
-    // it, so the read-back below is a true snapshot of the DB state.
-    tb_sqlx::insert_strava_user(&mut store, 1, UserId::from(1)).await?;
+    // The dev user's provider row: created through the Strava store's
+    // `user_create`, like `load_snapshot` creates it, so the read-back below
+    // is a true snapshot of the DB state.
+    Store::<StravaSpec>::user_create(
+        &mut store,
+        ProviderStravaUser {
+            id: StravaId::from(1),
+            tendabike_id: UserId::from(1),
+            refresh_token: None,
+        },
+    )
+    .await?;
 
     // ─── Bike A: Main Bike ────────────────────────────────────────────
     let bike_a = Part::create(

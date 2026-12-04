@@ -27,9 +27,9 @@ is written into the repo, and no real provider credentials are needed.
 
    Loads the canonical fixture (the dev user, id 1, with the workshop's data
    and the `strava_users` row that makes the provider resolve) into the
-   database. The load is conflict-safe, so re-running is a no-op (it reports
-   the same) and scripted flows (Playwright setup) can run it
-   unconditionally. Done when: it reports the fixture loaded.
+   database — the step 1 reset is what makes it an empty database. The load
+   is not conflict-safe, so a re-run over a populated database fails loudly
+   (reset first). Done when: it reports the fixture loaded.
 
 3. **Build the backend with the dev feature.** From the repo root:
    `cargo build --features dev`. The binary is `target/debug/tendabike` — the
