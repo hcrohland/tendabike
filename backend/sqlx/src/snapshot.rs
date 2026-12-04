@@ -18,7 +18,8 @@ pub use crate::prepopulated_data::SNAPSHOT_JSON;
 
 use crate::SqlxConn;
 use tb_domain::{
-    Activity, ActivityStore, Attachment, AttachmentStore, Part, Usage, UsageStore, User,
+    Activity, ActivityStore, Attachment, AttachmentStore, Part, Service, ServicePlan,
+    ServicePlanStore, ServiceStore, Usage, UsageStore, User,
 };
 use uuid::Uuid;
 
@@ -30,6 +31,8 @@ pub struct StoreSnapshot {
     pub attachments: Vec<Attachment>,
     pub usages: Vec<Usage>,
     pub activities: Vec<Activity>,
+    pub plans: Vec<ServicePlan>,
+    pub services: Vec<Service>,
 }
 
 /// Load a [`StoreSnapshot`] into the database: users and parts through raw
@@ -91,6 +94,12 @@ pub async fn load_snapshot(
     for act in &snap.activities {
         conn.activity_create(act.clone()).await?;
     }
+    for plan in &snap.plans {
+        conn.serviceplan_create(plan.clone()).await?;
+    }
+    for service in &snap.services {
+        conn.service_create(service.clone()).await?;
+    }
     Ok(())
 }
 
@@ -98,6 +107,13 @@ pub async fn load_snapshot(
 mod tests {
     use super::StoreSnapshot;
     use crate::SNAPSHOT_JSON;
+    use tb_domain::{OnboardingStatus, PartId, PartTypeId, Position};
+
+    /// The deserialized canonical fixture (the contract these guards pin is the
+    /// fixture's content: what it must contain is the specification).
+    fn fixture() -> StoreSnapshot {
+        serde_json::from_str(SNAPSHOT_JSON).expect("SNAPSHOT_JSON must be valid JSON")
+    }
 
     /// The canonical fixture's activity ids are `dev:`-prefixed: the prefix is
     /// opaque domain data, and a `dev:` id makes the `/source/activities/{id}`
@@ -106,8 +122,7 @@ mod tests {
     /// prefix does not silently revert to `strava:`.
     #[test]
     fn snapshot_activity_ids_are_dev_prefixed() {
-        let snap: StoreSnapshot =
-            serde_json::from_str(SNAPSHOT_JSON).expect("SNAPSHOT_JSON must be valid JSON");
+        let snap = fixture();
         assert!(
             !snap.activities.is_empty(),
             "the fixture must carry activities"
@@ -119,5 +134,186 @@ mod tests {
                 act.id
             );
         }
+    }
+
+    /// The fixture user is onboarded (past first-run) and a plain, non-admin
+    /// rider: the suites exercise the realistic post-onboarding state, and the
+    /// first-user-is-admin behavior keeps its dedicated empty-table seam test.
+    #[test]
+    fn snapshot_user_is_onboarded_and_non_admin() {
+        let snap = fixture();
+        assert_eq!(snap.users.len(), 1, "the fixture carries exactly one user");
+        let user = &snap.users[0];
+        assert!(
+            !user.is_admin,
+            "the fixture user is a plain rider, not the admin"
+        );
+        assert_eq!(
+            user.onboarding_status,
+            OnboardingStatus::Completed,
+            "the fixture user is past first-run (onboarding completed)"
+        );
+    }
+
+    /// The fixture carries 25 parts in the canonical workshop shape — including
+    /// Bike B's direct-mount brake pads (hook = the brake type, explicit
+    /// position, on the bike — the flat-row direct-mount case) and Bike A's
+    /// pad-on-brake pads (position inherited, the flat row on the bike).
+    #[test]
+    fn snapshot_has_25_parts_with_the_workshop_assembly() {
+        let snap = fixture();
+        assert_eq!(snap.parts.len(), 25, "the fixture carries 25 parts");
+        let ids: Vec<i32> = snap.parts.iter().map(|p| i32::from(p.id)).collect();
+        assert_eq!(
+            ids,
+            (1..=25).collect::<Vec<i32>>(),
+            "the part ids are the canonical 1–25"
+        );
+
+        // Each brake-related part carries one attachment with the expected
+        // hook, gear, and position: the direct-mount pads (22/23) and the
+        // pad-on-brake pads (20/21) both sit on the bike (the flat row) at the
+        // brake hook; the brakes (18/19) sit on the bike at the bike hook.
+        let expected: [(PartId, PartTypeId, PartId, Position); 6] = [
+            (
+                PartId::from(18),
+                PartTypeId::from_id(1),
+                PartId::from(1),
+                Position::Front,
+            ),
+            (
+                PartId::from(19),
+                PartTypeId::from_id(1),
+                PartId::from(1),
+                Position::Rear,
+            ),
+            (
+                PartId::from(20),
+                PartTypeId::from_id(7),
+                PartId::from(1),
+                Position::Front,
+            ),
+            (
+                PartId::from(21),
+                PartTypeId::from_id(7),
+                PartId::from(1),
+                Position::Rear,
+            ),
+            (
+                PartId::from(22),
+                PartTypeId::from_id(7),
+                PartId::from(7),
+                Position::Front,
+            ),
+            (
+                PartId::from(23),
+                PartTypeId::from_id(7),
+                PartId::from(7),
+                Position::Rear,
+            ),
+        ];
+        for (part_id, hook, gear, position) in expected {
+            let att = snap
+                .attachments
+                .iter()
+                .find(|a| a.part_id == part_id)
+                .unwrap_or_else(|| panic!("part {part_id} must be attached"));
+            assert_eq!(att.hook, hook, "part {part_id} hook");
+            assert_eq!(att.gear, gear, "part {part_id} gear (the flat row)");
+            assert_eq!(
+                att.position,
+                Some(position),
+                "part {part_id} carries an explicit position"
+            );
+        }
+    }
+
+    /// The fixture carries five service plans with their usage-based limit keys
+    /// (km and rides; none day-based) and the snooze on the rear-tire plan.
+    /// Severities are a client-side derivative, so the guard asserts the plan
+    /// fields and the usage data from which they derive, not the severities.
+    #[test]
+    fn snapshot_has_five_plans_with_limit_keys_and_the_snooze() {
+        let snap = fixture();
+        assert_eq!(snap.plans.len(), 5, "the fixture carries five plans");
+        assert!(
+            snap.plans.iter().all(|p| p.days.is_none()),
+            "no day-based limit (it would drift the severity distribution)"
+        );
+        assert!(
+            snap.plans.iter().any(|p| p.km.is_some()),
+            "a km limit is present"
+        );
+        assert!(
+            snap.plans.iter().any(|p| p.rides.is_some()),
+            "a rides limit is present"
+        );
+
+        // The rear-tire plan (part 6) carries the snooze that stretches its
+        // nominally-overdue base limit into the warn band.
+        let rear_tire = snap
+            .plans
+            .iter()
+            .find(|p| p.part == Some(PartId::from(6)))
+            .expect("the rear-tire plan is present");
+        assert_eq!(rear_tire.km, Some(100), "the rear-tire plan's base limit");
+        assert_eq!(
+            rear_tire.snoozes.get(&PartId::from(6)),
+            Some(&0.3),
+            "the rear-tire plan is snoozed"
+        );
+    }
+
+    /// The fixture carries two service logs on the chain, linked by a
+    /// successor chain, both predating the fixture's activities — a
+    /// load-bearing ordering: due-ness counts usage since the latest service,
+    /// so the logs must predate the activities for the chain plan to stay
+    /// overdue.
+    #[test]
+    fn snapshot_has_two_logs_with_a_successor_chain() {
+        let snap = fixture();
+        assert_eq!(
+            snap.services.len(),
+            2,
+            "the fixture carries two service logs"
+        );
+        assert!(
+            snap.services.iter().all(|s| s.part_id == PartId::from(4)),
+            "both logs are on the chain (part 4)"
+        );
+
+        // They form a successor chain: exactly one log (the earlier) carries a
+        // successor pointing at the other (the later, the chain's head).
+        let pred = snap
+            .services
+            .iter()
+            .find(|s| s.successor.is_some())
+            .expect("the chain has a predecessor");
+        let head = snap
+            .services
+            .iter()
+            .find(|s| s.successor.is_none())
+            .expect("the chain has a head");
+        assert_eq!(
+            pred.successor,
+            Some(head.id),
+            "the predecessor points at the successor"
+        );
+        assert!(
+            pred.time < head.time,
+            "the predecessor is earlier than the successor"
+        );
+
+        // Both predate the earliest activity.
+        let earliest_activity = snap
+            .activities
+            .iter()
+            .map(|a| a.start)
+            .min()
+            .expect("the fixture carries activities");
+        assert!(
+            snap.services.iter().all(|s| s.time < earliest_activity),
+            "both logs predate the activities"
+        );
     }
 }

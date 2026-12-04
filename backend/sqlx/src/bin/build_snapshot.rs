@@ -13,12 +13,17 @@
 use sqlx::migrate::MigrateDatabase;
 use std::time::Duration;
 
+use std::collections::HashMap;
+
 use tb_domain::{
-    ActTypeId, Activity, ActivityId, ActivityStore, AttachmentStore, Part, PartId, PartStore,
-    PartTypeId, Session, UsageId, UsageStore, UserId, UserStore, attach_assembly,
+    ActTypeId, Activity, ActivityId, ActivityStore, AttachmentStore, MAX_TIME, OnboardingStatus,
+    Part, PartId, PartStore, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId,
+    ServicePlanStore, ServiceStore, Session, Usage, UsageId, UsageStore, UserId, UserStore,
+    attach_assembly,
 };
 use tb_sqlx::{DbPool, StoreSnapshot};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 /// The scratch database url from the environment (the codegen requires a
 /// scratch Postgres DB, consistent with the `#[ignore]`d sqlx suites).
@@ -126,6 +131,25 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
 
     // Create user 1 (the customer who owns all workshop parts).
     store.user_create("Tenda", "Bike", &None).await?;
+
+    // Demote the fixture user from admin: `user_create` gives the first user
+    // of an empty database the admin seat (spec #905), but the fixture user
+    // is a plain rider — the first-user-is-admin behavior keeps its dedicated
+    // empty-table seam test (`first_user_in_empty_table_is_admin`). A targeted
+    // update, not a domain op: there is no demote operation (out of scope),
+    // and this is test tooling, not a domain rule.
+    sqlx::query("UPDATE users SET is_admin = false WHERE id = 1")
+        .execute(&mut **store)
+        .await
+        .map_err(|err| tb_domain::Error::DatabaseFailure(err.into()))?;
+
+    // Complete the fixture user's onboarding through the existing
+    // onboarding-status update (status: completed): the fixture is a
+    // post-onboarding workshop, and the pending-to-completed transition keeps
+    // its dedicated seam coverage (the onboarding tests mint their own fresh
+    // user).
+    UserStore::update_onboarding_status(&mut store, &UserId::from(1), OnboardingStatus::Completed)
+        .await?;
 
     // ─── Bike A: Main Bike ────────────────────────────────────────────
     let bike_a = Part::create(
@@ -416,6 +440,159 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
 
+    // ─── Brakes and brake pads ────────────────────────────────────────
+    // Bike A's front and rear brakes (positioned, attached to the bike), each
+    // carrying a brake pad (attached to the brake, position inherited); Bike
+    // B's front and rear brake pads attached directly to the bike with
+    // explicit positions (no brake parts — the flat-row direct-mount case);
+    // one spare brake and one spare brake pad, unattached. No type-table
+    // change: the attach op's two-check validation (hook in the type's hooks;
+    // gear type is the type's main or in its hooks) plus the flat-row storage
+    // (ADR-0003) support pad-on-bike out of the box.
+    let fa_brake_a = mk_part(
+        &s,
+        "Front Brake A",
+        "Shimano",
+        "BR-R580",
+        part_type::BRAKE,
+        &mut store,
+    )
+    .await?;
+    let ra_brake_a = mk_part(
+        &s,
+        "Rear Brake A",
+        "Shimano",
+        "BR-R580",
+        part_type::BRAKE,
+        &mut store,
+    )
+    .await?;
+    let fa_pad_a = mk_part(
+        &s,
+        "Front Brake Pad A",
+        "Shimano",
+        "J03C",
+        part_type::BRAKE_PAD,
+        &mut store,
+    )
+    .await?;
+    let ra_pad_a = mk_part(
+        &s,
+        "Rear Brake Pad A",
+        "Shimano",
+        "J03C",
+        part_type::BRAKE_PAD,
+        &mut store,
+    )
+    .await?;
+    let fa_pad_b = mk_part(
+        &s,
+        "Front Brake Pad B",
+        "SRAM",
+        "Centerline",
+        part_type::BRAKE_PAD,
+        &mut store,
+    )
+    .await?;
+    let ra_pad_b = mk_part(
+        &s,
+        "Rear Brake Pad B",
+        "SRAM",
+        "Centerline",
+        part_type::BRAKE_PAD,
+        &mut store,
+    )
+    .await?;
+    let _spare_brake = mk_part(
+        &s,
+        "Spare Brake",
+        "Magura",
+        "HS33",
+        part_type::BRAKE,
+        &mut store,
+    )
+    .await?;
+    let _spare_pad = mk_part(
+        &s,
+        "Spare Brake Pad",
+        "Shimano",
+        "J03C",
+        part_type::BRAKE_PAD,
+        &mut store,
+    )
+    .await?;
+
+    // Bike A's brakes: positioned, attached to the bike.
+    attach_assembly(
+        &s,
+        fa_brake_a.id,
+        ATTACH_TIME,
+        bike_a.id,
+        part_type::BIKE,
+        Some(Position::Front),
+        false,
+        &mut store,
+    )
+    .await?;
+    attach_assembly(
+        &s,
+        ra_brake_a.id,
+        ATTACH_TIME,
+        bike_a.id,
+        part_type::BIKE,
+        Some(Position::Rear),
+        false,
+        &mut store,
+    )
+    .await?;
+    // Bike A's pads: attached to the brake, position inherited from the brake.
+    attach_assembly(
+        &s,
+        fa_pad_a.id,
+        ATTACH_TIME,
+        fa_brake_a.id,
+        part_type::BRAKE,
+        None,
+        false,
+        &mut store,
+    )
+    .await?;
+    attach_assembly(
+        &s,
+        ra_pad_a.id,
+        ATTACH_TIME,
+        ra_brake_a.id,
+        part_type::BRAKE,
+        None,
+        false,
+        &mut store,
+    )
+    .await?;
+    // Bike B's pads: attached directly to the bike with explicit positions
+    // (no brake parts — the flat-row direct-mount case).
+    attach_assembly(
+        &s,
+        fa_pad_b.id,
+        ATTACH_TIME,
+        bike_b.id,
+        part_type::BRAKE,
+        Some(Position::Front),
+        false,
+        &mut store,
+    )
+    .await?;
+    attach_assembly(
+        &s,
+        ra_pad_b.id,
+        ATTACH_TIME,
+        bike_b.id,
+        part_type::BRAKE,
+        Some(Position::Rear),
+        false,
+        &mut store,
+    )
+    .await?;
+
     // ─── Activities on Bike A (for usage calculation) ─────────────────
     // The activity ids are `dev:`-prefixed: the prefix is opaque domain data
     // (see the `snapshot.rs` guard test for why it must not be `strava:`).
@@ -460,6 +637,167 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // Compute usage from activities — populates usages for Bike A + all attached subparts.
     Activity::rescan_all(&mut store).await?;
 
+    // ─── Service plans ────────────────────────────────────────────────
+    // Five plans spanning all due-ness severities, all with usage-based limit
+    // keys (no day-based limits — a days limit's due value is wall-clock-
+    // relative and would drift the severity distribution over time). The limit
+    // values are chosen against the deterministic usage the rescan computes
+    // (the fixture's activities and times are fixed): 125 km and 3 rides for
+    // Bike A's attached parts. The severities (a client-side derivative) are:
+    // the chain plan red (overdue), the front-tire plan yellow (warn), the
+    // front-brake-pad plan green (ok), the generic chain plan green (ok), and
+    // the rear-tire plan nominally overdue but snoozed into the yellow band.
+    let chain_plan = store
+        .serviceplan_create(ServicePlan {
+            id: ServicePlanId::from(Uuid::now_v7()),
+            part: Some(ch_a.id),
+            what: part_type::CHAIN,
+            hook: None,
+            position: None,
+            name: "Chain Replacement".into(),
+            days: None,
+            hours: None,
+            km: Some(100),
+            climb: None,
+            descend: None,
+            rides: None,
+            uid: None,
+            energy: None,
+            snoozes: HashMap::new(),
+        })
+        .await?;
+    let _front_tire_plan = store
+        .serviceplan_create(ServicePlan {
+            id: ServicePlanId::from(Uuid::now_v7()),
+            part: Some(t_a1.id),
+            what: part_type::TIRE,
+            hook: None,
+            position: None,
+            name: "Front Tire".into(),
+            days: None,
+            hours: None,
+            km: Some(130),
+            climb: None,
+            descend: None,
+            rides: None,
+            uid: None,
+            energy: None,
+            snoozes: HashMap::new(),
+        })
+        .await?;
+    let _front_pad_plan = store
+        .serviceplan_create(ServicePlan {
+            id: ServicePlanId::from(Uuid::now_v7()),
+            part: Some(fa_pad_a.id),
+            what: part_type::BRAKE_PAD,
+            hook: None,
+            position: Some(Position::Front),
+            name: "Front Brake Pads".into(),
+            days: None,
+            hours: None,
+            km: Some(1000),
+            climb: None,
+            descend: None,
+            rides: None,
+            uid: None,
+            energy: None,
+            snoozes: HashMap::new(),
+        })
+        .await?;
+    let _generic_chain_plan = store
+        .serviceplan_create(ServicePlan {
+            id: ServicePlanId::from(Uuid::now_v7()),
+            part: None,
+            what: part_type::CHAIN,
+            hook: Some(part_type::BIKE),
+            position: None,
+            name: "Chain Check".into(),
+            days: None,
+            hours: None,
+            km: None,
+            climb: None,
+            descend: None,
+            rides: Some(10),
+            uid: Some(UserId::from(1)),
+            energy: None,
+            snoozes: HashMap::new(),
+        })
+        .await?;
+    // The rear-tire plan: nominally overdue (base limit 100 km < 125 km used)
+    // but snoozed by 0.3, stretching the effective limit to 130 km and the
+    // remaining due into the yellow band (5 km < 6.5 km = 5% of 130). The warn
+    // band keeps the snooze action offered in the UI (re-snoozable) — the
+    // snooze feature's core story.
+    let _rear_tire_plan = store
+        .serviceplan_create(ServicePlan {
+            id: ServicePlanId::from(Uuid::now_v7()),
+            part: Some(t_a2.id),
+            what: part_type::TIRE,
+            hook: None,
+            position: None,
+            name: "Rear Tire".into(),
+            days: None,
+            hours: None,
+            km: Some(100),
+            climb: None,
+            descend: None,
+            rides: None,
+            uid: None,
+            energy: None,
+            snoozes: {
+                let mut m = HashMap::new();
+                m.insert(t_a2.id, 0.3);
+                m
+            },
+        })
+        .await?;
+
+    // ─── Service logs ─────────────────────────────────────────────────
+    // Two service logs on Bike A's chain, linked by a successor chain, both
+    // dated before the fixture's activities — a load-bearing ordering: due-ness
+    // counts usage since the latest service, so the logs must predate the
+    // activities for the chain plan to stay overdue. Each log's usage is the
+    // usage at its service time (zero: no activity precedes it).
+    let service_time_new = base - time::Duration::days(30);
+    let service_time_old = base - time::Duration::days(60);
+    // The newer log first (to get its id for the successor link).
+    let new_usage = Usage {
+        id: UsageId::from(Uuid::now_v7()),
+        ..Default::default()
+    };
+    UsageStore::usages_update(&mut store, std::slice::from_ref(&new_usage)).await?;
+    let service_new = store
+        .service_create(Service {
+            id: ServiceId::from(Uuid::now_v7()),
+            part_id: ch_a.id,
+            time: service_time_new,
+            redone: MAX_TIME,
+            name: "Chain Service".into(),
+            notes: "Replaced the chain".into(),
+            usage: new_usage.id,
+            successor: None,
+            plans: vec![chain_plan.id],
+        })
+        .await?;
+    let old_usage = Usage {
+        id: UsageId::from(Uuid::now_v7()),
+        ..Default::default()
+    };
+    UsageStore::usages_update(&mut store, std::slice::from_ref(&old_usage)).await?;
+    let _service_old = store
+        .service_create(Service {
+            id: ServiceId::from(Uuid::now_v7()),
+            part_id: ch_a.id,
+            time: service_time_old,
+            redone: MAX_TIME,
+            name: "Chain Service".into(),
+            notes: "Replaced the chain".into(),
+            usage: old_usage.id,
+            successor: Some(service_new.id),
+            plans: vec![chain_plan.id],
+        })
+        .await?;
+
     // Read the rows back into a `StoreSnapshot`.
     let user = UserStore::user_get(&mut store, UserId::from(1)).await?;
     let users = vec![user];
@@ -472,10 +810,26 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         attachments.extend(part_atts);
     }
 
-    // Collect usage ids from parts and attachments, then read each.
+    // Read back the service plans (specific per part + generic per user) and
+    // the service logs (per part).
+    let mut plans = vec![];
+    for part in &parts {
+        plans.extend(ServicePlanStore::by_part(&mut store, part.id).await?);
+    }
+    plans.extend(ServicePlanStore::by_user(&mut store, UserId::from(1)).await?);
+
+    let mut services = vec![];
+    for part in &parts {
+        services.extend(ServiceStore::services_by_part(&mut store, part.id).await?);
+    }
+
+    // Collect usage ids from parts, attachments, and services, then read each.
     let mut usage_ids: Vec<UsageId> = parts.iter().map(|p| p.usage).collect();
     for att in &attachments {
         usage_ids.push(att.usage);
+    }
+    for service in &services {
+        usage_ids.push(service.usage);
     }
     usage_ids.sort();
     usage_ids.dedup();
@@ -498,12 +852,16 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         attachments,
         usages,
         activities,
+        plans,
+        services,
     };
     snap.users.sort_by_key(|u| i32::from(u.id));
     snap.parts.sort_by_key(|p| p.id);
     snap.attachments.sort_by_key(|a| (a.part_id, a.attached));
     snap.usages.sort_by_key(|u| u.id);
     snap.activities.sort_by_key(|a| a.id.clone());
+    snap.plans.sort_by_key(|p| Uuid::from(p.id));
+    snap.services.sort_by_key(|s| Uuid::from(s.id));
     Ok(snap)
 }
 
@@ -516,6 +874,8 @@ mod part_type {
     pub const TIRE: PartTypeId = PartTypeId::from_id(3);
     pub const CHAIN: PartTypeId = PartTypeId::from_id(4);
     pub const REAR_WHEEL: PartTypeId = PartTypeId::from_id(5);
+    pub const BRAKE_PAD: PartTypeId = PartTypeId::from_id(6);
+    pub const BRAKE: PartTypeId = PartTypeId::from_id(7);
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -533,14 +893,35 @@ async fn main() -> anyhow::Result<()> {
     let pg_pool = sqlx::PgPool::connect(&url).await?;
     let pool = DbPool::new(pg_pool).await?;
 
+    // Pin the identity sequences at 1 (a committed step before the workshop
+    // build): the initial schema restarts `parts_id_seq` at 300 for real
+    // (non-fixture) data, but the fixture's canonical sequence mints the
+    // reserved ids 1–17 and new parts continue from 18. Restarting both
+    // sequences at 1 aligns the generator with that design, so a rebuild
+    // keeps the fixture's part/user ids and the diff shows only intentional
+    // content changes (the fresh v7 UUIDs are the only churn — nothing
+    // couples to fixture UUIDs).
+    {
+        let mut conn = pool.begin().await?;
+        sqlx::query("ALTER SEQUENCE parts_id_seq RESTART WITH 1")
+            .execute(&mut **conn)
+            .await?;
+        sqlx::query("ALTER SEQUENCE users_id_seq RESTART WITH 1")
+            .execute(&mut **conn)
+            .await?;
+        conn.commit().await?;
+    }
+
     let snap = build_workshop_snapshot(&pool).await?;
 
     println!(
-        "Parts: {}, attachments: {}, usages: {}, activities: {}",
+        "Parts: {}, attachments: {}, usages: {}, activities: {}, plans: {}, services: {}",
         snap.parts.len(),
         snap.attachments.len(),
         snap.usages.len(),
-        snap.activities.len()
+        snap.activities.len(),
+        snap.plans.len(),
+        snap.services.len()
     );
 
     let json = serde_json::to_string_pretty(&snap)?;

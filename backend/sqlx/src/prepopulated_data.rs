@@ -12,7 +12,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "firstname": "Tenda",
       "avatar": null,
       "is_admin": false,
-      "onboarding_status": "pending"
+      "onboarding_status": "completed"
     }
   ],
   "parts": [
@@ -26,7 +26,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2022-11-14T22:00:00Z",
       "last_used": "2023-05-19T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-9308156a4379",
+      "usage": "01a23e58-da99-70bc-9625-f2cffc53f66c",
       "source": null,
       "shop": null
     },
@@ -40,7 +40,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-931309886fa1",
+      "usage": "01a23e58-da99-70bc-9625-f2d05b58c94a",
       "source": null,
       "shop": null
     },
@@ -54,7 +54,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-932b2c49c00a",
+      "usage": "01a23e58-da9a-738c-a90c-e3aae1d02fec",
       "source": null,
       "shop": null
     },
@@ -68,7 +68,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-93361f58866d",
+      "usage": "01a23e58-da9a-738c-a90c-e3ab1cb03850",
       "source": null,
       "shop": null
     },
@@ -82,7 +82,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-934ae2196cca",
+      "usage": "01a23e58-da9a-738c-a90c-e3acf42e06cc",
       "source": null,
       "shop": null
     },
@@ -96,7 +96,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3570-7d83-b2b2-935365a98c46",
+      "usage": "01a23e58-da9a-738c-a90c-e3aded3f3f52",
       "source": null,
       "shop": null
     },
@@ -110,7 +110,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2022-11-14T22:00:00Z",
       "last_used": "2022-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-fee0fa984276",
+      "usage": "01a23e58-daa6-76c5-b8cc-b42572d2bbb6",
       "source": null,
       "shop": null
     },
@@ -124,7 +124,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-fef7a8a35436",
+      "usage": "01a23e58-daa6-76c5-b8cc-b426d31b3a3c",
       "source": null,
       "shop": null
     },
@@ -138,7 +138,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff0550db33b7",
+      "usage": "01a23e58-daa6-76c5-b8cc-b42762ec07c4",
       "source": null,
       "shop": null
     },
@@ -152,7 +152,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff1eb617d2d1",
+      "usage": "01a23e58-daa6-76c5-b8cc-b428533d0579",
       "source": null,
       "shop": null
     },
@@ -166,7 +166,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff2d8828accf",
+      "usage": "01a23e58-daa6-76c5-b8cc-b42991462c11",
       "source": null,
       "shop": null
     },
@@ -180,7 +180,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ff39cf4923c8",
+      "usage": "01a23e58-daa6-76c5-b8cc-b42a16a49b3b",
       "source": null,
       "shop": null
     },
@@ -194,7 +194,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-ffe8ff782328",
+      "usage": "01a23e58-dab2-7268-8fb7-cd7158698f5e",
       "source": null,
       "shop": null
     },
@@ -208,7 +208,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-8499-fff6116d6ab3",
+      "usage": "01a23e58-dab3-77c4-97b8-c16797b821a9",
       "source": null,
       "shop": null
     },
@@ -222,7 +222,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-849a-000b1c5f6a63",
+      "usage": "01a23e58-dab3-77c4-97b8-c16820d652ef",
       "source": null,
       "shop": null
     },
@@ -236,7 +236,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-849a-001513a91707",
+      "usage": "01a23e58-dab3-77c4-97b8-c16965f33252",
       "source": null,
       "shop": null
     },
@@ -250,7 +250,119 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a0bb12-3571-7d42-849a-002c7fe2ef8e",
+      "usage": "01a23e58-dab3-77c4-97b8-c16a52ccb6a3",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 18,
+      "owner": 1,
+      "what": 7,
+      "name": "Front Brake A",
+      "vendor": "Shimano",
+      "model": "BR-R580",
+      "purchase": "2023-01-01T00:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab5-76e4-8244-a11755b0d9df",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 19,
+      "owner": 1,
+      "what": 7,
+      "name": "Rear Brake A",
+      "vendor": "Shimano",
+      "model": "BR-R580",
+      "purchase": "2023-01-01T00:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab5-76e4-8244-a1188217f168",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 20,
+      "owner": 1,
+      "what": 6,
+      "name": "Front Brake Pad A",
+      "vendor": "Shimano",
+      "model": "J03C",
+      "purchase": "2023-01-01T00:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab5-76e4-8244-a119fcfeafa2",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 21,
+      "owner": 1,
+      "what": 6,
+      "name": "Rear Brake Pad A",
+      "vendor": "Shimano",
+      "model": "J03C",
+      "purchase": "2023-01-01T00:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab6-713e-9ecc-8d2145703684",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 22,
+      "owner": 1,
+      "what": 6,
+      "name": "Front Brake Pad B",
+      "vendor": "SRAM",
+      "model": "Centerline",
+      "purchase": "2023-01-01T00:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab6-713e-9ecc-8d22da6dbe3d",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 23,
+      "owner": 1,
+      "what": 6,
+      "name": "Rear Brake Pad B",
+      "vendor": "SRAM",
+      "model": "Centerline",
+      "purchase": "2023-01-01T00:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab6-713e-9ecc-8d2335d9b8c8",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 24,
+      "owner": 1,
+      "what": 7,
+      "name": "Spare Brake",
+      "vendor": "Magura",
+      "model": "HS33",
+      "purchase": "2023-11-14T22:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab6-713e-9ecc-8d246262b1e9",
+      "source": null,
+      "shop": null
+    },
+    {
+      "id": 25,
+      "owner": 1,
+      "what": 6,
+      "name": "Spare Brake Pad",
+      "vendor": "Shimano",
+      "model": "J03C",
+      "purchase": "2023-11-14T22:00:00Z",
+      "last_used": "2023-11-14T22:00:00Z",
+      "disposed_at": null,
+      "usage": "01a23e58-dab6-713e-9ecc-8d2578d213b8",
       "source": null,
       "shop": null
     }
@@ -261,93 +373,158 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "attached": "2023-01-01T00:00:00Z",
       "gear": 1,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3570-7d83-b2b2-9372c8c30395"
+      "usage": "01a23e58-da9d-7190-bb7e-526484da48d6"
     },
     {
       "part_id": 3,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 1,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3570-7d83-b2b2-939fd1656828"
+      "usage": "01a23e58-daa0-77fb-8782-9f46bc83267e"
     },
     {
       "part_id": 4,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 1,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3570-7d83-b2b2-93b48e8c159d"
+      "usage": "01a23e58-daa2-7538-a98c-7a7815227db0"
     },
     {
       "part_id": 5,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 1,
       "hook": 2,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-feb96957a6ea"
+      "usage": "01a23e58-daa3-7249-93ae-59acddf2215f"
     },
     {
       "part_id": 6,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 1,
       "hook": 5,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-fed693a2d32e"
+      "usage": "01a23e58-daa5-75d6-8585-77043b7e323a"
     },
     {
       "part_id": 8,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 7,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ff50396f698b"
+      "usage": "01a23e58-daa8-7022-9bbd-78cd23d6f4fb"
     },
     {
       "part_id": 9,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 7,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ff7173f39984"
+      "usage": "01a23e58-daaa-762b-80fa-3fd0650fae5d"
     },
     {
       "part_id": 10,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 7,
       "hook": 1,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ff9dadf1f7db"
+      "usage": "01a23e58-daad-7304-a0b3-97dab5d4045c"
     },
     {
       "part_id": 11,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 7,
       "hook": 2,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ffb0567d38c6"
+      "usage": "01a23e58-daaf-779b-b133-9534d6cba141"
     },
     {
       "part_id": 12,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 7,
       "hook": 5,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-8499-ffdc9695830e"
+      "usage": "01a23e58-dab1-75ee-bcdd-d3fdf9e073d9"
     },
     {
       "part_id": 17,
       "attached": "2023-01-01T00:00:00Z",
       "gear": 16,
       "hook": 2,
+      "position": null,
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a0bb12-3571-7d42-849a-004ab16c5751"
+      "usage": "01a23e58-dab4-7542-8aa8-04048bc025aa"
+    },
+    {
+      "part_id": 18,
+      "attached": "2023-01-01T00:00:00Z",
+      "gear": 1,
+      "hook": 1,
+      "position": "front",
+      "detached": "9100-01-01T00:00:00Z",
+      "usage": "01a23e58-dab7-7472-ab0d-1a8652a21e4d"
+    },
+    {
+      "part_id": 19,
+      "attached": "2023-01-01T00:00:00Z",
+      "gear": 1,
+      "hook": 1,
+      "position": "rear",
+      "detached": "9100-01-01T00:00:00Z",
+      "usage": "01a23e58-daba-73fa-9120-2950ccd50c3b"
+    },
+    {
+      "part_id": 20,
+      "attached": "2023-01-01T00:00:00Z",
+      "gear": 1,
+      "hook": 7,
+      "position": "front",
+      "detached": "9100-01-01T00:00:00Z",
+      "usage": "01a23e58-dabd-742a-a752-4e0cb7e7a2c7"
+    },
+    {
+      "part_id": 21,
+      "attached": "2023-01-01T00:00:00Z",
+      "gear": 1,
+      "hook": 7,
+      "position": "rear",
+      "detached": "9100-01-01T00:00:00Z",
+      "usage": "01a23e58-dabf-735b-bbac-133a37a42ed0"
+    },
+    {
+      "part_id": 22,
+      "attached": "2023-01-01T00:00:00Z",
+      "gear": 7,
+      "hook": 7,
+      "position": "front",
+      "detached": "9100-01-01T00:00:00Z",
+      "usage": "01a23e58-dac1-74da-b79c-66afded6b4f8"
+    },
+    {
+      "part_id": 23,
+      "attached": "2023-01-01T00:00:00Z",
+      "gear": 7,
+      "hook": 7,
+      "position": "rear",
+      "detached": "9100-01-01T00:00:00Z",
+      "usage": "01a23e58-dac3-72c2-a65c-9affd2bce387"
     }
   ],
   "usages": [
     {
-      "id": "01a0bb12-3570-7d83-b2b2-9308156a4379",
+      "id": "01a23e58-da99-70bc-9625-f2cffc53f66c",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -356,7 +533,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-931309886fa1",
+      "id": "01a23e58-da99-70bc-9625-f2d05b58c94a",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -365,7 +542,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-932b2c49c00a",
+      "id": "01a23e58-da9a-738c-a90c-e3aae1d02fec",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -374,7 +551,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-93361f58866d",
+      "id": "01a23e58-da9a-738c-a90c-e3ab1cb03850",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -383,7 +560,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-934ae2196cca",
+      "id": "01a23e58-da9a-738c-a90c-e3acf42e06cc",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -392,7 +569,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-935365a98c46",
+      "id": "01a23e58-da9a-738c-a90c-e3aded3f3f52",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -401,7 +578,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-9372c8c30395",
+      "id": "01a23e58-da9d-7190-bb7e-526484da48d6",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -410,7 +587,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-939fd1656828",
+      "id": "01a23e58-daa0-77fb-8782-9f46bc83267e",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -419,7 +596,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3570-7d83-b2b2-93b48e8c159d",
+      "id": "01a23e58-daa2-7538-a98c-7a7815227db0",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -428,7 +605,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3571-7d42-8499-feb96957a6ea",
+      "id": "01a23e58-daa3-7249-93ae-59acddf2215f",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -437,13 +614,103 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a0bb12-3571-7d42-8499-fed693a2d32e",
+      "id": "01a23e58-daa5-75d6-8585-77043b7e323a",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
       "descend": 1100,
       "energy": 1500,
       "count": 3
+    },
+    {
+      "id": "01a23e58-dab5-76e4-8244-a11755b0d9df",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-dab5-76e4-8244-a1188217f168",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-dab5-76e4-8244-a119fcfeafa2",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-dab6-713e-9ecc-8d2145703684",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-dab7-7472-ab0d-1a8652a21e4d",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-daba-73fa-9120-2950ccd50c3b",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-dabd-742a-a752-4e0cb7e7a2c7",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-dabf-735b-bbac-133a37a42ed0",
+      "time": 8025,
+      "distance": 125000,
+      "climb": 1100,
+      "descend": 1100,
+      "energy": 1500,
+      "count": 3
+    },
+    {
+      "id": "01a23e58-daed-705c-9b77-3021a5b02d1e",
+      "time": 0,
+      "distance": 0,
+      "climb": 0,
+      "descend": 0,
+      "energy": 0,
+      "count": 0
+    },
+    {
+      "id": "01a23e58-daee-72fb-9d47-8b099a766ed2",
+      "time": 0,
+      "distance": 0,
+      "climb": 0,
+      "descend": 0,
+      "energy": 0,
+      "count": 0
     }
   ],
   "activities": [
@@ -494,6 +761,123 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "device_name": null,
       "external_id": null
+    }
+  ],
+  "plans": [
+    {
+      "id": "01a23e58-daec-758a-94e1-b1c484e38295",
+      "part": 4,
+      "what": 4,
+      "hook": null,
+      "position": null,
+      "name": "Chain Replacement",
+      "days": null,
+      "hours": null,
+      "km": 100,
+      "climb": null,
+      "descend": null,
+      "rides": null,
+      "uid": null,
+      "kJ": null,
+      "snoozes": {}
+    },
+    {
+      "id": "01a23e58-daed-705c-9b77-301d7de6b37d",
+      "part": 5,
+      "what": 3,
+      "hook": null,
+      "position": null,
+      "name": "Front Tire",
+      "days": null,
+      "hours": null,
+      "km": 130,
+      "climb": null,
+      "descend": null,
+      "rides": null,
+      "uid": null,
+      "kJ": null,
+      "snoozes": {}
+    },
+    {
+      "id": "01a23e58-daed-705c-9b77-301e0a84e8c7",
+      "part": 20,
+      "what": 6,
+      "hook": null,
+      "position": "front",
+      "name": "Front Brake Pads",
+      "days": null,
+      "hours": null,
+      "km": 1000,
+      "climb": null,
+      "descend": null,
+      "rides": null,
+      "uid": null,
+      "kJ": null,
+      "snoozes": {}
+    },
+    {
+      "id": "01a23e58-daed-705c-9b77-301f98d556b9",
+      "part": null,
+      "what": 4,
+      "hook": 1,
+      "position": null,
+      "name": "Chain Check",
+      "days": null,
+      "hours": null,
+      "km": null,
+      "climb": null,
+      "descend": null,
+      "rides": 10,
+      "uid": 1,
+      "kJ": null,
+      "snoozes": {}
+    },
+    {
+      "id": "01a23e58-daed-705c-9b77-3020542dc42d",
+      "part": 6,
+      "what": 3,
+      "hook": null,
+      "position": null,
+      "name": "Rear Tire",
+      "days": null,
+      "hours": null,
+      "km": 100,
+      "climb": null,
+      "descend": null,
+      "rides": null,
+      "uid": null,
+      "kJ": null,
+      "snoozes": {
+        "6": 0.3
+      }
+    }
+  ],
+  "services": [
+    {
+      "id": "01a23e58-daed-705c-9b77-30228fd92dc9",
+      "part_id": 4,
+      "time": "2023-04-18T22:13:20Z",
+      "redone": "9100-01-01T00:00:00Z",
+      "name": "Chain Service",
+      "notes": "Replaced the chain",
+      "usage": "01a23e58-daed-705c-9b77-3021a5b02d1e",
+      "successor": null,
+      "plans": [
+        "01a23e58-daec-758a-94e1-b1c484e38295"
+      ]
+    },
+    {
+      "id": "01a23e58-daee-72fb-9d47-8b0a3769677d",
+      "part_id": 4,
+      "time": "2023-03-19T22:13:20Z",
+      "redone": "9100-01-01T00:00:00Z",
+      "name": "Chain Service",
+      "notes": "Replaced the chain",
+      "usage": "01a23e58-daee-72fb-9d47-8b099a766ed2",
+      "successor": "01a23e58-daed-705c-9b77-30228fd92dc9",
+      "plans": [
+        "01a23e58-daec-758a-94e1-b1c484e38295"
+      ]
     }
   ]
 }"#;

@@ -74,6 +74,20 @@ _Avoid_: file
 The front/rear place a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different position. A property of the mounting, not the part: a positioned type declares which positions it can occupy, and its attachments carry one of them.
 _Avoid_: hook (the mount point, expressed as a type), prefix (the client's legacy word for it)
 
+### Service
+
+**service plan**:
+The rule for when a part — or a type of part across a user's gear — is due for service, stated as one or more usage-based limit keys (km, rides, hours, climb, descend, energy, days). It is due when the part's usage since its last service exceeds a limit. It can be **snoozed**: a per-part fraction that stretches the effective limit to postpone due-ness without work.
+_Avoid_: schedule, reminder, maintenance rule
+
+**service log**:
+A record of one service performed on a part: when, a name, and notes. The logs on a part form a successor chain (each log points at the next service), and due-ness counts usage since the latest one.
+_Avoid_: maintenance record, work order, service entry
+
+**due-ness**:
+A plan's computed state for a part: how close the part is to the plan's limits, from its usage since the last service. A client-side derivative (not stored) that yields a severity — alert (overdue), warn (within 5% of a limit), ok.
+_Avoid_: severity (the display state it yields), status, deadline
+
 ### Session
 
 **acting session**:
