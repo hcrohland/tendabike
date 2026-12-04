@@ -93,31 +93,6 @@ async fn mk_part(
     .await
 }
 
-/// Attach a part to a gear at a hook with the fixture's fixed attach time
-/// (never detached, no subpart reattach) — the canonical sequence's
-/// attachment shape.
-async fn attach(
-    session: &dyn Session,
-    part: PartId,
-    gear: PartId,
-    hook: PartTypeId,
-    position: Option<Position>,
-    store: &mut tb_sqlx::SqlxConn<'_>,
-) -> tb_domain::TbResult<()> {
-    attach_assembly(
-        session,
-        part,
-        ATTACH_TIME,
-        gear,
-        hook,
-        position,
-        false,
-        store,
-    )
-    .await
-    .map(|_| ())
-}
-
 #[allow(clippy::too_many_arguments)]
 fn mk_activity(
     id: ActivityId,
@@ -186,6 +161,21 @@ fn mk_plan(
 async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnapshot> {
     let mut store = pool.begin().await?;
     let s = TestSession;
+
+    // Attach a part to a gear at a hook with the fixture's fixed attach time
+    // (never detached, no subpart reattach) — the canonical sequence's
+    // attachment shape. An async closure: it captures the session, and the
+    // store is its only per-call parameter — the store is used directly
+    // between attach calls, so it cannot be captured.
+    let attach = async |part: PartId,
+                        gear: PartId,
+                        hook: PartTypeId,
+                        position: Option<Position>,
+                        store: &mut tb_sqlx::SqlxConn<'_>| {
+        attach_assembly(&s, part, ATTACH_TIME, gear, hook, position, false, store)
+            .await
+            .map(|_| ())
+    };
 
     // Create user 1 (the customer who owns all workshop parts).
     store.user_create("Tenda", "Bike", &None).await?;
@@ -268,27 +258,11 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
 
-    attach(&s, fw_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
-    attach(&s, rw_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
-    attach(&s, ch_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
-    attach(
-        &s,
-        t_a1.id,
-        bike_a.id,
-        part_type::FRONT_WHEEL,
-        None,
-        &mut store,
-    )
-    .await?;
-    attach(
-        &s,
-        t_a2.id,
-        bike_a.id,
-        part_type::REAR_WHEEL,
-        None,
-        &mut store,
-    )
-    .await?;
+    attach(fw_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
+    attach(rw_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
+    attach(ch_a.id, bike_a.id, part_type::BIKE, None, &mut store).await?;
+    attach(t_a1.id, bike_a.id, part_type::FRONT_WHEEL, None, &mut store).await?;
+    attach(t_a2.id, bike_a.id, part_type::REAR_WHEEL, None, &mut store).await?;
 
     // ─── Bike B: Road Bike ────────────────────────────────────────────
     let bike_b = Part::create(
@@ -349,27 +323,11 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
 
-    attach(&s, fw_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
-    attach(&s, rw_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
-    attach(&s, ch_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
-    attach(
-        &s,
-        t_b1.id,
-        bike_b.id,
-        part_type::FRONT_WHEEL,
-        None,
-        &mut store,
-    )
-    .await?;
-    attach(
-        &s,
-        t_b2.id,
-        bike_b.id,
-        part_type::REAR_WHEEL,
-        None,
-        &mut store,
-    )
-    .await?;
+    attach(fw_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
+    attach(rw_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
+    attach(ch_b.id, bike_b.id, part_type::BIKE, None, &mut store).await?;
+    attach(t_b1.id, bike_b.id, part_type::FRONT_WHEEL, None, &mut store).await?;
+    attach(t_b2.id, bike_b.id, part_type::REAR_WHEEL, None, &mut store).await?;
 
     // ─── Spares (loose; the spare wheel is not mounted, just carries its tire) ───
     let _sc1 = mk_part(
@@ -418,7 +376,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         &mut store,
     )
     .await?;
-    attach(&s, st2.id, sw.id, part_type::FRONT_WHEEL, None, &mut store).await?;
+    attach(st2.id, sw.id, part_type::FRONT_WHEEL, None, &mut store).await?;
 
     // ─── Brakes and brake pads ────────────────────────────────────────
     // Bike A's front and rear brakes (positioned, attached to the bike), each
@@ -504,7 +462,6 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
 
     // Bike A's brakes: positioned, attached to the bike.
     attach(
-        &s,
         fa_brake_a.id,
         bike_a.id,
         part_type::BIKE,
@@ -513,7 +470,6 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
     attach(
-        &s,
         ra_brake_a.id,
         bike_a.id,
         part_type::BIKE,
@@ -523,7 +479,6 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     .await?;
     // Bike A's pads: attached to the brake, position inherited from the brake.
     attach(
-        &s,
         fa_pad_a.id,
         fa_brake_a.id,
         part_type::BRAKE,
@@ -532,7 +487,6 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
     attach(
-        &s,
         ra_pad_a.id,
         ra_brake_a.id,
         part_type::BRAKE,
@@ -543,7 +497,6 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // Bike B's pads: attached directly to the bike with explicit positions
     // (no brake parts — the flat-row direct-mount case).
     attach(
-        &s,
         fa_pad_b.id,
         bike_b.id,
         part_type::BRAKE,
@@ -552,7 +505,6 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
     attach(
-        &s,
         ra_pad_b.id,
         bike_b.id,
         part_type::BRAKE,

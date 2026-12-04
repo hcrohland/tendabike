@@ -81,7 +81,7 @@ The rule for when a part — or a type of part across a user's gear — is due f
 _Avoid_: schedule, reminder, maintenance rule
 
 **service log**:
-A record of one service performed on a part: when, a name, and notes. The logs on a part form a successor chain (each log points at the next service), and due-ness counts usage since the latest one.
+A record of one service performed on a part: when, a name, and notes. The logs on a part can form a successor chain (a later log succeeds an earlier one via the successor link), and due-ness counts usage since the latest one.
 _Avoid_: maintenance record, work order, service entry
 
 **due-ness**:
