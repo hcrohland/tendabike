@@ -136,6 +136,9 @@ fn blank_dev_credentials(config: &mut tb_provider::ProviderConfig) -> Vec<&str> 
     ignored
 }
 
+/// The web router over the app state: every route (including the dev-login
+/// route, nested at `/dev` by the `dev` feature) is mounted on the shared
+/// `AppState`.
 fn routes(app_state: AppState, static_path: Option<std::path::PathBuf>) -> Router {
     let mut router = Router::new()
         .nest("/api", domain::router())
@@ -143,8 +146,14 @@ fn routes(app_state: AppState, static_path: Option<std::path::PathBuf>) -> Route
         .nest("/source", source::router())
         .route("/logout", get(oauth_common::logout))
         .nest(Provider::Strava.route_prefix().as_str(), strava::router())
-        .nest(Provider::Icu.route_prefix().as_str(), icu::router())
-        .with_state(app_state);
+        .nest(Provider::Icu.route_prefix().as_str(), icu::router());
+
+    #[cfg(feature = "dev")]
+    {
+        // The dev-login route (the dev build runs offline unconditionally);
+        // absent from any production build.
+        router = router.nest("/dev", dev::router());
+    }
 
     if let Some(path) = static_path {
         let fallback_file = path.join("200.html");
@@ -156,7 +165,7 @@ fn routes(app_state: AppState, static_path: Option<std::path::PathBuf>) -> Route
             .fallback_service(static_service);
     }
 
-    router
+    router.with_state(app_state)
 }
 
 pub async fn start(
@@ -233,14 +242,6 @@ pub async fn start(
         .parse()
         .unwrap_or_else(|_| panic!("BIND_ADDR '{}' could not be parsed", config.bind_addr));
 
-    // The dev-login route (`dev` feature): it seeds the
-    // canonical fixture and mints a session over the `DbPool`, so build one
-    // here (the migrations are idempotent — the caller already ran them).
-    #[cfg(feature = "dev")]
-    let dev_pool = dev::DbPool::new(pool.clone())
-        .await
-        .context("Dev-login pool migration")?;
-
     // The web layer chose a `PostgresStore` for its sessions, so the
     // caller hands over the postgres connection — the same pool the
     // service API's registry was built from.
@@ -264,11 +265,6 @@ pub async fn start(
         .with_secure(false);
 
     let app = routes(app_state, Some(path));
-
-    // The dev-login route (`dev` feature): mounted at `/dev` (the dev build
-    // runs offline unconditionally). Absent from any production build.
-    #[cfg(feature = "dev")]
-    let app = app.nest("/dev", dev::router(dev_pool));
 
     let app = app
         .layer(tower_http::trace::TraceLayer::new_for_http())

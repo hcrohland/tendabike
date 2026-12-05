@@ -19,14 +19,26 @@ is written into the repo, and no real provider credentials are needed.
    — without it, sqlx prompts for confirmation and fails. Done when: the
    last line reads `Applied …`.
 
-2. **Build the backend with the dev feature.** From the repo root:
+2. **Populate the dev database.** From the repo root:
+
+   ```bash
+   DATABASE_URL=postgres://tendabike@localhost/tendabike_dev cargo run -p tb_sqlx --bin db-populate
+   ```
+
+   Loads the canonical fixture (the dev user, id 1, with the workshop's data
+   and the `strava_users` row that makes the provider resolve) into the
+   database — the step 1 reset is what makes it an empty database. The load
+   is not conflict-safe, so a re-run over a populated database fails loudly
+   (reset first). Done when: it reports the fixture loaded.
+
+3. **Build the backend with the dev feature.** From the repo root:
    `cargo build --features dev`. The binary is `target/debug/tendabike` — the
    Cargo workspace root is the repo root, not `backend/`. The `dev` feature
-   compiles the `GET /dev/login` route (the offline dev login, step 5) and
+   compiles the `GET /dev/login` route (the offline dev login, step 6) and
    forces the provider layer's enabled set empty — the dev build runs
    offline unconditionally.
 
-3. **Run the backend** (in the background). Provider credentials are
+4. **Run the backend** (in the background). Provider credentials are
    optional — the dev build runs offline unconditionally (configured
    credentials are ignored, named in a startup warning):
 
@@ -42,7 +54,7 @@ is written into the repo, and no real provider credentials are needed.
    needs. `STATIC_WWW` may be any existing directory; Vite serves the
    frontend. Done when: `curl -s localhost:8000/api/providers` returns `[]`.
 
-4. **Run the dev server** (in the background). From the repo root:
+5. **Run the dev server** (in the background). From the repo root:
    `npm run dev`. Vite proxies `/api`, `/strava`, `/icu`, `/source`, and
    `/dev` to `:8000`. Its log floods with paraglide HMR reload lines — grep
    for
@@ -50,12 +62,16 @@ is written into the repo, and no real provider credentials are needed.
    outside the container, set `HOST=0.0.0.0` (it defaults to `127.0.0.1`).
    Done when: `curl -s localhost:5173/about` returns 200.
 
-5. **Authenticate via the dev login.** `GET /dev/login` mints a session for
-   the dev user (id 1), seeding the canonical workshop's data on first use,
-   and redirects to `/`. In a browser, visit `http://localhost:5173/dev/login`
-   (the Vite proxy forwards it to the backend). In Playwright,
-   `page.goto(BASE + "/dev/login")` — the `Set-Cookie` + redirect handle the
-   session, no manual cookie. Append `?admin=1` for an admin session. Done
+6. **Authenticate via the dev login.** `GET /dev/login` mints a session for
+   the dev user (id 1) and redirects to `/`. The dev user and its data
+   exist because of step 2 (the `db-populate` prep step) — on an
+   unpopulated database the route is a `409` whose body names the command.
+   In a browser, visit `http://localhost:5173/dev/login` (the Vite proxy
+   forwards it to the backend). In Playwright, `page.goto(BASE +
+"/dev/login")` — the `Set-Cookie` + redirect handle the session, no
+   manual cookie (a Playwright setup script should run the step 2
+   `db-populate` command first). Append `?admin=1` for an admin session.
+   Done
    when: `curl -s -c /tmp/cj localhost:5173/dev/login` follows to `/` and
    `curl -s -b /tmp/cj localhost:5173/api/user` returns the dev user.
 
@@ -65,7 +81,7 @@ is written into the repo, and no real provider credentials are needed.
    `/api/attachment/attach`. Paths carry no trailing slash (the slash
    variant 405s).
 
-6. **Drive it with Playwright.** Playwright is installed globally
+7. **Drive it with Playwright.** Playwright is installed globally
    (`/usr/lib/node_modules`), which ESM scripts outside the repo cannot
    resolve. Symlink it next to the script, then run the script with
    `import { chromium } from "playwright"`:

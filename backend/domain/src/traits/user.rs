@@ -62,6 +62,18 @@ pub trait UserStore {
     /// Returns a `Result` containing 1 or an error if the operation fails.
     async fn user_delete(&mut self, user: &UserId) -> TbResult<usize>;
 
+    /// Sets the user's admin flag.
+    ///
+    /// # Arguments
+    ///
+    /// * `uid` - The ID of the user to update.
+    /// * `is_admin` - The new admin flag value.
+    ///
+    /// # Returns
+    ///
+    /// Returns a `Result` containing the updated user or an error if the operation fails.
+    async fn user_setadmin(&mut self, uid: &UserId, is_admin: bool) -> TbResult<User>;
+
     /// Updates the onboarding status for a user
     ///
     /// # Arguments
