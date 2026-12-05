@@ -34,9 +34,9 @@ To verify your changes: run the two gate calls below (the offline suites, then t
 The `#[ignore]`d seam suites in `tb_sqlx` need `SCRATCH_DATABASE_URL` (a real Postgres) to run; if it's set, the two calls together run the full suite locally, as in CI.
 
 ```bash
-SQLX_OFFLINE=true cargo test > /tmp/t.log 2>&1                # offline suites; grep the file
-SQLX_OFFLINE=true cargo test -- --ignored > /tmp/t.log 2>&1   # the #[ignore]d seam suites; grep the file
-SQLX_OFFLINE=true cargo test -p tb_<crate> > /tmp/t.log 2>&1  # one crate's DB-free suites
+SQLX_OFFLINE=true cargo test > /tmp/t.log 2>&1                          # offline suites; grep the file
+SQLX_OFFLINE=true cargo test -p tb_sqlx -- --ignored > /tmp/t.log 2>&1 # the #[ignore]d seam suites; grep the file
+SQLX_OFFLINE=true cargo test -p tb_<crate> > /tmp/t.log 2>&1           # one crate's DB-free suites
 ```
 
 A format-only change (`cargo fmt`) is behaviour-preserving: `cargo check` is the sufficient gate — no need to re-run the full behavioral suite (the seam takes ~8s).
