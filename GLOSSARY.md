@@ -72,7 +72,7 @@ A part mounted at a slot of a gear, over a span of time. It is the part's place 
 _Avoid_: file
 
 **position**:
-The mount point — front, rear, or single — a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different slot. A property of the mounting, not the part: every type declares the set of slots it can occupy, and every attachment of it carries one of them.
+The mount point — front, rear, or single — a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different slot. A property of the mounting, not the part: every non-gear type declares the set of slots it can occupy, and every attachment of it carries one of them. A gear type is a top-level category, never attached to anything, and declares no slot set.
 _Avoid_: prefix (the client's legacy word for it)
 
 ### Service

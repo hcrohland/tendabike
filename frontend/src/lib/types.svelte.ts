@@ -36,8 +36,9 @@ export class Type {
   // the group for the setup wizard
   group?: string;
   // the slots this type's parts can occupy (e.g. ["front", "rear"]);
-  // empty when the wire carries none — every registry type declares its
-  // slots: a part's attachment row always carries one of them
+  // empty for a gear type (a top-level category, never attached to
+  // anything) — every other registry type declares its slots: a part's
+  // attachment row always carries one of them
   positions: Position[];
   // the activity types this type can use
   acts: ActType[];

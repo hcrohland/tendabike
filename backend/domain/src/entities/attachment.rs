@@ -554,10 +554,11 @@ pub async fn attach_assembly(
                 .unwrap_or_else(|_| format!("unknown type {geartypeid}"))
         )));
     };
-    // Slot resolution: every type declares its slot set, and every row
-    // carries a slot. An explicit slot must be in the type's set; an omitted
-    // slot is inherited from the gear's row, else from the gear type's single
-    // slot; a gear row occupying a conflicting slot rejects the attach.
+    // Slot resolution: every non-gear type declares its slot set, and every
+    // row carries a slot. An explicit slot must be in the type's set; an
+    // omitted slot is inherited from the gear's row, else from the gear type
+    // (a gear type carries no slot set: a top-level gear sits at the single
+    // slot); a gear row occupying a conflicting slot rejects the attach.
     let gear_row = store.attachment_get_by_part_and_time(gear, time).await?;
     let position = match position {
         Some(p) if parttype.positions.contains(&p) => p,
@@ -573,7 +574,11 @@ pub async fn attach_assembly(
                 .map(|row| row.position)
                 .or_else(|| {
                     let geartype = geartypeid.get().ok()?;
-                    (geartype.positions.len() == 1).then(|| geartype.positions[0])
+                    match geartype.positions.len() {
+                        0 => Some(Position::Single),
+                        1 => Some(geartype.positions[0]),
+                        _ => None,
+                    }
                 })
                 .ok_or_else(|| {
                     Error::BadRequest(format!("type {} requires a slot", parttype.name))

@@ -3,57 +3,14 @@
 import { fireEvent, render, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Part, parts } from "../lib/part";
-import { Attachment, attachments } from "../lib/attachment";
+import { attachments } from "../lib/attachment";
 import { getTypes } from "../lib/types.svelte";
-import { maxDate } from "../lib/utils";
-import { partData, resp } from "../test/helpers";
+import { att, bikeRegistry, partData, resp } from "../test/helpers";
 import AttachPart, { attachPart } from "./AttachPart.svelte";
 
-// The type registry: the bike (single slot), the chain (single slot) and
+// The type registry: the bike (no slot set), the chain (single slot) and
 // the light (front/rear slots).
-const partTypes = [
-  {
-    id: 1,
-    name: "Bike",
-    main: 1,
-    hooks: [],
-    order: 1,
-    group: null,
-    positions: ["single"],
-  },
-  {
-    id: 4,
-    name: "chain",
-    main: 1,
-    hooks: [1],
-    order: 11,
-    group: "Drive train",
-    positions: ["single"],
-  },
-  {
-    id: 21,
-    name: "light",
-    main: 1,
-    hooks: [1],
-    order: 21,
-    group: "Light",
-    positions: ["front", "rear"],
-  },
-];
-
-function att(overrides: Partial<any> = {}): Attachment {
-  return new Attachment({
-    part_id: 7,
-    attached: "2023-01-01T00:00:00Z",
-    gear: 10,
-    position: "rear",
-    detached: maxDate.getTime(),
-    what: 21,
-    name: "part",
-    usage: "u1",
-    ...overrides,
-  });
-}
+const partTypes = bikeRegistry();
 
 describe("AttachPart", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -120,7 +77,9 @@ describe("AttachPart", () => {
   });
 
   it("sends the slot prefilled from the gear's live row", async () => {
-    attachments.setMap([att()]);
+    attachments.setMap([
+      att({ part_id: 7, gear: 10, what: 21, position: "rear" }),
+    ]);
     const { container } = render(AttachPart);
     attachPart(parts[7]);
     await chooseGear(container);

@@ -431,6 +431,22 @@ export function partForPlanGear(plan: ServicePlan, gear?: number): Part | null {
 }
 
 /**
+ * A gear-level plan targets a subtype slot of its part: the plan is bound
+ * to the part and its type differs from the part's own type (a
+ * part-specific plan names the part's own type). A plan with no part, or
+ * with no type yet (a draft), is not gear-level.
+ */
+export function isGearLevel(plan: ServicePlan, part?: Part | null): boolean {
+  return (
+    plan.part != null &&
+    part != null &&
+    plan.part == part.id &&
+    plan.what != 0 &&
+    plan.what != part.what
+  );
+}
+
+/**
  * The physical parts a service plan is associated with: its specific part,
  * or the active, uncovered parts of the type for a generic plan.
  */
@@ -443,9 +459,8 @@ export function gearsForPlan(plan: ServicePlan): Part[] {
   // (the plan's type a subtype of the gear's type — the gear's own type is
   // a part-specific plan) and its position is absent or the slot's
   const gearLevel = (r: ServicePlan, p: Part, slot: Position | null) =>
-    r.part == p.id &&
+    isGearLevel(r, p) &&
     r.what == plan.what &&
-    r.what != p.what &&
     (r.position == null || r.position == slot);
   return stateValues(parts).filter((p) => {
     if (p.disposed_at != null || main != p.what) return false;

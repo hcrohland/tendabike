@@ -33,7 +33,7 @@ describe("Part", () => {
               main: 1,
               hooks: [1],
               order: 1,
-              positions: ["single"],
+              positions: [],
             },
             {
               id: 2,

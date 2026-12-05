@@ -125,9 +125,11 @@ fn tire_and_rotor_are_positioned_on_wheels() {
     assert_eq!(rotor.positions, vec![Position::Front, Position::Rear]);
 }
 
-/// Every type declares its slot set: a wheel its side (front wheel [front],
-/// rear wheel [rear]), a tire or brake rotor both sides, a cassette [rear],
-/// a light or bulb (debug builds) both sides, every other type [single].
+/// Every non-gear type declares its slot set: a wheel its side (front wheel
+/// [front], rear wheel [rear]), a tire, brake rotor or brake pad both sides,
+/// a cassette [rear], a light or bulb (debug builds) both sides, every other
+/// non-gear type [single]. A gear type (a top-level category, never attached
+/// to anything) carries no slot set at all.
 #[test]
 fn every_type_declares_its_slot_set() {
     for t in PartType::all_ordered() {
@@ -136,6 +138,7 @@ fn every_type_declares_its_slot_set() {
             5 | 9 => vec![Position::Rear],
             3 | 6 | 7 | 15 | 21 if cfg!(debug_assertions) => vec![Position::Front, Position::Rear],
             22 if cfg!(debug_assertions) => vec![Position::Front, Position::Rear],
+            1 | 301..=308 => vec![],
             _ => vec![Position::Single],
         };
         assert_eq!(t.positions, expected, "type {} ({}) slot set", t.id, t.name);
@@ -145,8 +148,9 @@ fn every_type_declares_its_slot_set() {
 /// The registry invariant: for every type, the (parent type, slot) pairs
 /// across its hook list are unique — no slot is admitted by two parents, so
 /// the parent of any row is unambiguous. A parent admits a slot when its own
-/// slot set contains it, or when the parent is single (a single parent lets
-/// the child choose from the child's own set).
+/// slot set contains it, or when the parent carries no side slot (a single
+/// parent — a [single] type or a gear type with no slot set — lets the child
+/// choose from the child's own set).
 #[test]
 fn registry_hook_list_parent_slot_pairs_are_unique() {
     for t in PartType::all_ordered() {
@@ -155,7 +159,7 @@ fn registry_hook_list_parent_slot_pairs_are_unique() {
             for parent in &t.hooks {
                 let parent_type = parent.get().expect("registry type");
                 let admits = parent_type.positions.contains(slot)
-                    || parent_type.positions == [Position::Single];
+                    || parent_type.positions.iter().all(|p| *p == Position::Single);
                 if admits {
                     let pair = (*parent, *slot);
                     assert!(

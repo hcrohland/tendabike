@@ -138,9 +138,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 1,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 2,
@@ -389,9 +387,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 302,
@@ -400,9 +396,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 303,
@@ -411,9 +405,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 304,
@@ -422,9 +414,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 305,
@@ -433,9 +423,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 306,
@@ -444,9 +432,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 307,
@@ -455,9 +441,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 308,
@@ -466,9 +450,7 @@ const PARTLIST: &str = r#"
     "hooks": [],
     "order": 9999,
     "group": null,
-    "positions": [
-      "single"
-    ]
+    "positions": []
   },
   {
     "id": 309,

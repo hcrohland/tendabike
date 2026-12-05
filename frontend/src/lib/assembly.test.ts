@@ -3,52 +3,43 @@
  * `any` keeps the builders flexible without forcing every caller to cast. */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { buildAssemblyTree, type TreeNode } from "./assembly";
-import { Attachment } from "./attachment";
 import { getTypes, types, type Type } from "./types.svelte";
-import { maxDate } from "./utils";
-import { resp } from "../test/helpers";
+import { att, partTypeData, resp } from "../test/helpers";
 
-// The canonical bike registry the tree derives from: the bike (single),
-// the two wheel types (one slot each) and the tire (both slots, hooking
-// both wheels).
+// The canonical bike registry the tree derives from: the bike (no slot set —
+// a gear is never attached), the two wheel types (one slot each) and the tire
+// (both slots, hooking both wheels).
 function partTypes(): any[] {
   return [
-    {
+    partTypeData({
       id: 1,
       name: "Bike",
       main: 1,
       hooks: [],
       order: 1,
-      group: null,
-      positions: ["single"],
-    },
-    {
+      positions: [],
+    }),
+    partTypeData({
       id: 2,
       name: "front wheel",
-      main: 1,
-      hooks: [1],
       order: 5,
       group: "Wheels",
       positions: ["front"],
-    },
-    {
+    }),
+    partTypeData({
       id: 3,
       name: "tire",
-      main: 1,
       hooks: [2, 5],
       order: 7,
       group: "Tires",
-      positions: ["front", "rear"],
-    },
-    {
+    }),
+    partTypeData({
       id: 5,
       name: "rear wheel",
-      main: 1,
-      hooks: [1],
       order: 6,
       group: "Wheels",
       positions: ["rear"],
-    },
+    }),
   ];
 }
 
@@ -59,20 +50,6 @@ async function loadTypes() {
     .mockResolvedValueOnce(resp([]));
   vi.stubGlobal("fetch", fetchMock);
   await getTypes();
-}
-
-function att(overrides: Partial<any> = {}): Attachment {
-  return new Attachment({
-    part_id: 1,
-    attached: "2023-01-01T00:00:00Z",
-    gear: 100,
-    position: "single",
-    detached: maxDate.getTime(),
-    what: 10,
-    name: "part",
-    usage: "u1",
-    ...overrides,
-  });
 }
 
 describe("buildAssemblyTree", () => {
@@ -129,15 +106,7 @@ describe("buildAssemblyTree", () => {
       .mockResolvedValueOnce(
         resp([
           ...partTypes(),
-          {
-            id: 21,
-            name: "light",
-            main: 1,
-            hooks: [1],
-            order: 21,
-            group: "Light",
-            positions: ["front", "rear"],
-          },
+          partTypeData({ id: 21, name: "light", order: 21, group: "Light" }),
         ]),
       )
       .mockResolvedValueOnce(resp([]));
@@ -201,15 +170,13 @@ describe("buildAssemblyTree", () => {
       .mockResolvedValueOnce(
         resp([
           ...partTypes(),
-          {
+          partTypeData({
             id: 4,
             name: "chain",
-            main: 1,
-            hooks: [1],
             order: 2,
             group: "Drive train",
             positions: ["single"],
-          },
+          }),
         ]),
       )
       .mockResolvedValueOnce(resp([]));

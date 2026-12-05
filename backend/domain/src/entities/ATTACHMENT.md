@@ -46,7 +46,7 @@ Attachments are governed by the **PartType** registry (`domain/src/entities/type
 - **`id`** — unique type identifier (e.g., chain = 4)
 - **`main`** — which gear type this part belongs to (always 1 = Bike for bike components)
 - **`hooks`** — which part types this can attach to
-- **`positions`** — the set of slots this type's parts can occupy; every type declares one. Front wheel is `[front]`, rear wheel `[rear]`, tire and brake rotor `[front, rear]`, cassette `[rear]`, light and bulb `[front, rear]`; every other type `[single]`
+- **`positions`** — the set of slots this type's parts can occupy. Front wheel is `[front]`, rear wheel `[rear]`, tire, brake rotor and brake pad `[front, rear]`, cassette `[rear]`, light and bulb (development-only) `[front, rear]`; every other non-gear type `[single]`. A gear type (a top-level category, never attached to anything) carries no slot set at all
 
 The hierarchy looks like:
 
@@ -78,7 +78,7 @@ Bike (main=1, hooks=[])
 
 The main public function for installing a part. It:
 
-1. **Validates** that the gear's type is the part type's `main` or in its `hooks` list, then resolves the slot: an explicit slot must be one of the type's declared slots, and an absent one is inherited from the gear's row (or from the gear type's single slot when the gear has no row of its own) — a slot outside the type's set is rejected, as is a conflict with the gear's own slot
+1. **Validates** that the gear's type is the part type's `main` or in its `hooks` list, then resolves the slot: an explicit slot must be one of the type's declared slots, and an absent one is inherited from the gear's row (or from the gear type — a gear type carries no slot set: a top-level gear sits at the single slot — when the gear has no row of its own) — a slot outside the type's set is rejected, as is a conflict with the gear's own slot
 2. **Detaches** any existing attachment of this part (if already attached elsewhere)
 3. **Detaches** any part currently occupying the target slot on the gear (replacement behavior)
 4. Calls `attach_one()` which:
@@ -153,7 +153,6 @@ CREATE TABLE attachments (
     part_id integer REFERENCES parts(id),
     attached timestamp with time zone,     -- PART OF PK
     gear integer NOT NULL REFERENCES parts(id),
-    hook integer NOT NULL,                  -- frozen column (a later ticket drops it): the code no longer reads it
     position text CHECK (position IN ('front', 'rear', 'single')),  -- the slot; every row carries one
     detached timestamp with time zone NOT NULL,
     usage uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -167,7 +166,7 @@ CREATE TABLE attachments (
 
 | Method                                             | Description                                                        |
 | -------------------------------------------------- | ------------------------------------------------------------------ |
-| `attachment_create()`                              | Insert a new attachment row (the frozen `hook` column is derived from the part's type and slot) |
+| `attachment_create()`                              | Insert a new attachment row                                  |
 | `attachment_delete()`                              | Delete by `(part_id, attached)` composite key                      |
 | `attachment_get_by_part_and_time()`                | Find the part's row at a point in time (with `FOR UPDATE` lock)    |
 | `attachment_get_by_gear_and_time()`                | Find all rows of a gear's assembly at a given time                 |
@@ -224,9 +223,8 @@ struct Event {
 class Attachment {
   part_id: number;      // sub-part ID
   attached: Date;       // installed date
-  gear: number;         // parent gear ID
-  hook: number;         // hook type
-  position?: string;    // mount position ("front"/"rear") for positioned types
+  gear: number;         // the top-level part of the assembly (itself while loose)
+  position: Position;   // the slot of the row's place ("front"/"rear"/"single"); mandatory on every row
   detached: Date;       // removed date (or far future)
   what: number;         // part type ID (denormalized)
   name: string;         // part name (denormalized)
@@ -235,9 +233,9 @@ class Attachment {
 
   isAttached(time?: Date): boolean    // is this part on the bike at time?
   isDetached(): boolean               // has been removed?
-  isEmpty(): boolean                  // detached == attached (deleted)
   positionLabel(): string             // the position word of the row's place
-  activities(acts: Map<Activity>): ... // filter activities in attachment period
+  fmtTime(): string                   // the attached/detached range as a display string
+  activities(): Activity[]            // the gear's activities in the attachment period
 }
 ```
 
@@ -245,10 +243,13 @@ class Attachment {
 
 | Function                                | Description                                                 |
 | --------------------------------------- | ----------------------------------------------------------- |
-| `att_at_hook(gear, what, hook, atts)`   | Find attachment for a part at a specific hook right now     |
-| `part_at_hook(gear, what, hook, atts)`  | Find part ID at a specific hook, or return the gear if none |
-| `attachment_for_part(part, atts, time)` | Return attachment for part at a given time, or undefined    |
-| `attachees_for_gear(gear, atts)`        | Return all parts currently attached to a gear               |
+| `atts_at(gear, what, position?)`        | The gear's live attachments of a type, optionally at one slot |
+| `att_at(gear, what, position?)`         | Find the newest attachment for a type at a slot right now   |
+| `part_at(gear, what, position?)`        | Find part ID at a slot, or return the gear if none          |
+| `attachment_for_part(part, time)`       | Return attachment for part at a given time, or undefined    |
+| `mounted_on(part, time)`                | The top-level gear a part is attached to at a time          |
+| `prev_attach_time(t, part, gear, what, position?)` | The latest attach/detach boundary before `t`       |
+| `default_attach_date(gear, what, position?)` | The install date default: now if the slot has a row, else the gear's purchase date |
 
 ---
 

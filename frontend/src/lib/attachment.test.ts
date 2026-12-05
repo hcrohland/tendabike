@@ -14,22 +14,8 @@ import {
 } from "./attachment";
 import { Part, parts } from "./part";
 import { Activity, activities } from "./activity";
-import { maxDate } from "./utils";
 import { stateValues, type Map } from "./mapable.svelte";
-
-function att(overrides: Partial<any> = {}): Attachment {
-  return new Attachment({
-    part_id: 1,
-    attached: "2023-01-01T00:00:00Z",
-    gear: 100,
-    position: "single",
-    detached: maxDate.getTime(),
-    what: 10,
-    name: "part",
-    usage: "u1",
-    ...overrides,
-  });
-}
+import { att } from "../test/helpers";
 
 function attMap(...atts: Attachment[]): Map<Attachment> {
   return Object.fromEntries(atts.map((a) => [a.idx, a])) as Map<Attachment>;

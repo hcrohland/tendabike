@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ServicePlan, isTemplate } from "../lib/serviceplan";
+  import { ServicePlan, isTemplate, isGearLevel } from "../lib/serviceplan";
   import { getCategory, types } from "../lib/types.svelte";
   import { part_at } from "../lib/attachment";
   import { parts } from "../lib/part";
@@ -17,9 +17,7 @@
   // differs from the part's own type); a part-specific plan names the part
   // itself
   let gearLevel = $derived(
-    plan?.part != null &&
-      plan.what != 0 &&
-      (!parts[plan.part] || parts[plan.part]!.what != plan.what),
+    plan?.part != null && isGearLevel(plan, parts[plan.part]),
   );
 </script>
 

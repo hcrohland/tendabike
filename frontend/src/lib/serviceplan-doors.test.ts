@@ -23,7 +23,7 @@ import { Service, services } from "./service";
 import { usages } from "./usage";
 import { getTypes } from "./types.svelte";
 import { maxDate } from "./utils";
-import { resp, usage } from "../test/helpers";
+import { att as attBase, resp, usage } from "../test/helpers";
 
 const wheelType = {
   id: 10,
@@ -35,7 +35,8 @@ const wheelType = {
   positions: ["front", "rear"],
 };
 
-// Assembly-walk fixture: the bike assembles wheels as a subtype of it.
+// Assembly-walk fixture: the bike assembles wheels as a subtype of it. A
+// gear carries no slot set — it is never attached.
 const bikeType = {
   id: 1,
   name: "Bike",
@@ -43,14 +44,15 @@ const bikeType = {
   hooks: [1, 2],
   order: 1,
   group: "gear",
-  positions: ["single"],
+  positions: [],
 };
 const wheelAsmType = { ...wheelType, main: 1 };
 
 // Door test suite for the new public surface of serviceplan.ts.
-// Fixture helpers are copied from serviceplan.test.ts on purpose: importing
-// that file would re-run its describes. The one exception is `usage`, shared
-// from test/helpers (a non-test module, safe to import).
+// The plan/part fixture helpers are copied from serviceplan.test.ts on
+// purpose: importing that file would re-run its describes. The rest (usage,
+// resp, the Attachment fixture) is shared from test/helpers (a non-test
+// module, safe to import).
 
 function plan(overrides: Partial<any> = {}): ServicePlan {
   return new ServicePlan({
@@ -75,18 +77,9 @@ function part(overrides: Partial<any> = {}): Part {
   });
 }
 
+// The shared Attachment fixture, with this suite's part id (7).
 function att(overrides: Partial<any> = {}): Attachment {
-  return new Attachment({
-    part_id: 7,
-    attached: "2023-01-01T00:00:00Z",
-    gear: 100,
-    position: "single",
-    detached: maxDate.getTime(),
-    what: 10,
-    name: "part",
-    usage: "u1",
-    ...overrides,
-  });
+  return attBase({ part_id: 7, ...overrides });
 }
 
 /** Populate the live `types` binding by stubbing fetch and calling
@@ -688,7 +681,7 @@ describe("positioned plans", () => {
     hooks: [1, 2],
     order: 1,
     group: "gear",
-    positions: ["single"],
+    positions: [],
   };
   const posWheelType = {
     id: 30,

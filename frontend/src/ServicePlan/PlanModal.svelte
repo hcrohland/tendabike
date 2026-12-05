@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { Limits, ServicePlan } from "../lib/serviceplan";
+  import { Limits, ServicePlan, isGearLevel } from "../lib/serviceplan";
   import { parts, type Part } from "../lib/part";
   import {
     getCategory,
@@ -61,9 +61,9 @@
       let part = parts[p.part];
       // a gear-level plan targets a subtype slot of the gear, not the
       // gear's own type
-      if (part.isGear() && p.what != part.what) {
-        header = m.updateplan_header_hook_part({
-          hook: types[p.what].human_name(p.position),
+      if (isGearLevel(p, part)) {
+        header = m.updateplan_header_slot_part({
+          slot: types[p.what].human_name(p.position),
           name: part.name,
         });
       } else {
@@ -71,7 +71,7 @@
       }
     } else {
       header = m.updateplan_header_generic({
-        hook: types[p.what].human_name(p.position),
+        slot: types[p.what].human_name(p.position),
         any: getCategory()!.localizedAnyDative(),
       });
     }

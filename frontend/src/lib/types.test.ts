@@ -23,7 +23,7 @@ function partTypes(): any[] {
       hooks: [1, 2],
       order: 1,
       group: "gear",
-      positions: ["single"],
+      positions: [],
     },
     {
       id: 10,
@@ -59,7 +59,7 @@ function partTypes(): any[] {
       hooks: [],
       order: 99,
       group: undefined,
-      positions: ["single"],
+      positions: [],
     },
     {
       id: 7,
@@ -253,10 +253,10 @@ describe("Type.positions", () => {
     expect(t[22].positions).toEqual(["front", "rear"]);
   });
 
-  it("reads the single slot of a non-positioned type", async () => {
+  it("carries no slot set for a gear type", async () => {
     await loadTypes();
     const t = types as Map<Type>;
-    expect(t[1].positions).toEqual(["single"]);
+    expect(t[1].positions).toEqual([]);
   });
 
   it("defaults to no positions when the field is absent", () => {

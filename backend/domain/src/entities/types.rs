@@ -110,8 +110,10 @@ pub struct PartType {
     /// Potential group
     pub group: Option<String>,
     /// The slots this type's parts can occupy: a part's attachment row always
-    /// carries one of them. A wheel its side ([front] / [rear]), a tire or
-    /// brake rotor both sides, a cassette [rear], every other type [single].
+    /// carries one of them. A wheel its side ([front] / [rear]), a tire,
+    /// brake rotor or brake pad both sides, a cassette [rear], every other
+    /// non-gear type [single]. A gear type (a top-level category, never
+    /// attached to anything) carries no slot set at all.
     #[serde(default)]
     pub positions: Vec<Position>,
 }
