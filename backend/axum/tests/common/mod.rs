@@ -77,9 +77,14 @@ pub async fn run(
 
 /// The full dev-login app over the `db_name` scratch database: the given
 /// provider config (initialized once per process), a clean scratch database,
-/// the Registry over it, and the production router plus the dev-login route
-/// over a `MemoryStore` session layer.
-pub async fn dev_login_app(provider_config: tb_provider::ProviderConfig, db_name: &str) -> Router {
+/// the canonical fixture loaded when asked to `populate` (the `db-populate`
+/// prep step), the Registry over it, and the production router plus the
+/// dev-login route over a `MemoryStore` session layer.
+pub async fn dev_login_app(
+    provider_config: tb_provider::ProviderConfig,
+    db_name: &str,
+    populate: bool,
+) -> Router {
     // The provider crate's `init` is once-per-process, so guard it: every
     // test in this binary shares the one config the suite passed in.
     static ONCE: Once = Once::new();
@@ -87,9 +92,17 @@ pub async fn dev_login_app(provider_config: tb_provider::ProviderConfig, db_name
 
     // Build a clean scratch database pool (a per-test database).
     let pg_pool = fresh_scratch_pool(db_name).await;
-    let db_pool = tb_axum::dev::DbPool::new(pg_pool)
+    let db_pool = tb_sqlx::DbPool::new(pg_pool)
         .await
         .expect("migrate the scratch database");
+
+    // The dev user and its data exist only when the `db-populate` prep step
+    // has run (the route mints only when the dev user's provider resolves).
+    if populate {
+        tb_sqlx::snapshot::populate(&db_pool)
+            .await
+            .expect("populate the scratch database");
+    }
 
     // Build the Registry (ServiceApi + ProviderService) over the pool — the
     // same composition the app's binary uses.
@@ -110,5 +123,5 @@ pub async fn dev_login_app(provider_config: tb_provider::ProviderConfig, db_name
 
     // Build the production router plus the dev-login route, over a
     // `MemoryStore` session layer.
-    tb_axum::dev::dev_test_router(api, provider, db_pool)
+    tb_axum::dev::dev_test_router(api, provider)
 }

@@ -80,6 +80,7 @@ mockall::mock! {
             avatar: &Option<String>,
         ) -> TbResult<User>;
         async fn user_delete(&mut self, user: &UserId) -> TbResult<usize>;
+        async fn user_setadmin(&mut self, uid: &UserId, is_admin: bool) -> TbResult<User>;
         async fn update_onboarding_status(
             &mut self,
             uid: &UserId,

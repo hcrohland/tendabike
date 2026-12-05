@@ -134,6 +134,22 @@ impl<'c> tb_domain::UserStore for SqlxConn<'c> {
         Ok(result.rows_affected() as usize)
     }
 
+    async fn user_setadmin(&mut self, uid: &UserId, is_admin: bool) -> TbResult<User> {
+        sqlx::query_as!(
+            DbUser,
+            "UPDATE users
+             SET is_admin = $2
+             WHERE id = $1
+             RETURNING *",
+            i32::from(*uid),
+            is_admin
+        )
+        .fetch_one(&mut **self.inner())
+        .await
+        .map_err(into_domain)
+        .map(Into::into)
+    }
+
     async fn update_onboarding_status(
         &mut self,
         uid: &UserId,

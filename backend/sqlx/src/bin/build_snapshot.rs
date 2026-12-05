@@ -10,6 +10,7 @@
 //!
 //! Run: `cargo run -p tb_sqlx --bin build-snapshot`
 
+use sqlx::Row;
 use sqlx::migrate::MigrateDatabase;
 use std::time::Duration;
 
@@ -21,6 +22,8 @@ use tb_domain::{
     ServicePlanStore, ServiceStore, Session, Usage, UsageId, UsageStore, UserId, UserStore,
     attach_assembly,
 };
+use tb_provider::Store;
+use tb_provider::strava::{StravaId, StravaSpec, StravaUser as ProviderStravaUser};
 use tb_sqlx::{DbPool, StoreSnapshot};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -175,18 +178,13 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     };
 
     // Create user 1 (the customer who owns all workshop parts).
-    store.user_create("Tenda", "Bike", &None).await?;
+    UserStore::user_create(&mut store, "Tenda", "Bike", &None).await?;
 
     // Demote the fixture user from admin: `user_create` gives the first user
     // of an empty database the admin seat (spec #905), but the fixture user
     // is a plain rider — the first-user-is-admin behavior keeps its dedicated
-    // empty-table seam test (`first_user_in_empty_table_is_admin`). A targeted
-    // update, not a domain op: there is no demote operation (out of scope),
-    // and this is test tooling, not a domain rule.
-    sqlx::query("UPDATE users SET is_admin = false WHERE id = 1")
-        .execute(&mut **store)
-        .await
-        .map_err(|err| tb_domain::Error::DatabaseFailure(err.into()))?;
+    // empty-table seam test (`first_user_in_empty_table_is_admin`).
+    UserStore::user_setadmin(&mut store, &UserId::from(1), false).await?;
 
     // Complete the fixture user's onboarding through the existing
     // onboarding-status update (status: completed): the fixture is a
@@ -195,6 +193,19 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // user).
     UserStore::update_onboarding_status(&mut store, &UserId::from(1), OnboardingStatus::Completed)
         .await?;
+
+    // The dev user's provider row: created through the Strava store's
+    // `user_create`, like `load_snapshot` creates it, so the read-back below
+    // is a true snapshot of the DB state.
+    Store::<StravaSpec>::user_create(
+        &mut store,
+        ProviderStravaUser {
+            id: StravaId::from(1),
+            tendabike_id: UserId::from(1),
+            refresh_token: None,
+        },
+    )
+    .await?;
 
     // ─── Bike A: Main Bike ────────────────────────────────────────────
     let bike_a = Part::create(
@@ -687,6 +698,18 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
 
     let activities = ActivityStore::activity_get_really_all(&mut store).await?;
 
+    let strava_users: Vec<tb_sqlx::StravaUser> =
+        sqlx::query("SELECT id, tendabike_id FROM strava_users ORDER BY id")
+            .fetch_all(&mut **store)
+            .await
+            .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?
+            .into_iter()
+            .map(|row| tb_sqlx::StravaUser {
+                id: row.get::<i64, _>(0),
+                tendabike_id: UserId::from(row.get::<i32, _>(1)),
+            })
+            .collect();
+
     // Commit the transaction.
     store.commit().await?;
 
@@ -699,6 +722,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         activities,
         plans,
         services,
+        strava_users,
     };
     snap.users.sort_by_key(|u| i32::from(u.id));
     snap.parts.sort_by_key(|p| p.id);
@@ -707,6 +731,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     snap.activities.sort_by_key(|a| a.id.clone());
     snap.plans.sort_by_key(|p| Uuid::from(p.id));
     snap.services.sort_by_key(|s| Uuid::from(s.id));
+    snap.strava_users.sort_by_key(|u| u.id);
     Ok(snap)
 }
 

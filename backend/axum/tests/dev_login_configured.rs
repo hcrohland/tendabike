@@ -1,8 +1,8 @@
 //! The dev-login route's dev-build contract: with provider credentials
-//! *configured*, `GET /dev/login` mints a session for the dev user (id 1),
-//! seeding the canonical fixture into the domain store — the dev build
-//! blanks the credentials at startup (`dev` feature), so the dev login never
-//! coexists with a real provider.
+//! *configured*, `GET /dev/login` mints a session for the dev user (id 1) —
+//! the dev build blanks the credentials at startup (`dev` feature), so the
+//! dev login never coexists with a real provider. The dev user and its data
+//! are loaded by the `db-populate` prep step.
 //!
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
 //! disposable Postgres), so it is `#[ignore]`d (run with
@@ -38,7 +38,7 @@ fn configured_config() -> tb_provider::ProviderConfig {
 #[tokio::test]
 #[ignore]
 async fn dev_login_mints_a_session_with_credentials_configured() {
-    let app = common::dev_login_app(configured_config(), "dev_login_configured").await;
+    let app = common::dev_login_app(configured_config(), "dev_login_configured", true).await;
 
     // `GET /dev/login` → a `303` redirect to `/` with a `Set-Cookie` (the
     // minted session).

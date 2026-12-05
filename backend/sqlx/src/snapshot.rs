@@ -11,17 +11,32 @@
 //!
 //! [`load_snapshot`] is the standard store path for seeding that fixture into
 //! a live database: the seam suites use it to seed their scratch database,
-//! and the dev-login route (`tb_axum`) uses it to seed the
-//! canonical workshop on a fully-offline dev instance.
+//! and the `db-populate` bin uses it to load the canonical workshop into the
+//! dev database.
 
 pub use crate::prepopulated_data::SNAPSHOT_JSON;
 
-use crate::SqlxConn;
+use crate::{DbPool, SqlxConn};
 use tb_domain::{
     Activity, ActivityStore, Attachment, AttachmentStore, Part, Service, ServicePlan,
-    ServicePlanStore, ServiceStore, Usage, UsageStore, User,
+    ServicePlanStore, ServiceStore, Usage, UsageStore, User, UserId, UserStore,
 };
+use tb_provider::Store;
+use tb_provider::strava::{StravaId, StravaSpec, StravaUser as ProviderStravaUser};
 use uuid::Uuid;
+
+/// A row in the `strava_users` table: the provider's user row for a domain
+/// user. The canonical fixture carries the dev user's row (provider id 1,
+/// domain user id 1) — it is what makes the dev user's provider resolve, so
+/// `db-populate` (which loads the fixture verbatim) leaves the dev user with
+/// a resolvable provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StravaUser {
+    /// The (opaque) provider user id.
+    pub id: i64,
+    /// The domain user id the provider row belongs to.
+    pub tendabike_id: UserId,
+}
 
 /// Serializable snapshot of store data for JSON persistence.
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -33,36 +48,48 @@ pub struct StoreSnapshot {
     pub activities: Vec<Activity>,
     pub plans: Vec<ServicePlan>,
     pub services: Vec<Service>,
+    /// The provider user rows (the dev user's row in the canonical fixture).
+    pub strava_users: Vec<StravaUser>,
 }
 
-/// Load a [`StoreSnapshot`] into the database: users and parts through raw
-/// inserts (the trait cannot set their serial ids), everything else through
-/// the store traits. The inserts run on the caller's open transaction (`conn`
-/// is already the `PgTransaction` — the seam's contract: one operation, one
-/// store, inside the caller's `begin → … → commit`); a nested `begin` here
-/// would be ignored by Postgres and its `commit` would commit the caller's
-/// transaction early.
+/// Load a [`StoreSnapshot`] into the database: users through the user store
+/// (the create, then the fixture's admin flag and onboarding status — the
+/// create hands the first user of an empty database the admin seat and the
+/// pending status), parts through raw inserts (the parts sequence starts at
+/// 300 for real data, so the store cannot mint the fixture's reserved ids
+/// 1–25), everything else through the store traits. The parts inserts run on
+/// the caller's open transaction (`conn` is already the `PgTransaction` —
+/// the seam's contract: one operation, one store, inside the caller's
+/// `begin → … → commit`); a nested `begin` here would be ignored by Postgres
+/// and its `commit` would commit the caller's transaction early.
 pub async fn load_snapshot(
     conn: &mut SqlxConn<'_>,
     snap: &StoreSnapshot,
 ) -> tb_domain::TbResult<()> {
-    let exec: &mut sqlx::PgConnection = conn;
-
     for user in &snap.users {
-        sqlx::query(
-            "INSERT INTO users (id, name, firstname, is_admin, avatar, onboarding_status)
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(i32::from(user.id))
-        .bind(&user.name)
-        .bind(&user.firstname)
-        .bind(user.is_admin)
-        .bind(&user.avatar)
-        .bind(i32::from(user.onboarding_status))
-        .execute(&mut *exec)
-        .await
-        .map_err(crate::into_domain)?;
+        // The first user of an empty database takes the admin seat (spec
+        // #905) and starts with the pending onboarding status; set the
+        // fixture's values on the created row.
+        let created =
+            UserStore::user_create(conn, &user.firstname, &user.name, &user.avatar).await?;
+        UserStore::user_setadmin(conn, &created.id, user.is_admin).await?;
+        UserStore::update_onboarding_status(conn, &created.id, user.onboarding_status).await?;
     }
+
+    // The provider rows, after the users they belong to.
+    for user in &snap.strava_users {
+        Store::<StravaSpec>::user_create(
+            conn,
+            ProviderStravaUser {
+                id: StravaId::from(user.id),
+                tendabike_id: user.tendabike_id,
+                refresh_token: None,
+            },
+        )
+        .await?;
+    }
+
+    let exec: &mut sqlx::PgConnection = conn;
 
     for part in &snap.parts {
         sqlx::query(
@@ -103,11 +130,30 @@ pub async fn load_snapshot(
     Ok(())
 }
 
+/// Populate the database with the canonical fixture: in one transaction,
+/// parse the `SNAPSHOT_JSON` and [`load_snapshot`] it into the database, so
+/// the dev user exists with the canonical workshop's data and a resolvable
+/// provider and `GET /dev/login` can mint a session. It loads the fixture
+/// into an empty (reset) database — the dev workflow resets the database
+/// before populating — so a re-run over a populated database fails loudly on
+/// the duplicate inserts. The `db-populate` bin wraps this function; the
+/// dev-login route (`tb_axum`) relies on it having run (an unpopulated
+/// database is a 409 that names the bin).
+pub async fn populate(pool: &DbPool) -> tb_domain::TbResult<()> {
+    let mut store = pool.begin().await?;
+
+    let snap: StoreSnapshot = serde_json::from_str(SNAPSHOT_JSON)
+        .map_err(|e| tb_domain::Error::AnyFailure(anyhow::anyhow!("bad fixture: {e}")))?;
+    load_snapshot(&mut store, &snap).await?;
+    store.commit().await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::StoreSnapshot;
     use crate::SNAPSHOT_JSON;
-    use tb_domain::{OnboardingStatus, PartId, Position};
+    use tb_domain::{OnboardingStatus, PartId, Position, UserId};
 
     /// The deserialized canonical fixture (the contract these guards pin is the
     /// fixture's content: what it must contain is the specification).
@@ -152,6 +198,33 @@ mod tests {
             user.onboarding_status,
             OnboardingStatus::Completed,
             "the fixture user is past first-run (onboarding completed)"
+        );
+    }
+
+    /// The canonical fixture carries the dev user's `strava_users` row (the
+    /// provider row that makes the dev user's provider resolve): `db-populate`
+    /// loads the fixture verbatim, and `GET /dev/login` mints only when the
+    /// provider resolves. It also pins the dev user's `is_admin` flag to the
+    /// fixture's value (`false`: a plain rider). This is the guard so a
+    /// regeneration that drops the row or flips the flag fails loudly.
+    #[test]
+    fn snapshot_carries_the_dev_user_provider_row() {
+        let snap = fixture();
+        let row = snap
+            .strava_users
+            .iter()
+            .find(|u| u.tendabike_id == UserId::from(1))
+            .expect("the fixture must carry the dev user's strava_users row");
+        assert_eq!(row.id, 1, "the dev user's provider row has provider id 1");
+        let dev = snap
+            .users
+            .iter()
+            .find(|u| u.id == UserId::from(1))
+            .expect("the fixture must carry the dev user (id 1)");
+        assert!(
+            !dev.is_admin,
+            "the fixture's dev user must be a plain, non-admin rider (a \
+             regeneration that flips the flag fails the guard)"
         );
     }
 

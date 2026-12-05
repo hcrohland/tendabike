@@ -30,6 +30,10 @@ dotenvy = { workspace = true }
 name = "build-snapshot"
 path = "src/bin/build_snapshot.rs"
 
+[[bin]]
+name = "db-populate"
+path = "src/bin/db_populate.rs"
+
 [lib]
 doctest = false
 

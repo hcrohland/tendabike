@@ -5,12 +5,12 @@ pub use tb_sqlx::{DbPool, SqlxConn};
 
 mod icustore;
 mod prepopulated_data;
-mod snapshot;
+pub mod snapshot;
 mod store;
 mod stravastore;
 mod tb_sqlx;
 
-pub use snapshot::{SNAPSHOT_JSON, StoreSnapshot, load_snapshot};
+pub use snapshot::{SNAPSHOT_JSON, StoreSnapshot, StravaUser, load_snapshot, populate};
 
 fn into_domain(err: sqlx::Error) -> tb_domain::Error {
     match err {

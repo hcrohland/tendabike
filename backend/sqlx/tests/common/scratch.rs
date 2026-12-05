@@ -313,6 +313,28 @@ pub async fn reset_sequences(
     Ok(())
 }
 
+/// Truncate every table in the schema to the empty state (the caller
+/// commits or rolls back the transaction). `RESTART IDENTITY` returns the
+/// identity sequences to their start values. The migration record table
+/// (sqlx 0.8 names it `_sqlx_migrations`) must not be truncated: it would
+/// make the next `DbPool::new` re-apply migrations that already ran, and a
+/// non-idempotent statement (the `CREATE TRIGGER` without a `DROP` first)
+/// would fail the pool build.
+pub async fn truncate_all(tx: &mut SqlxConn<'_>) -> tb_domain::TbResult<()> {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name FROM information_schema.tables \
+         WHERE table_schema = 'public' AND table_name NOT IN ('sqlx_migrations', '_sqlx_migrations')",
+    )
+    .fetch_all(&mut ***tx)
+    .await
+    .map_err(db_err)?;
+    sqlx::query(&format!("TRUNCATE {} RESTART IDENTITY", tables.join(", ")))
+        .execute(&mut ***tx)
+        .await
+        .map_err(db_err)?;
+    Ok(())
+}
+
 /// The executor suite's per-test reset: truncate every table
 /// in the schema and re-seed the standard fixture in one committed
 /// transaction.
@@ -329,24 +351,11 @@ pub async fn reset_sequences(
 /// Strava rows, so an empty queue is exactly the fixture's state.
 pub async fn fresh_fixture(pool: &DbPool) -> tb_domain::TbResult<()> {
     let mut tx = pool.begin().await?;
-    // `RESTART IDENTITY` returns the identity sequences to their start
-    // values; the `setval`s below then point them just past the re-loaded
-    // fixture ids, exactly as the one-time seed leaves them. The migration
-    // record table (sqlx 0.8 names it `_sqlx_migrations`) must not be
-    // truncated: it would make the next `DbPool::new` re-apply migrations
-    // that already ran, and a non-idempotent statement (the `CREATE
-    // TRIGGER` without a `DROP` first) would fail the pool build.
-    let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT table_name FROM information_schema.tables \
-         WHERE table_schema = 'public' AND table_name NOT IN ('sqlx_migrations', '_sqlx_migrations')",
-    )
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db_err)?;
-    sqlx::query(&format!("TRUNCATE {} RESTART IDENTITY", tables.join(", ")))
-        .execute(&mut **tx)
-        .await
-        .map_err(db_err)?;
+    // The truncate's `RESTART IDENTITY` returns the identity sequences to
+    // their start values; the `reset_sequences` call below then points them
+    // just past the re-loaded fixture ids, exactly as the one-time seed
+    // leaves them.
+    truncate_all(&mut tx).await?;
     let snap: StoreSnapshot =
         serde_json::from_str(SNAPSHOT_JSON).expect("SNAPSHOT_JSON must be valid JSON");
     load_fixture(&mut tx, &snap).await?;
