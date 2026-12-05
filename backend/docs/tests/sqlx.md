@@ -32,7 +32,7 @@ cargo test -q -p tb_sqlx --test store_seam -- --include-ignored
 - **What it delegates to the seam** — the domain-level results are owned by the in-memory `tb_domain` suite (see [`domain.md`](domain.md)), and the frame-push / orchestration logic is owned by `tb_exec` (see [`exec.md`](exec.md)); this suite asserts only the store-level outcome on the live pool, never re-asserting a domain frame/summary result.
 
 - **Ignored by default, run explicitly.** Like the store-seam suite, every test carries `#[ignore]` and the suite runs with `--include-ignored` + a scratch Postgres URL.
-- **Suffixed scratch database.** The suite works on a **suffixed** scratch database (`<scratch>_exec`), not the store-seam suite's: cargo runs test binaries in parallel, and each suite's one-time setup force-drops the database its URL names, so two suites on one URL would drop each other's database out from under the run. The lifecycle is otherwise shared through `common/scratch.rs` (the same canary, the same one-time setup, the same lock).
+- **Suffixed scratch database.** The suite works on a **suffixed** scratch database (`<scratch>_exec`), not the store-seam suite's: cargo runs test binaries in parallel, and each suite's one-time setup force-drops the database its URL names, so two suites on one URL would drop each other's database out from under the run. The lifecycle is otherwise shared through `tb_sqlx::scratch` (the same canary, the same one-time setup, the same lock).
 - **Per-test reset.** The executor loop **commits** its messages, so a committed row outlives the test; each test therefore starts from a truncated-and-re-seeded scratch database (`scratch::fresh_fixture`), the same state the unit tests see — unlike the store-seam suite, which rolls every test back.
 - **Fail loud, never skip.** Without `SCRATCH_DATABASE_URL` every test fails with the no-URL message, and a scratch database that cannot be prepared fails every test with the one root-cause string.
 - **`init_provider_config_once` seam.** The deauth and user-delete direct ops build the Strava client for their token revocation; those tests initialize the provider config once with placeholder credentials (`tb_provider::init` behind a `Once`) — the revocation fails against the placeholders, and the ops treat that as non-fatal.
@@ -44,10 +44,10 @@ cargo test -q -p tb_sqlx --test executor_seam -- --include-ignored
 
 ## The db-populate integration suite (`tests/db_populate.rs`)
 
-`tb_sqlx`'s `db_populate.rs` owns the **`db-populate` prep step's contract on the live pool**: `snapshot::populate` (the library function the `db-populate` bin wraps) loads the canonical fixture into a wiped (reset) database — the dev workflow resets the database before populating, and a re-run over a populated database fails loudly on the duplicate inserts — leaving the dev user (id 1) readable with the provider row in place. It is an integration-test file rather than a test module in the bin: a bin's own test module cannot use the shared `tests/common` scratch helpers.
+`tb_sqlx`'s `db_populate.rs` owns the **`db-populate` prep step's contract on the live pool**: `snapshot::populate` (the library function the `db-populate` bin wraps) loads the canonical fixture into a wiped (reset) database — the dev workflow resets the database before populating, and a re-run over a populated database fails loudly on the duplicate inserts — leaving the dev user (id 1) readable with the provider row in place. It is an integration-test file rather than a test module in the bin: the crate's database-dependent tests all live in `tests/`, sharing the crate's scratch plumbing (`tb_sqlx::scratch`).
 
 - **Ignored by default, run explicitly.** Like the other suites, the test carries `#[ignore]` and the suite runs with `--include-ignored` + a scratch Postgres URL.
-- **Suffixed scratch database.** The suite works on a **suffixed** scratch database (`<scratch>_db_populate`): cargo runs test binaries in parallel, and each suite's one-time setup force-drops the database its URL names, so two suites on one URL would drop each other's database out from under the run. The lifecycle is shared through `common/scratch.rs` (the same canary, the same one-time setup, the same lock).
+- **Suffixed scratch database.** The suite works on a **suffixed** scratch database (`<scratch>_db_populate`): cargo runs test binaries in parallel, and each suite's one-time setup force-drops the database its URL names, so two suites on one URL would drop each other's database out from under the run. The lifecycle is shared through `tb_sqlx::scratch` (the same canary, the same one-time setup, the same lock).
 
 ```bash
 cargo test -q -p tb_sqlx --test db_populate -- --include-ignored
@@ -55,6 +55,7 @@ cargo test -q -p tb_sqlx --test db_populate -- --include-ignored
 
 ## Gotchas
 
+- **The scratch plumbing lives in the crate, not in `tests/common/`**: it is `tb_sqlx::scratch`, behind the `test-support` feature (enabled for the test binaries by the crate's own dev-dependency). A new suite imports the helpers it uses from there — a `tests/common/` file would be compiled per test binary, and under `dead_code = "forbid"` each binary would have to use the file's whole `pub` surface.
 - `DbPool::lazy` (sqlx `connect_lazy`) requires a Tokio context — that one test is `#[tokio::test]` (tokio is already a dev-dependency).
 - `oauth2::RefreshToken` does not implement `PartialEq` — assert on `secret()` / `is_none()` instead.
 - UUIDs in tests are fixed `Uuid::from_str(...)` values.

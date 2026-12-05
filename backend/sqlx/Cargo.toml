@@ -26,6 +26,18 @@ uuid = { workspace = true }
 oauth2 = { workspace = true }
 dotenvy = { workspace = true }
 
+# The `test-support` feature exposes the scratch-database plumbing
+# (`src/scratch.rs`) that the integration suites (`tests/store_seam.rs`,
+# `tests/executor_seam.rs`, `tests/db_populate.rs`) share. It lives in the
+# crate rather than in `tests/common/` because a `#[path]`-included file is
+# compiled per test binary, and under the workspace's `dead_code = "forbid"`
+# each binary would then have to use the file's whole `pub` surface. As a
+# `pub` module of the crate, each suite imports the helpers it uses.
+# `tokio/time` is the one dependency the plumbing needs beyond the
+# production set (the `bounded` setup-step timeout).
+[features]
+test-support = ["tokio/time"]
+
 [[bin]]
 name = "build-snapshot"
 path = "src/bin/build_snapshot.rs"
@@ -38,6 +50,11 @@ path = "src/bin/db_populate.rs"
 doctest = false
 
 [dev-dependencies]
+# Self dev-dependency: the integration test binaries enable the crate's own
+# `test-support` feature so they can import the shared scratch plumbing
+# (`tb_sqlx::scratch`). A dev-dependency, so it never enters the production
+# dependency graph (no feature of a dependent references it).
+tb_sqlx = { path = ".", features = ["test-support"] }
 tb_domain = { workspace = true, features = ["test-support"] }
 tb_provider = { workspace = true, features = ["strava", "icu", "test-support"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

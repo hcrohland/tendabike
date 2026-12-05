@@ -2784,6 +2784,7 @@ dependencies = [
  "tb_domain",
  "tb_exec",
  "tb_provider",
+ "tb_sqlx",
  "time",
  "tokio",
  "uuid",

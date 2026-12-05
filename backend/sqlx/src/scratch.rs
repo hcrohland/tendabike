@@ -14,13 +14,18 @@
 // along with TendaBike. If not, see <https://www.gnu.org/licenses/>.
 
 //! The scratch-database plumbing shared by the `tb_sqlx` integration
-//! suites: the store seam suite (`store_seam.rs`) and the
-//! per-user executor suite (`executor_seam.rs`).
+//! suites: the store seam suite (`store_seam.rs`), the per-user executor
+//! suite (`executor_seam.rs`), and the db-populate suite
+//! (`db_populate.rs`).
 //!
-//! Each suite pulls this module in with `#[path = "common/scratch.rs"]`
-//! (a test binary cannot pull a file outside its own directory tree any
-//! other way) and compiles the whole file — the `pub` items are the seam
-//! between the two suites, not a library.
+//! This module lives in the crate, behind the `test-support` feature
+//! (enabled for the test binaries by the crate's own dev-dependency),
+//! rather than in `tests/common/`: a `#[path]`-included file is compiled
+//! separately into every test binary, so under the workspace's
+//! `dead_code = "forbid"` each suite would have to transitively use every
+//! `pub` item in the file — a constraint a suite that needs only part of
+//! the surface cannot meet. As a `pub` module of the crate, dead code is
+//! computed crate-wide and each suite imports the helpers it uses.
 //!
 //! ## The lifecycle the plumbing implements
 //!
@@ -57,9 +62,9 @@
 //! the test — so it resets with [`fresh_fixture`] (truncate every table,
 //! re-seed the fixture, re-point the sequences) instead.
 
+use crate::{DbPool, SNAPSHOT_JSON, SqlxConn, StoreSnapshot};
 use sqlx::migrate::MigrateDatabase;
 use std::time::Duration;
-use tb_sqlx::{DbPool, SNAPSHOT_JSON, SqlxConn, StoreSnapshot};
 use tokio::sync::{Mutex, OnceCell};
 
 /// The one lock that serializes a suite's database work: at most one test
@@ -88,9 +93,9 @@ pub enum Setup {
     /// The fixture loaded and the sequences set; the high-water marks for
     /// the per-test sequence reset.
     ///
-    /// This file is compiled per suite: the executor seam matches `Ready(_)`
-    /// (it re-seeds instead of re-pointing the sequences), the seam suite
-    /// reads the marks.
+    /// The executor seam matches `Ready(_)` (it re-seeds instead of
+    /// re-pointing the sequences); the seam and db-populate suites read the
+    /// marks.
     Ready(FixtureMarks),
     /// The scratch database could not be prepared; the error is what every
     /// test fails with, and what `database_is_reachable` reports.
@@ -177,9 +182,7 @@ pub async fn pool(url: &str) -> Result<DbPool, String> {
     let pg_pool = sqlx::PgPool::connect(url)
         .await
         .map_err(|err| err.to_string())?;
-    tb_sqlx::DbPool::new(pg_pool)
-        .await
-        .map_err(|err| err.to_string())
+    DbPool::new(pg_pool).await.map_err(|err| err.to_string())
 }
 
 /// Bound one scratch-database step so a blackholed endpoint fails in
@@ -217,7 +220,7 @@ pub async fn setup(url: &str) -> Setup {
         return Setup::Failed(format!("could not create the scratch database: {err}"));
     }
     match sqlx::PgPool::connect(url).await {
-        Ok(pg_pool) => match tb_sqlx::DbPool::new(pg_pool).await {
+        Ok(pg_pool) => match DbPool::new(pg_pool).await {
             Ok(pool) => match seed(&pool).await {
                 Ok(marks) => Setup::Ready(marks),
                 Err(err) => Setup::Failed(format!("could not seed the scratch database: {err}")),
@@ -228,14 +231,12 @@ pub async fn setup(url: &str) -> Setup {
     }
 }
 
-/// The suites' local mapping of `sqlx::Error` to the domain `Error`:
-/// everything becomes `Error::DatabaseFailure`. The crate's `into_domain`
-/// (`src/lib.rs`) also maps `RowNotFound` to `Error::NotFound`, but it is
-/// crate-private and unreachable from an integration test — a separate
-/// crate that can only build errors from the public `tb_domain::Error`
-/// variants — and the raw statements this maps (`INSERT` in
-/// [`load_fixture`], `setval` in [`seed`]/[`reset_sequences`]) fail only
-/// for database-failure reasons, so the narrower mapping suffices.
+/// The suites' mapping of `sqlx::Error` to the domain `Error`: everything
+/// becomes `Error::DatabaseFailure`. The crate's `into_domain`
+/// (`src/lib.rs`) also maps `RowNotFound` to `Error::NotFound`, but the raw
+/// statements this maps (`INSERT` in [`load_fixture`], `setval` in
+/// [`seed`]/[`reset_sequences`]) fail only for database-failure reasons, so
+/// the narrower mapping suffices.
 pub fn db_err(err: sqlx::Error) -> tb_domain::Error {
     tb_domain::Error::DatabaseFailure(err.into())
 }
@@ -287,9 +288,9 @@ pub async fn seed(pool: &DbPool) -> tb_domain::TbResult<FixtureMarks> {
 }
 
 /// Load the snapshot into the database: the standard store path (the
-/// [`tb_sqlx::load_snapshot`] the dev-login route also uses).
+/// [`crate::load_snapshot`] the dev-login route also uses).
 pub async fn load_fixture(tx: &mut SqlxConn<'_>, snap: &StoreSnapshot) -> tb_domain::TbResult<()> {
-    tb_sqlx::load_snapshot(tx, snap).await
+    crate::load_snapshot(tx, snap).await
 }
 
 /// Point the sequences just past the fixture's highest ids inside the open
