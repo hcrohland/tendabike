@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { Attachment } from "../lib/attachment";
   import { getUser } from "../lib/user.svelte";
-  import { types, Type, type Position } from "../lib/types.svelte";
+  import { Type, type Position } from "../lib/types.svelte";
   import { parts, Part } from "../lib/part";
 
   const modal = $state<{
@@ -9,10 +9,8 @@
     part: Part;
     oldpart: Part;
     type: Type | undefined;
-    prefix: string;
     gear: number;
-    hook: number;
-    position: Position | undefined;
+    position: Position;
     dispose: boolean;
     mindate: Date;
     single: boolean;
@@ -21,10 +19,8 @@
     part: new Part({}),
     oldpart: new Part({}),
     type: undefined,
-    prefix: "",
     gear: 0,
-    hook: 0,
-    position: undefined,
+    position: "single",
     dispose: false,
     mindate: new Date(),
     single: false,
@@ -32,15 +28,11 @@
 
   export const replacePart = (attl: Attachment) => {
     modal.oldpart = parts[attl.part_id];
-    modal.hook = attl.hook;
     modal.gear = attl.gear;
+    // the replacement keeps the row's slot
     modal.position = attl.position;
     modal.mindate = attl.attached;
     modal.type = modal.oldpart.type();
-    // A positioned type (e.g. a brake pad) labels from the attachment's
-    // position; a non-positioned type (e.g. a tire) falls back to the hook's
-    // prefix (the wheel it is on).
-    modal.prefix = attl.position ?? types[attl.hook].prefix;
     modal.single = !modal.type.is_hook();
     modal.part = new Part({
       owner: getUser()?.id,
@@ -65,13 +57,7 @@
 
   async function attachPart(p: Part | void) {
     if (!p) throw "Replace: update part did fail";
-    await p.attach(
-      p.purchase,
-      !modal.single,
-      modal.gear,
-      modal.hook,
-      modal.position,
-    );
+    await p.attach(p.purchase, !modal.single, modal.gear, modal.position);
 
     if (modal.dispose) {
       await modal.oldpart.dispose(p.purchase, !modal.single);
@@ -87,7 +73,7 @@
 <Modal bind:open={modal.open} {onaction}>
   {#snippet header()}
     {m.replacepart_header({
-      type: modal.type!.labelWithPosition(modal.prefix),
+      type: modal.type!.labelWithPosition(modal.position),
       gear: parts[modal.gear].name,
     })}
   {/snippet}

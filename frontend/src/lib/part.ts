@@ -60,17 +60,11 @@ export class Part {
   }
 
   async detach(date: Date, all: boolean) {
-    await new AttEvent(this.id!, date, all, 0, 0).detach();
+    await new AttEvent(this.id!, date, all, 0).detach();
   }
 
-  async attach(
-    date: Date,
-    all: boolean,
-    gear: number,
-    hook: number,
-    position?: Position,
-  ) {
-    await new AttEvent(this.id!, date, all, gear, hook, position).attach();
+  async attach(date: Date, all: boolean, gear: number, position?: Position) {
+    await new AttEvent(this.id!, date, all, gear, position).attach();
   }
 
   async dispose(date: Date, all: boolean) {
@@ -134,10 +128,9 @@ class AttEvent {
   part_id: number;
   time: Date;
   gear: number;
-  hook: number;
-  // the position for positioned types (e.g. "front"); undefined for every
-  // other type — JSON.stringify drops the field, so the wire carries no
-  // position key
+  // the slot on the gear (e.g. "front"); absent: inherited from the gear's
+  // row on the server — JSON.stringify drops the field, so the wire carries
+  // no position key
   position?: Position;
   all: boolean;
   constructor(
@@ -145,7 +138,6 @@ class AttEvent {
     time: Date,
     all: boolean = true,
     gear: number = 0,
-    hook: number = 0,
     position?: Position,
   ) {
     if (part == undefined) {
@@ -155,7 +147,6 @@ class AttEvent {
     this.part_id = part;
     this.time = time;
     this.gear = gear;
-    this.hook = hook;
     this.position = position;
     this.all = all;
   }

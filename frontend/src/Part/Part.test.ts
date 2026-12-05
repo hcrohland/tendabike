@@ -27,8 +27,22 @@ describe("Part", () => {
       if (url.includes("/api/types/part")) {
         return Promise.resolve(
           resp([
-            { id: 1, name: "Bike", main: 1, hooks: [1], order: 1 },
-            { id: 2, name: "Chain", main: 1, hooks: [1], order: 2 },
+            {
+              id: 1,
+              name: "Bike",
+              main: 1,
+              hooks: [1],
+              order: 1,
+              positions: ["single"],
+            },
+            {
+              id: 2,
+              name: "Chain",
+              main: 1,
+              hooks: [1],
+              order: 2,
+              positions: ["single"],
+            },
           ]),
         );
       }
@@ -102,7 +116,7 @@ describe("Part", () => {
         part_id: 9,
         attached: "2023-01-01T00:00:00Z",
         gear: 7,
-        hook: 1,
+        position: "single",
         detached: maxDate,
         what: 2,
         name: "Chain",

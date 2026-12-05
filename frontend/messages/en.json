@@ -93,6 +93,7 @@
   "group_shock": "Shock",
   "position_front": "front",
   "position_rear": "rear",
+  "position_single": "single",
   "type_with_position": "{position} {name}",
   "sparetype_attached": "attached",
   "sparetype_disposed": "disposed",

@@ -16,7 +16,6 @@
     name: string;
     limits: Limits;
     what: number | null;
-    hook: number | null;
     position: Position | null;
     header: string;
     no_gear: boolean;
@@ -28,20 +27,14 @@
     name: "",
     limits: new Limits({}),
     what: null,
-    hook: null,
     position: null,
     header: "",
     no_gear: false,
     safePlan: () => {},
   });
 
-  const sethook = (
-    type: Type,
-    h: number | undefined,
-    p: Position | undefined,
-  ) => {
+  const settype = (type: Type, p: Position | undefined) => {
     modal.what = type.id;
-    modal.hook = h as number | null;
     modal.position = p ?? null;
   };
 
@@ -53,7 +46,7 @@
   export function newPlan(p: Part) {
     let no_gear = !p.isGear();
     let plan = no_gear
-      ? new ServicePlan({ part: p.id, what: p.what, hook: null })
+      ? new ServicePlan({ part: p.id, what: p.what })
       : new ServicePlan({ part: p.id });
     open(plan, {
       header: m.newplan_header_part({ name: no_gear ? p.name : "" }),
@@ -66,9 +59,11 @@
     let header: string;
     if (p.part) {
       let part = parts[p.part];
-      if (part.isGear() && p.hook != null) {
+      // a gear-level plan targets a subtype slot of the gear, not the
+      // gear's own type
+      if (part.isGear() && p.what != part.what) {
         header = m.updateplan_header_hook_part({
-          hook: types[p.what].human_name(p.hook, p.position),
+          hook: types[p.what].human_name(p.position),
           name: part.name,
         });
       } else {
@@ -76,7 +71,7 @@
       }
     } else {
       header = m.updateplan_header_generic({
-        hook: types[p.what].human_name(p.hook, p.position),
+        hook: types[p.what].human_name(p.position),
         any: getCategory()!.localizedAnyDative(),
       });
     }
@@ -96,7 +91,6 @@
     modal.part = p.part;
     modal.name = p.name;
     modal.what = p.what;
-    modal.hook = p.hook;
     modal.position = p.position;
     modal.limits = p.to_object();
     modal.header = config.header;
@@ -129,7 +123,6 @@
       part: modal.part,
       what: modal.what,
       name: modal.name,
-      hook: modal.hook,
       position: modal.position,
     });
     modal.safePlan(newplan);
@@ -145,7 +138,7 @@
     <ButtonGroup>
       <TypeForm
         with_body
-        onChange={sethook}
+        onChange={settype}
         classes={{ select: "rounded-r-none h-full" }}
       />
       <InputAddon>{m.attachform_of()}</InputAddon>

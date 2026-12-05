@@ -31,13 +31,12 @@ describe("PartCard", () => {
     name: string,
     attached = "2024-01-01T00:00:00Z",
     detached = "2999-01-01T00:00:00Z",
-    position?: Position,
+    position: Position = "front",
   ) {
     return new Attachment({
       part_id: partId,
       attached,
       gear,
-      hook: 1,
       position,
       detached,
       what: 10,

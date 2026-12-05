@@ -32,9 +32,10 @@ const wheelType = {
   hooks: [30, 31],
   order: 2,
   group: "wheels",
+  positions: ["front", "rear"],
 };
 
-// Assembly-walk fixture: the bike assembles wheels through subtype hooks 30/31.
+// Assembly-walk fixture: the bike assembles wheels as a subtype of it.
 const bikeType = {
   id: 1,
   name: "Bike",
@@ -42,6 +43,7 @@ const bikeType = {
   hooks: [1, 2],
   order: 1,
   group: "gear",
+  positions: ["single"],
 };
 const wheelAsmType = { ...wheelType, main: 1 };
 
@@ -55,7 +57,6 @@ function plan(overrides: Partial<any> = {}): ServicePlan {
     id: "P1",
     part: 100,
     what: 10,
-    hook: null,
     name: "Plan",
     ...overrides,
   });
@@ -79,7 +80,7 @@ function att(overrides: Partial<any> = {}): Attachment {
     part_id: 7,
     attached: "2023-01-01T00:00:00Z",
     gear: 100,
-    hook: 1,
+    position: "single",
     detached: maxDate.getTime(),
     what: 10,
     name: "part",
@@ -126,22 +127,22 @@ describe("partForPlanGear", () => {
 
   // The collection's prep function rebuilds the part, so the door returns
   // a value-equal part, not the seeded instance.
-  it("resolves the attached part at the hook", () => {
+  it("resolves the attached part at the slot", () => {
     parts.setMap([part7, part100]);
     attachments.setMap([att()]);
-    const res = partForPlanGear(plan({ part: 100, what: 10, hook: 1 }));
+    const res = partForPlanGear(plan({ part: 100, what: 10 }));
     expect(res).toEqual(part7);
   });
 
   it("falls back to the gear part when nothing is attached", () => {
     parts.setMap([part7, part100]);
-    const res = partForPlanGear(plan({ part: 100, what: 10, hook: 1 }));
+    const res = partForPlanGear(plan({ part: 100, what: 10 }));
     expect(res).toEqual(part100);
   });
 
   it("prefers the explicit gear over the plan's part", () => {
     parts.setMap([part7, part100]);
-    const res = partForPlanGear(plan({ part: 100, what: 10, hook: 1 }), 7);
+    const res = partForPlanGear(plan({ part: 100, what: 10 }), 7);
     expect(res).toEqual(part7);
   });
 
@@ -318,7 +319,7 @@ describe("gearsForPlan", () => {
 
   it("resolves a specific plan to its own part", () => {
     const p5 = part({ id: 5 });
-    const pln = plan({ id: "P1", part: 5, what: 10, hook: null });
+    const pln = plan({ id: "P1", part: 5, what: 10 });
     parts.setMap([p5]);
     plans.setMap([pln]);
     expect(gearsForPlan(pln)).toEqual([p5]);
@@ -328,7 +329,7 @@ describe("gearsForPlan", () => {
     await loadTypes([wheelType]);
     const p5 = part({ id: 5, what: 10 });
     const p7 = part({ id: 7, what: 10 });
-    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
+    const G = plan({ id: "G", part: null, what: 10, km: "100" });
     parts.setMap([p5, p7]);
     plans.setMap([G]);
     // The door returns record order (the state proxy enumerates a
@@ -345,7 +346,7 @@ describe("gearsForPlan", () => {
     await loadTypes([wheelType]);
     const p5 = part({ id: 5, what: 10, disposed_at: "2024-01-01T00:00:00Z" });
     const p7 = part({ id: 7, what: 10 });
-    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
+    const G = plan({ id: "G", part: null, what: 10, km: "100" });
     parts.setMap([p5, p7]);
     plans.setMap([G]);
     expect(gearsForPlan(G)).toEqual([p7]);
@@ -355,31 +356,33 @@ describe("gearsForPlan", () => {
     await loadTypes([wheelType]);
     const p5 = part({ id: 5, what: 10, usage: "u5" });
     const p7 = part({ id: 7, what: 10, usage: "u7" });
-    const a = att({ part_id: 7, gear: 5, hook: 30, what: 10 });
-    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
-    const P7 = plan({ id: "P7", part: 7, hook: null, what: 10, km: "10" });
+    const a = att({ part_id: 7, gear: 5, what: 10 });
+    const G = plan({ id: "G", part: null, what: 10, km: "100" });
+    const P7 = plan({ id: "P7", part: 7, what: 10, km: "10" });
     parts.setMap([p5, p7]);
     attachments.setMap([a]);
     plans.setMap([G, P7]);
     expect(gearsForPlan(G)).toEqual([p7]);
   });
 
-  it("excludes a gear with no attachment when a gear-level plan of the same hook and type exists", async () => {
-    await loadTypes([wheelType]);
-    const p5 = part({ id: 5, what: 10 });
-    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
-    const GL = plan({ id: "GL", part: 5, hook: 30, what: 10, km: "100" });
+  it("excludes a gear with no attachment when a gear-level plan of the same slot exists", async () => {
+    await loadTypes([bikeType, wheelAsmType]);
+    const p5 = part({ id: 5, what: 1 });
+    const G = plan({ id: "G", part: null, what: 10, km: "100" });
+    // a gear-level plan for the wheel slot on the bike
+    const GL = plan({ id: "GL", part: 5, what: 10, km: "100" });
     parts.setMap([p5]);
     plans.setMap([G, GL]);
     expect(gearsForPlan(G)).toEqual([]);
   });
 
   it("keeps a gear with no attachment when only a part-specific plan exists", async () => {
-    await loadTypes([wheelType]);
-    const p5 = part({ id: 5, what: 10 });
-    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
-    // a part-specific plan (no hook) does not cover the gear's empty hook
-    const P5 = plan({ id: "P5", part: 5, hook: null, what: 10, km: "10" });
+    await loadTypes([bikeType, wheelAsmType]);
+    const p5 = part({ id: 5, what: 1 });
+    const G = plan({ id: "G", part: null, what: 10, km: "100" });
+    // a part-specific plan for the bike itself does not cover the gear's
+    // empty wheel slot
+    const P5 = plan({ id: "P5", part: 5, what: 1, km: "10" });
     parts.setMap([p5]);
     plans.setMap([G, P5]);
     expect(gearsForPlan(G)).toEqual([p5]);
@@ -448,9 +451,9 @@ describe("alertCounts", () => {
       usage("u5", { distance: 97000 }),
       usage("u7", { distance: 97000 }),
     ]);
-    const a = att({ part_id: 7, gear: 5, hook: 30, what: 10 });
-    const G = plan({ id: "G", part: null, hook: 30, what: 10, km: "100" });
-    const P7 = plan({ id: "P7", part: 7, hook: null, what: 10, km: "10" });
+    const a = att({ part_id: 7, gear: 5, what: 10 });
+    const G = plan({ id: "G", part: null, what: 10, km: "100" });
+    const P7 = plan({ id: "P7", part: 7, what: 10, km: "10" });
     parts.setMap([p5, p7]);
     attachments.setMap([a]);
     plans.setMap([G, P7]);
@@ -522,13 +525,16 @@ describe("plansForPart", () => {
   beforeEach(() => {
     plans.setMap([]);
     attachments.setMap([]);
+    parts.setMap([]);
   });
 
   it("returns the part's own plans when it is not attached", () => {
+    parts.setMap([part({ id: 5 })]);
     plans.setMap([
-      plan({ id: "P1", part: 5, hook: null }),
-      plan({ id: "P2", part: 5, hook: 1 }),
-      plan({ id: "P3", part: 99, hook: null }),
+      plan({ id: "P1", part: 5 }),
+      // a gear-level plan for a slot of a subtype on the part
+      plan({ id: "P2", part: 5, what: 20, position: "front" }),
+      plan({ id: "P3", part: 99 }),
     ]);
     const res = plansForPart(5);
     expect(res.map((p) => p.id)).toEqual(["P1"]);
@@ -536,40 +542,37 @@ describe("plansForPart", () => {
 
   it("returns specific and gear-level plans for an attached part", () => {
     plans.setMap([
-      plan({ id: "P1", part: 7, hook: null }),
-      plan({ id: "P2", part: 100, hook: 1, what: 10 }),
-      plan({ id: "P3", part: 99, hook: 1, what: 10 }),
+      plan({ id: "P1", part: 7 }),
+      // a gear-level plan for the slot on the gear
+      plan({ id: "P2", part: 100, what: 10, position: "front" }),
+      plan({ id: "P3", part: 99, what: 10, position: "front" }),
     ]);
-    attachments.setMap([att()]);
+    attachments.setMap([att({ position: "front" })]);
     const res = plansForPart(7);
     expect(res.map((p) => p.id)).toEqual(["P1", "P2"]);
   });
 
   it("maps generic null-part plans onto the attached part", () => {
-    const generic = plan({
-      id: "P1",
-      part: null,
-      hook: 1,
-      what: 10,
-      km: "100",
-    });
+    const generic = plan({ id: "P1", part: null, what: 10, km: "100" });
     plans.setMap([
       generic,
-      plan({ id: "P2", part: null, hook: 2, what: 10 }),
-      plan({ id: "P3", part: null, hook: 1, what: 20 }),
-      plan({ id: "P4", part: 99, hook: 1, what: 10 }),
+      // a generic plan for the other slot of the type
+      plan({ id: "P2", part: null, what: 10, position: "rear" }),
+      plan({ id: "P3", part: null, what: 20 }),
+      plan({ id: "P4", part: 99, what: 10 }),
     ]);
-    attachments.setMap([att()]);
+    attachments.setMap([att({ position: "front" })]);
     const res = plansForPart(7);
     expect(res).toHaveLength(1);
     expect(res[0].part).toBe(7);
     expect(res[0].what).toBe(10);
-    expect(res[0].hook).toBe(1);
+    expect(res[0].position).toBeNull();
     expect(res[0]).not.toBe(generic);
   });
 
   it("treats a not-yet-attached part as unattached at the given time", () => {
-    plans.setMap([plan({ id: "P1", part: 5, hook: null })]);
+    parts.setMap([part({ id: 5 })]);
+    plans.setMap([plan({ id: "P1", part: 5 })]);
     attachments.setMap([
       att({
         part_id: 5,
@@ -588,43 +591,84 @@ describe("plansForAssembly", () => {
   beforeEach(() => {
     plans.setMap([]);
     attachments.setMap([]);
+    parts.setMap([]);
   });
 
   it("returns the gear's own plans plus the plans of attached parts", async () => {
     await loadTypes([bikeType, wheelAsmType]);
     const bike = part({ id: 100, what: 1 });
-    attachments.setMap([att({ part_id: 5, gear: 100, hook: 30, what: 10 })]);
-    const P1 = plan({ id: "P1", part: 100, what: 1, hook: null, km: "100" });
-    const P2 = plan({ id: "P2", part: 5, what: 10, hook: null, km: "100" });
-    const P3 = plan({ id: "P3", part: 100, what: 10, hook: 30, km: "100" });
-    const P4 = plan({ id: "P4", part: null, what: 10, hook: 30, km: "100" });
-    const P5 = plan({ id: "P5", part: null, what: 10, hook: 31, km: "100" });
+    parts.setMap([bike]);
+    attachments.setMap([
+      att({ part_id: 5, gear: 100, what: 10, position: "front" }),
+    ]);
+    const P1 = plan({ id: "P1", part: 100, what: 1, km: "100" });
+    const P2 = plan({ id: "P2", part: 5, what: 10, km: "100" });
+    const P3 = plan({
+      id: "P3",
+      part: 100,
+      what: 10,
+      position: "front",
+      km: "100",
+    });
+    const P4 = plan({
+      id: "P4",
+      part: null,
+      what: 10,
+      position: "front",
+      km: "100",
+    });
+    const P5 = plan({
+      id: "P5",
+      part: null,
+      what: 10,
+      position: "rear",
+      km: "100",
+    });
     plans.setMap([P1, P2, P3, P4, P5]);
     const res = plansForAssembly(bike);
-    // P2 (specific) and P3 (gear-level) beat the generic P4 at hook 30;
-    // P5 (generic at hook 31) is mapped onto the bike.
+    // P2 (specific) and P3 (gear-level) beat the generic P4 at the front
+    // slot; P5 (generic at the rear slot) is mapped onto the bike.
     expect(res.map((p) => p.id)).toEqual(["P1", "P2", "P3", "P5"]);
   });
 
   it("degenerates to the part's own plans for a component part", async () => {
     await loadTypes([bikeType, wheelAsmType]);
     const wheel = part({ id: 5, what: 10 });
-    attachments.setMap([att({ part_id: 5, gear: 100, hook: 30, what: 10 })]);
-    const P2 = plan({ id: "P2", part: 5, what: 10, hook: null, km: "100" });
+    parts.setMap([wheel]);
+    attachments.setMap([
+      att({ part_id: 5, gear: 100, what: 10, position: "front" }),
+    ]);
+    const P2 = plan({ id: "P2", part: 5, what: 10, km: "100" });
     plans.setMap([P2]);
     const res = plansForAssembly(wheel);
     expect(res.map((p) => p.id)).toEqual(["P2"]);
   });
 
-  it("walks subtype hooks in the type's listed order (unsorted)", async () => {
-    await loadTypes([bikeType, { ...wheelAsmType, hooks: [31, 30] }]);
+  it("walks subtype slots in the type's listed order (unsorted)", async () => {
+    await loadTypes([
+      bikeType,
+      { ...wheelAsmType, positions: ["rear", "front"] },
+    ]);
     const bike = part({ id: 100, what: 1 });
-    const P1 = plan({ id: "P1", part: 100, what: 1, hook: null, km: "100" });
-    const P4 = plan({ id: "P4", part: null, what: 10, hook: 31, km: "100" });
-    const P3 = plan({ id: "P3", part: null, what: 10, hook: 30, km: "100" });
-    // The walk visits hooks in the type's listed order: the bike's own plan
-    // (P1), then hook 31 (P4), then hook 30 (P3). The door no longer sorts;
-    // ordering is the caller's job (see planCmp).
+    parts.setMap([bike]);
+    const P1 = plan({ id: "P1", part: 100, what: 1, km: "100" });
+    const P4 = plan({
+      id: "P4",
+      part: null,
+      what: 10,
+      position: "rear",
+      km: "100",
+    });
+    const P3 = plan({
+      id: "P3",
+      part: null,
+      what: 10,
+      position: "front",
+      km: "100",
+    });
+    // The walk visits the type's slots in the listed order: the bike's own
+    // plan (P1), then the rear slot (P4), then the front slot (P3). The
+    // door no longer sorts; ordering is the caller's job (see planCmp).
     plans.setMap([P1, P4, P3]);
     const res = plansForAssembly(bike);
     expect(res.map((p) => p.id)).toEqual(["P1", "P4", "P3"]);
@@ -644,7 +688,7 @@ describe("positioned plans", () => {
     hooks: [1, 2],
     order: 1,
     group: "gear",
-    positions: [],
+    positions: ["single"],
   };
   const posWheelType = {
     id: 30,
@@ -653,7 +697,7 @@ describe("positioned plans", () => {
     hooks: [1],
     order: 2,
     group: "wheels",
-    positions: [],
+    positions: ["front", "rear"],
   };
   const posPadType = {
     id: 21,
@@ -702,7 +746,6 @@ describe("positioned plans", () => {
       part_id: partId,
       attached: "2023-01-01T00:00:00Z",
       gear: 100,
-      hook: 30,
       what: 21,
       position,
       detached: maxDate.getTime(),
@@ -751,7 +794,6 @@ describe("positioned plans", () => {
               part_id: 9,
               attached: "2023-01-01T00:00:00Z",
               gear: 200,
-              hook: 30,
               what: 21,
               position: "rear",
               detached: maxDate.getTime(),
@@ -768,7 +810,6 @@ describe("positioned plans", () => {
       id: "PF",
       part: null,
       what: 21,
-      hook: 30,
       position: "front",
       name: "Front pads",
       km: 100,
@@ -778,7 +819,6 @@ describe("positioned plans", () => {
       id: "PR",
       part: null,
       what: 21,
-      hook: 30,
       position: "rear",
       name: "Rear pads",
       km: 100,
@@ -788,7 +828,6 @@ describe("positioned plans", () => {
       id: "PG",
       part: null,
       what: 21,
-      hook: 30,
       position: null,
       name: "Pads",
       km: 100,
@@ -798,7 +837,6 @@ describe("positioned plans", () => {
       id: "DF",
       part: 7,
       what: 21,
-      hook: 30,
       name: "Front pad plan",
       km: 100,
     });
@@ -807,7 +845,6 @@ describe("positioned plans", () => {
       id: "DR",
       part: 8,
       what: 21,
-      hook: 30,
       name: "Rear pad plan",
       km: 100,
     });
@@ -877,7 +914,6 @@ describe("positioned plans", () => {
         id: "DR2",
         part: 9,
         what: 21,
-        hook: 30,
         name: "Rear pad 2 plan",
         km: 100,
       }),
@@ -918,7 +954,6 @@ describe("positioned plans", () => {
       id: "GP",
       part: 100,
       what: 21,
-      hook: 30,
       name: "Bike pads",
       km: 100,
     });
@@ -929,12 +964,12 @@ describe("positioned plans", () => {
 });
 
 describe("planCmp", () => {
-  it("orders by type, then hook, then part, then id; the hook branch compares hook", () => {
-    const P1 = plan({ id: "P1", part: 100, what: 1, hook: null });
-    const P4 = plan({ id: "P4", part: null, what: 10, hook: 31 });
-    const P3 = plan({ id: "P3", part: null, what: 10, hook: 30 });
-    // P3 (hook 30) sorts before P4 (hook 31) within the same type even though
-    // P4 is listed first; the old buggy comparator compared the type here.
+  it("orders by type, then position, then part, then id", () => {
+    const P1 = plan({ id: "P1", part: 100, what: 1 });
+    const P4 = plan({ id: "P4", part: null, what: 10, position: "rear" });
+    const P3 = plan({ id: "P3", part: null, what: 10, position: "front" });
+    // P3 (front) sorts before P4 (rear) within the same type even though
+    // P4 is listed first.
     expect([P1, P4, P3].sort(planCmp).map((p) => p.id)).toEqual([
       "P1",
       "P3",
@@ -942,10 +977,16 @@ describe("planCmp", () => {
     ]);
   });
 
+  it("sorts a position-less plan before the positioned ones", () => {
+    const A = plan({ id: "A", part: null, what: 10, position: null });
+    const B = plan({ id: "B", part: null, what: 10, position: "front" });
+    expect([B, A].sort(planCmp).map((p) => p.id)).toEqual(["A", "B"]);
+  });
+
   it("orders by type, then part, then id", () => {
-    const P1 = plan({ id: "P1", part: 5, what: 20, hook: null });
-    const P2 = plan({ id: "P2", part: 5, what: 10, hook: null });
-    const P3 = plan({ id: "P3", part: 5, what: 10, hook: null });
+    const P1 = plan({ id: "P1", part: 5, what: 20 });
+    const P2 = plan({ id: "P2", part: 5, what: 10 });
+    const P3 = plan({ id: "P3", part: 5, what: 10 });
     expect([P1, P2, P3].sort(planCmp).map((p) => p.id)).toEqual([
       "P2",
       "P3",
@@ -953,10 +994,10 @@ describe("planCmp", () => {
     ]);
   });
 
-  it("orders by hook, then part within a type", () => {
-    const B = plan({ id: "B", part: 7, what: 10, hook: 1 });
-    const C = plan({ id: "C", part: 100, what: 10, hook: 1 });
-    const D = plan({ id: "D", part: 7, what: 10, hook: 30 });
+  it("orders by position, then part within a type", () => {
+    const B = plan({ id: "B", part: 7, what: 10, position: "front" });
+    const C = plan({ id: "C", part: 100, what: 10, position: "front" });
+    const D = plan({ id: "D", part: 7, what: 10, position: "rear" });
     expect([C, D, B].sort(planCmp).map((p) => p.id)).toEqual(["B", "C", "D"]);
   });
 });

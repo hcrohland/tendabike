@@ -9,7 +9,6 @@
     part: Part;
     gear: Part;
     type: Type | undefined;
-    hook: number | undefined;
     position: Position | undefined;
     single: boolean;
   }>({
@@ -17,7 +16,6 @@
     part: new Part({}),
     gear: new Part({}),
     type: undefined,
-    hook: undefined,
     position: undefined,
     single: true,
   });
@@ -26,8 +24,8 @@
   function setDate() {
     modal.part.purchase = default_attach_date(
       modal.gear.id!,
-      modal.hook,
       modal.type?.id,
+      modal.position,
     );
   }
 
@@ -37,16 +35,17 @@
       t,
       undefined,
       modal.gear.id!,
-      modal.hook,
       modal.type?.id,
+      modal.position,
     );
   }
 
-  const setType = (t: Type, h: number | undefined, p: Position | undefined) => {
+  const setType = (t: Type, p: Position | undefined) => {
     modal.part.what = t.id;
     modal.type = t;
-    modal.hook = h;
-    modal.position = p;
+    // a single-slot type admits exactly one slot
+    modal.position =
+      p ?? (t.positions.length === 1 ? t.positions[0] : undefined);
     setDate();
   };
 
@@ -77,7 +76,6 @@
       part.purchase,
       !modal.single,
       modal.gear!.id!,
-      modal.hook!,
       modal.position,
     );
   }

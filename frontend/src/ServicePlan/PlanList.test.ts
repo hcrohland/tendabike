@@ -61,7 +61,6 @@ describe("PlanList", () => {
         id: "P1",
         part: 5,
         what: 10,
-        hook: null,
         name: "Wheel Service",
       }),
     ]);

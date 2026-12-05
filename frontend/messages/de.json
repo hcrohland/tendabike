@@ -93,6 +93,7 @@
   "group_shock": "Dämpfer",
   "position_front": "vorne",
   "position_rear": "hinten",
+  "position_single": "einzeln",
   "type_with_position": "{name} {position}",
   "sparetype_attached": "eingebaut",
   "sparetype_disposed": "ausgemustert",

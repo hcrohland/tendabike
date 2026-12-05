@@ -95,7 +95,7 @@ describe("Part CRUD", () => {
       fetchMock.mockResolvedValue(resp(summary()));
       const p = new Part(partData({ id: 5 }));
       const date = new Date("2024-01-01T00:00:00Z");
-      await p.attach(date, true, 1, 2);
+      await p.attach(date, true, 1);
       const [url, option] = fetchMock.mock.calls[0];
       expect(url).toBe("/api/part/attach");
       expect(option.method).toBe("POST");
@@ -103,7 +103,7 @@ describe("Part CRUD", () => {
       expect(body.part_id).toBe(5);
       expect(body.all).toBe(true);
       expect(body.gear).toBe(1);
-      expect(body.hook).toBe(2);
+      expect(body.hook).toBeUndefined();
     });
 
     it("leaves the maps to the stream frame", async () => {
@@ -111,7 +111,7 @@ describe("Part CRUD", () => {
       const sum = summary({ parts: { "5": data } });
       fetchMock.mockResolvedValue(resp(sum));
       const p = new Part(partData({ id: 5 }));
-      await p.attach(new Date(), true, 1, 2);
+      await p.attach(new Date(), true, 1);
       expect(parts[5]).toBeUndefined();
     });
 
@@ -119,7 +119,7 @@ describe("Part CRUD", () => {
       fetchMock.mockResolvedValue(resp(summary()));
       const p = new Part(partData({ id: 5 }));
       const date = new Date("2024-01-01T00:00:00Z");
-      await p.attach(date, true, 1, 2, "front");
+      await p.attach(date, true, 1, "front");
       const [, option] = fetchMock.mock.calls[0];
       const body = JSON.parse(option.body);
       expect(body.position).toBe("front");
@@ -129,7 +129,7 @@ describe("Part CRUD", () => {
       fetchMock.mockResolvedValue(resp(summary()));
       const p = new Part(partData({ id: 5 }));
       const date = new Date("2024-01-01T00:00:00Z");
-      await p.attach(date, true, 1, 2);
+      await p.attach(date, true, 1);
       const [, option] = fetchMock.mock.calls[0];
       const body = JSON.parse(option.body);
       expect(body.position).toBeUndefined();
@@ -149,7 +149,7 @@ describe("Part CRUD", () => {
       expect(body.part_id).toBe(5);
       expect(body.all).toBe(false);
       expect(body.gear).toBe(0);
-      expect(body.hook).toBe(0);
+      expect(body.hook).toBeUndefined();
     });
   });
 

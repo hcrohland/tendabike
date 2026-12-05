@@ -66,7 +66,16 @@ export function typesFetch() {
   return vi.fn((url: string) => {
     if (url.includes("/api/types/part")) {
       return Promise.resolve(
-        resp([{ id: 10, name: "Wheel", main: 1, hooks: [1], order: 1 }]),
+        resp([
+          {
+            id: 10,
+            name: "Wheel",
+            main: 1,
+            hooks: [1],
+            order: 1,
+            positions: ["front", "rear"],
+          },
+        ]),
       );
     }
     if (url.includes("/api/types/activity")) {
@@ -283,7 +292,6 @@ export function summaryContent(): any {
         id: "PL1",
         part: 1,
         what: 10,
-        hook: null,
         name: "Plan",
         days: null,
         hours: null,
