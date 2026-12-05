@@ -20,21 +20,16 @@
       },
       {
         "ordinal": 3,
-        "name": "hook",
-        "type_info": "Int4"
-      },
-      {
-        "ordinal": 4,
         "name": "detached",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "usage",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "position",
         "type_info": "Text"
       }
@@ -48,7 +43,6 @@
       ]
     },
     "nullable": [
-      false,
       false,
       false,
       false,

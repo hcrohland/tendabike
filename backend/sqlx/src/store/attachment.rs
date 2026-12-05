@@ -3,17 +3,13 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{SqlxConn, into_domain, vec_into};
-use tb_domain::{Attachment, PartId, PartStore, PartTypeId, Position, TbResult};
+use tb_domain::{Attachment, PartId, PartTypeId, Position, TbResult};
 
 #[derive(Clone, Debug, PartialEq, FromRow)]
 struct DbAttachment {
     part_id: i32,
     attached: OffsetDateTime,
     gear: i32,
-    /// Frozen column (a later ticket drops it): the domain never reads it;
-    /// the conversion writes a placeholder, and `attachment_create` binds the
-    /// derived parent type instead.
-    hook: i32,
     position: Option<String>,
     detached: OffsetDateTime,
     usage: Uuid,
@@ -33,7 +29,6 @@ impl From<Attachment> for DbAttachment {
             part_id: part_id.into(),
             attached,
             gear: gear.into(),
-            hook: 0,
             position: Some(position.to_string()),
             detached,
             usage: usage.into(),
@@ -46,7 +41,6 @@ impl From<DbAttachment> for Attachment {
             part_id,
             attached,
             gear,
-            hook: _,
             position,
             detached,
             usage,
@@ -68,23 +62,15 @@ impl From<DbAttachment> for Attachment {
 #[async_trait::async_trait]
 impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
     async fn attachment_create(&mut self, att: Attachment) -> TbResult<Attachment> {
-        // The hook column is frozen (a later ticket drops it): it carries the
-        // row's parent type at its slot, derived from the part's type.
-        let hook = self
-            .partid_get_part(att.part_id)
-            .await?
-            .what
-            .parent_at(att.position)?;
         let att: DbAttachment = att.into();
         sqlx::query_as!(
             DbAttachment,
-            "INSERT INTO attachments (part_id, attached, gear, hook, position, detached, usage)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
+            "INSERT INTO attachments (part_id, attached, gear, position, detached, usage)
+             VALUES ($1, $2, $3, $4, $5, $6)
              RETURNING *",
             att.part_id,
             att.attached,
             att.gear,
-            i32::from(hook),
             att.position,
             att.detached,
             att.usage

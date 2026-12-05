@@ -63,12 +63,16 @@ A part whose type is a category — a bike, a ski.
 **assembly**:
 A part and the parts attached to it at a time, including parts attached to those.
 
+**hook**:
+The types a type mounts on directly — the type's mount shape. Shape-only: it declares what may mount onto what, and the row's parent type is derived from it, but no row carries a hook: the concrete place of a mounting is the attachment's slot.
+_Avoid_: attachment point (the row's gear and slot), mount (the act)
+
 **attachment**:
-A part being mounted on another part at a slot, over a span of time. It is the part's place in the assembly: directly on the part it mounts onto, and thereby on the gear. Every attachment carries a slot; a type without a front/rear distinction carries the single slot.
+A part mounted at a slot of a gear, over a span of time. It is the part's place in the assembly: the slot the part occupies on the gear, recorded on the row. A type without a front/rear distinction carries the single slot.
 _Avoid_: file
 
 **position**:
-The slot (front, rear, single) a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different slot. A property of the mounting, not the part: every type declares the set of slots it can occupy, and every attachment of it carries one of them.
+The mount point — front, rear, or single — a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different slot. A property of the mounting, not the part: every type declares the set of slots it can occupy, and every attachment of it carries one of them.
 _Avoid_: prefix (the client's legacy word for it)
 
 ### Service

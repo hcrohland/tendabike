@@ -168,32 +168,6 @@ impl PartTypeId {
             )))
     }
 
-    /// Resolve the unique parent of this type at a slot: the single type in
-    /// this type's `hooks` that admits the slot — one whose own slot set
-    /// contains it, or a single-slot parent, which lets the child choose from
-    /// the child's own set. The registry invariant (the (parent, slot) pairs
-    /// across a hook list are unique) makes the parent of any row
-    /// unambiguous.
-    pub fn parent_at(self, position: Position) -> TbResult<PartTypeId> {
-        let t = self.get()?;
-        let mut found = None;
-        for parent in &t.hooks {
-            let pt = parent.get()?;
-            let admits = pt.positions.contains(&position) || pt.positions == [Position::Single];
-            if admits {
-                if found.is_some() {
-                    return Err(crate::Error::NotFound(format!(
-                        "parttype {self} admits slot {position} through two parents"
-                    )));
-                }
-                found = Some(*parent);
-            }
-        }
-        found.ok_or_else(|| {
-            crate::Error::NotFound(format!("parttype {self} has no parent at slot {position}"))
-        })
-    }
-
     pub(crate) fn is_main(self) -> TbResult<bool> {
         let t = self.get()?;
         Ok(t.hooks.is_empty())

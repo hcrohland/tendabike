@@ -171,39 +171,6 @@ fn registry_hook_list_parent_slot_pairs_are_unique() {
     }
 }
 
-/// `parent_at()` resolves the unique parent of a part type at a slot: the
-/// front tire's parent is the front wheel, the rear tire's the rear wheel,
-/// the cassette's the rear wheel, and a single-slot parent (the bike) lets
-/// the child choose its slot.
-#[test]
-fn parent_at_resolves_the_unique_parent() {
-    assert_eq!(
-        PartTypeId::from_id(3).parent_at(Position::Front).unwrap(),
-        PartTypeId::from_id(2),
-        "front tire -> front wheel"
-    );
-    assert_eq!(
-        PartTypeId::from_id(3).parent_at(Position::Rear).unwrap(),
-        PartTypeId::from_id(5),
-        "rear tire -> rear wheel"
-    );
-    assert_eq!(
-        PartTypeId::from_id(9).parent_at(Position::Rear).unwrap(),
-        PartTypeId::from_id(5),
-        "cassette -> rear wheel"
-    );
-    assert_eq!(
-        PartTypeId::from_id(4).parent_at(Position::Single).unwrap(),
-        PartTypeId::from_id(1),
-        "chain -> bike"
-    );
-    assert_eq!(
-        PartTypeId::from_id(7).parent_at(Position::Front).unwrap(),
-        PartTypeId::from_id(1),
-        "front brake -> bike (a single parent lets the child choose)"
-    );
-}
-
 #[test]
 fn parttypeid_is_main_bike() {
     assert!(PartTypeId::from_id(1).is_main().unwrap());

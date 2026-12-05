@@ -10,9 +10,6 @@ struct DbServicePlan {
     pub id: Uuid,
     pub part: Option<i32>,
     what: i32,
-    /// Frozen column (a later ticket drops it): the domain never reads it;
-    /// new plans and updates leave it NULL.
-    hook: Option<i32>,
     position: Option<String>,
     name: String,
     pub days: Option<i32>,
@@ -49,7 +46,6 @@ impl From<ServicePlan> for DbServicePlan {
             id: id.into(),
             part: part.map(Into::into),
             what: what.into(),
-            hook: None,
             position: position.map(|p| p.to_string()),
             name,
             days,
@@ -72,7 +68,6 @@ impl From<DbServicePlan> for ServicePlan {
             id,
             part,
             what,
-            hook: _,
             position,
             name,
             days,
@@ -109,8 +104,6 @@ impl From<DbServicePlan> for ServicePlan {
 impl<'c> tb_domain::ServicePlanStore for SqlxConn<'c> {
     async fn serviceplan_create(&mut self, plan: ServicePlan) -> TbResult<ServicePlan> {
         let plan = DbServicePlan::from(plan);
-        // The hook column is frozen (a later ticket drops it); new plans carry
-        // no hook, so the insert leaves it NULL.
         sqlx::query_as!(
             DbServicePlan,
             "INSERT INTO service_plans (id, part, what, position, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)
@@ -151,8 +144,6 @@ impl<'c> tb_domain::ServicePlanStore for SqlxConn<'c> {
 
     async fn serviceplan_update(&mut self, plan: ServicePlan) -> TbResult<ServicePlan> {
         let plan: DbServicePlan = plan.into();
-        // The hook column is frozen (a later ticket drops it); updates leave
-        // it untouched.
         sqlx::query_as!(
             DbServicePlan,
             "UPDATE service_plans
