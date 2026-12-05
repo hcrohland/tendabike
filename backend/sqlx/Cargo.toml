@@ -46,8 +46,7 @@ doctest = false
 [dev-dependencies]
 # Self dev-dependency: the integration test binaries enable the crate's own
 # `test-support` feature so they can import the shared scratch plumbing
-# (`tb_sqlx::scratch`). A dev-dependency, so it never enters the production
-# dependency graph (no feature of a dependent references it).
+# (`tb_sqlx::scratch`). 
 tb_sqlx = { path = ".", features = ["test-support"] }
 tb_domain = { workspace = true, features = ["test-support"] }
 tb_provider = { workspace = true, features = ["strava", "icu", "test-support"] }
