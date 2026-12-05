@@ -3,7 +3,7 @@
  * same pattern as every other entity class. */
 import { Activity, activities as allActivities } from "./activity";
 import { parts, type Part } from "./part";
-import { localizePosition, types, type Position } from "./types.svelte";
+import { localizePosition, type Position } from "./types.svelte";
 import { mapableState, stateValues } from "./mapable.svelte";
 import { fmtRange, maxDate } from "./utils";
 
@@ -11,10 +11,10 @@ export class Attachment {
   part_id: number;
   attached: Date;
   gear: number;
-  hook: number;
-  // the position of this attachment's place in the assembly ("front" /
-  // "rear") for positioned types; absent for every other row
-  position?: Position;
+  // the slot this attachment's place occupies in the assembly (one of the
+  // part type's declared slots: "front" / "rear" / "single"); mandatory
+  // on every row
+  position: Position;
   detached: Date;
   what: number;
   name: string;
@@ -25,7 +25,6 @@ export class Attachment {
     this.part_id = data.part_id;
     this.attached = new Date(data.attached);
     this.gear = data.gear;
-    this.hook = data.hook;
     this.position = data.position;
     this.detached = new Date(data.detached);
     this.what = data.what;
@@ -34,13 +33,10 @@ export class Attachment {
     this.usage = data.usage;
   }
 
-  /** The position word of this attachment's place in the assembly: the
-   * attachment's own position for positioned types (e.g. "front" for a
-   * front light), else the hook type's prefix (a tire's front/rear comes
-   * from the wheel it is on); "" when neither applies. */
+  /** The position word of this attachment's place in the assembly,
+   * recorded on the row. */
   positionLabel(): string {
-    if (this.position) return localizePosition(this.position);
-    return types[this.hook]?.localizedPrefix() ?? "";
+    return localizePosition(this.position);
   }
 
   fmtTime() {
@@ -65,45 +61,36 @@ export class Attachment {
   }
 }
 
-/// find the live attachments for a type at a specific hook right now,
-/// optionally restricted to one position of a positioned type
-export function atts_at_hook(
+/// find the live attachments for a type on a gear right now, optionally
+/// restricted to one slot
+export function atts_at(
   gear: number,
   what: number,
-  hook: number | null,
   position?: Position | null,
 ) {
   return stateValues(attachments).filter(
     (att) =>
       att.gear == gear &&
       att.what == what &&
-      att.hook == hook &&
       att.isAttached() &&
       (position == null || att.position == position),
   );
 }
 
-/// find attachment for part at a specific hook right now, optionally
-/// restricted to one position of a positioned type
-export function att_at_hook(
-  gear: number,
-  what: number,
-  hook: number | null,
-  position?: Position | null,
-) {
-  return atts_at_hook(gear, what, hook, position).pop();
+/// find the attachment for a type on a gear right now, optionally
+/// restricted to one slot
+export function att_at(gear: number, what: number, position?: Position | null) {
+  return atts_at(gear, what, position).pop();
 }
 
-/// find part id for part at a specific hook right now, optionally
-/// restricted to one position of a positioned type
-/// if there is no part at that hook, return parameter part
-export function part_at_hook(
+/// find the part id at a slot on a gear right now, optionally restricted
+/// to one slot; if there is no part at that slot, return the gear
+export function part_at(
   gear: number,
   what: number,
-  hook: number | null,
   position?: Position | null,
 ): number {
-  let att = att_at_hook(gear, what, hook, position);
+  let att = att_at(gear, what, position);
   return att ? att.part_id : gear;
 }
 
@@ -129,27 +116,31 @@ export function mounted_on(
   time: Date,
 ): Part | undefined {
   const att = attachment_for_part(part, time);
-  if (!att) return;
+  // The self-row (gear == part) is the detached-state row: a loose part
+  // points at itself, not at a gear.
+  if (!att || att.gear == part) return;
   return parts[att.gear];
 }
 
 /***
   the latest attach or detach boundary strictly before `t`, over the part's
-  rows (if a part is given) and the slot's rows (gear + hook + part type);
+  rows (if a part is given) and the slot's rows (gear + part type + slot);
   undefined when there is no earlier boundary
 */
 export function prev_attach_time(
   t: Date,
   part: number | undefined,
   gear: number | undefined,
-  hook: number | undefined,
   what: number | undefined,
+  position?: Position | null,
 ): Date | undefined {
   let last: Date | undefined;
   for (const a of stateValues(attachments)) {
     if (
       a.part_id == part ||
-      (a.gear == gear && a.hook == hook && a.what == what)
+      (a.gear == gear &&
+        a.what == what &&
+        (position == null || a.position == position))
     ) {
       if (a.attached < t && (!last || a.attached > last)) last = a.attached;
       if (a.detached < t && (!last || a.detached > last)) last = a.detached;
@@ -164,11 +155,14 @@ export function prev_attach_time(
 */
 export function default_attach_date(
   gear: number,
-  hook: number | undefined,
   what: number | undefined,
+  position?: Position | null,
 ): Date {
   const hasRow = stateValues(attachments).some(
-    (a) => a.gear == gear && a.hook == hook && a.what == what,
+    (a) =>
+      a.gear == gear &&
+      a.what == what &&
+      (position == null || a.position == position),
   );
   if (hasRow) return new Date();
   return parts[gear]?.purchase ?? new Date();

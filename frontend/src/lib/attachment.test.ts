@@ -5,33 +5,17 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   Attachment,
   attachments,
-  att_at_hook,
+  att_at,
   attachment_for_part,
   mounted_on,
-  part_at_hook,
+  part_at,
   prev_attach_time,
   default_attach_date,
 } from "./attachment";
 import { Part, parts } from "./part";
 import { Activity, activities } from "./activity";
-import { getTypes, types } from "./types.svelte";
-import { maxDate } from "./utils";
 import { stateValues, type Map } from "./mapable.svelte";
-import { resp } from "../test/helpers";
-
-function att(overrides: Partial<any> = {}): Attachment {
-  return new Attachment({
-    part_id: 1,
-    attached: "2023-01-01T00:00:00Z",
-    gear: 100,
-    hook: 1,
-    detached: maxDate.getTime(),
-    what: 10,
-    name: "part",
-    usage: "u1",
-    ...overrides,
-  });
-}
+import { att } from "../test/helpers";
 
 function attMap(...atts: Attachment[]): Map<Attachment> {
   return Object.fromEntries(atts.map((a) => [a.idx, a])) as Map<Attachment>;
@@ -118,39 +102,8 @@ describe("Attachment.fmtTime", () => {
   });
 });
 
-// Load the real bike type names (front wheel / rear wheel / bike) so the
-// hook-prefix fallback of `positionLabel` has the registry to read.
-async function loadBikeTypes() {
-  const fetchMock = vi.fn();
-  fetchMock
-    .mockResolvedValueOnce(
-      resp([
-        { id: 1, name: "Bike", main: 1, hooks: [], order: 1, group: null },
-        {
-          id: 2,
-          name: "front wheel",
-          main: 1,
-          hooks: [1],
-          order: 5,
-          group: "Wheels",
-        },
-        {
-          id: 5,
-          name: "rear wheel",
-          main: 1,
-          hooks: [1],
-          order: 6,
-          group: "Wheels",
-        },
-      ]),
-    )
-    .mockResolvedValueOnce(resp([]));
-  vi.stubGlobal("fetch", fetchMock);
-  await getTypes();
-}
-
 describe("Attachment.positionLabel", () => {
-  it("returns the localized attachment position when set", () => {
+  it("returns the localized front position", () => {
     const a = att({ position: "front" });
     expect(a.positionLabel()).toBe("front");
   });
@@ -160,16 +113,9 @@ describe("Attachment.positionLabel", () => {
     expect(a.positionLabel()).toBe("rear");
   });
 
-  it("falls back to the hook type's prefix when no position", async () => {
-    await loadBikeTypes();
-    const a = att({ hook: 2 });
-    expect(a.positionLabel()).toBe("front");
-  });
-
-  it("is empty when neither a position nor a hook prefix applies", async () => {
-    await loadBikeTypes();
-    const a = att({ hook: 1 });
-    expect(a.positionLabel()).toBe("");
+  it("returns the localized single slot", () => {
+    const a = att({ position: "single" });
+    expect(a.positionLabel()).toBe("single");
   });
 });
 
@@ -210,10 +156,10 @@ describe("Attachment.activities", () => {
   });
 });
 
-describe("att_at_hook", () => {
+describe("att_at", () => {
   beforeEach(reset);
 
-  it("returns the currently-attached attachment at a hook", () => {
+  it("returns the currently-attached attachment at a slot", () => {
     const current = att({ part_id: 1, attached: "2023-01-01T00:00:00Z" });
     const old = att({
       part_id: 2,
@@ -223,7 +169,7 @@ describe("att_at_hook", () => {
     attachments.setMap([current, old]);
     // The collection's prep function rebuilds the attachment, so the door
     // returns a value-equal attachment, not the seeded instance.
-    expect(att_at_hook(100, 10, 1)).toEqual(current);
+    expect(att_at(100, 10, "single")).toEqual(current);
   });
 
   it("returns undefined when nothing is currently attached", () => {
@@ -233,63 +179,49 @@ describe("att_at_hook", () => {
       detached: "2022-12-31T00:00:00Z",
     });
     attachments.setMap([old]);
-    expect(att_at_hook(100, 10, 1)).toBeUndefined();
+    expect(att_at(100, 10, "single")).toBeUndefined();
+  });
+
+  it("matches no slot other than the row's", () => {
+    attachments.setMap([att({ part_id: 1, position: "single" })]);
+    expect(att_at(100, 10, "front")).toBeUndefined();
+  });
+
+  it("matches every slot without a position argument", () => {
+    const front = att({ part_id: 7, position: "front" });
+    const rear = att({ part_id: 8, position: "rear" });
+    attachments.setMap([front, rear]);
+    expect(att_at(100, 10)).toBeDefined();
   });
 });
 
-describe("part_at_hook", () => {
+describe("part_at", () => {
   beforeEach(reset);
 
   it("returns the part id of the attached attachment", () => {
     const current = att({ part_id: 7, attached: "2023-01-01T00:00:00Z" });
     attachments.setMap([current]);
-    expect(part_at_hook(100, 10, 1)).toBe(7);
+    expect(part_at(100, 10, "single")).toBe(7);
   });
 
   it("falls back to the gear when nothing matches", () => {
     const current = att({ part_id: 7, attached: "2023-01-01T00:00:00Z" });
     attachments.setMap([current]);
-    expect(part_at_hook(100, 99, 1)).toBe(100);
-  });
-});
-
-describe("att_at_hook position", () => {
-  beforeEach(reset);
-
-  it("restricts to the requested position", () => {
-    const front = att({ part_id: 7, position: "front" });
-    const rear = att({ part_id: 8, position: "rear" });
-    attachments.setMap([front, rear]);
-    expect(att_at_hook(100, 10, 1, "front")).toEqual(front);
-    expect(att_at_hook(100, 10, 1, "rear")).toEqual(rear);
+    expect(part_at(100, 99, "single")).toBe(100);
   });
 
-  it("returns undefined when the position has no live attachment", () => {
-    attachments.setMap([att({ part_id: 7, position: "front" })]);
-    expect(att_at_hook(100, 10, 1, "rear")).toBeUndefined();
-  });
-
-  it("matches no position for a non-positioned attachment", () => {
-    attachments.setMap([att({ part_id: 7 })]);
-    expect(att_at_hook(100, 10, 1, "front")).toBeUndefined();
-  });
-});
-
-describe("part_at_hook position", () => {
-  beforeEach(reset);
-
-  it("returns the part id at the requested position", () => {
+  it("returns the part id at the requested slot", () => {
     attachments.setMap([
       att({ part_id: 7, position: "front" }),
       att({ part_id: 8, position: "rear" }),
     ]);
-    expect(part_at_hook(100, 10, 1, "front")).toBe(7);
-    expect(part_at_hook(100, 10, 1, "rear")).toBe(8);
+    expect(part_at(100, 10, "front")).toBe(7);
+    expect(part_at(100, 10, "rear")).toBe(8);
   });
 
-  it("falls back to the gear when the position has no attachment", () => {
+  it("falls back to the gear when the slot has no attachment", () => {
     attachments.setMap([att({ part_id: 7, position: "front" })]);
-    expect(part_at_hook(100, 10, 1, "rear")).toBe(100);
+    expect(part_at(100, 10, "rear")).toBe(100);
   });
 });
 
@@ -402,6 +334,29 @@ describe("mounted_on", () => {
       mounted_on(undefined, new Date("2021-06-01T00:00:00Z")),
     ).toBeUndefined();
   });
+
+  it("returns undefined for a detached part: the self-row is not a mount", () => {
+    const wheel = new Part({
+      id: 1,
+      owner: 1,
+      what: 10,
+      name: "Wheel",
+      purchase: "2023-01-01T00:00:00Z",
+      last_used: "2023-01-01T00:00:00Z",
+      usage: "u1",
+    });
+    parts.setMap([gear, wheel]);
+    attachments.setMap([
+      a,
+      att({
+        part_id: 1,
+        attached: "2022-12-31T00:00:00Z",
+        detached: "2999-01-01T00:00:00Z",
+        gear: 1,
+      }),
+    ]);
+    expect(mounted_on(1, new Date("2023-06-01T00:00:00Z"))).toBeUndefined();
+  });
 });
 
 describe("prev_attach_time", () => {
@@ -412,7 +367,13 @@ describe("prev_attach_time", () => {
       att({ attached: "2023-01-01T00:00:00Z" }), // still attached
     ]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 1, 10),
+      prev_attach_time(
+        new Date("2023-06-01T00:00:00Z"),
+        undefined,
+        100,
+        10,
+        "single",
+      ),
     ).toEqual(new Date("2023-01-01T00:00:00Z"));
   });
 
@@ -424,7 +385,13 @@ describe("prev_attach_time", () => {
       }),
     ]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 1, 10),
+      prev_attach_time(
+        new Date("2023-06-01T00:00:00Z"),
+        undefined,
+        100,
+        10,
+        "single",
+      ),
     ).toEqual(new Date("2023-03-01T00:00:00Z"));
   });
 
@@ -436,14 +403,26 @@ describe("prev_attach_time", () => {
       }),
     ]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 1, 10),
+      prev_attach_time(
+        new Date("2023-06-01T00:00:00Z"),
+        undefined,
+        100,
+        10,
+        "single",
+      ),
     ).toEqual(new Date("2023-01-01T00:00:00Z"));
   });
 
   it("returns nothing when no boundary is before t", () => {
     attachments.setMap([att({ attached: "2023-06-01T00:00:00Z" })]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 1, 10),
+      prev_attach_time(
+        new Date("2023-06-01T00:00:00Z"),
+        undefined,
+        100,
+        10,
+        "single",
+      ),
     ).toBeUndefined();
   });
 
@@ -457,44 +436,65 @@ describe("prev_attach_time", () => {
       att({ part_id: 7, attached: "2023-04-01T00:00:00Z" }),
     ]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 1, 10),
+      prev_attach_time(
+        new Date("2023-06-01T00:00:00Z"),
+        undefined,
+        100,
+        10,
+        "single",
+      ),
     ).toEqual(new Date("2023-04-01T00:00:00Z"));
   });
 
   it("takes the latest boundary over both the part's and the slot's rows", () => {
     attachments.setMap([
-      att({ part_id: 5, attached: "2023-02-01T00:00:00Z", hook: 2 }),
+      att({ part_id: 5, attached: "2023-02-01T00:00:00Z", position: "rear" }),
       att({ part_id: 7, attached: "2023-04-01T00:00:00Z" }),
     ]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), 5, 100, 1, 10),
+      prev_attach_time(new Date("2023-06-01T00:00:00Z"), 5, 100, 10, "single"),
     ).toEqual(new Date("2023-04-01T00:00:00Z"));
   });
 
   it("steps the part's rows even where they lie outside the slot", () => {
     attachments.setMap([
-      att({ part_id: 5, attached: "2023-05-01T00:00:00Z", hook: 2 }),
+      att({ part_id: 5, attached: "2023-05-01T00:00:00Z", position: "rear" }),
       att({ part_id: 7, attached: "2023-04-01T00:00:00Z" }),
     ]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), 5, 100, 1, 10),
+      prev_attach_time(new Date("2023-06-01T00:00:00Z"), 5, 100, 10, "single"),
     ).toEqual(new Date("2023-05-01T00:00:00Z"));
   });
 
-  it("matches the slot by gear, hook and part type", () => {
+  it("matches the slot by gear, position and part type", () => {
     attachments.setMap([
       att({ part_id: 5, attached: "2023-02-01T00:00:00Z", gear: 999 }),
-      att({ part_id: 6, attached: "2023-03-01T00:00:00Z", hook: 2 }),
+      att({ part_id: 6, attached: "2023-03-01T00:00:00Z", position: "rear" }),
       att({ part_id: 7, attached: "2023-04-01T00:00:00Z", what: 99 }),
     ]);
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 1, 10),
+      prev_attach_time(
+        new Date("2023-06-01T00:00:00Z"),
+        undefined,
+        100,
+        10,
+        "single",
+      ),
     ).toBeUndefined();
+  });
+
+  it("matches the slot's rows without a position argument", () => {
+    attachments.setMap([
+      att({ part_id: 7, attached: "2023-04-01T00:00:00Z", position: "front" }),
+    ]);
+    expect(
+      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 10),
+    ).toEqual(new Date("2023-04-01T00:00:00Z"));
   });
 
   it("returns nothing for an empty collection", () => {
     expect(
-      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 1, 10),
+      prev_attach_time(new Date("2023-06-01T00:00:00Z"), undefined, 100, 10),
     ).toBeUndefined();
   });
 });
@@ -521,24 +521,24 @@ describe("default_attach_date", () => {
 
   it("returns now when the slot has an attachment row", () => {
     attachments.setMap([att({ attached: "2023-02-01T00:00:00Z" })]);
-    expect(default_attach_date(100, 1, 10)).toEqual(
+    expect(default_attach_date(100, 10, "single")).toEqual(
       new Date("2023-06-01T12:00:00Z"),
     );
   });
 
   it("returns the gear's purchase date when the slot has no row", () => {
-    expect(default_attach_date(100, 1, 10)).toEqual(
+    expect(default_attach_date(100, 10, "single")).toEqual(
       new Date("2023-01-01T00:00:00Z"),
     );
   });
 
-  it("does not count rows of a different hook, gear or type", () => {
+  it("does not count rows of a different slot, gear or type", () => {
     attachments.setMap([
-      att({ hook: 2 }),
+      att({ position: "rear" }),
       att({ gear: 999 }),
       att({ what: 99 }),
     ]);
-    expect(default_attach_date(100, 1, 10)).toEqual(
+    expect(default_attach_date(100, 10, "single")).toEqual(
       new Date("2023-01-01T00:00:00Z"),
     );
   });
@@ -552,7 +552,7 @@ describe("default_attach_date", () => {
 
   it("returns now when the gear is missing from the parts collection", () => {
     parts.setMap([]);
-    expect(default_attach_date(100, 1, 10)).toEqual(
+    expect(default_attach_date(100, 10, "single")).toEqual(
       new Date("2023-06-01T12:00:00Z"),
     );
   });

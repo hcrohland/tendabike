@@ -49,15 +49,12 @@ impl ServicePlanId {
     /// to the plan's accumulated snooze fraction for the part, so snoozes
     /// stack and the fraction is unbounded above. The (part, plan) pair must
     /// cohere — a specific plan is snoozed only by its own part, a generic
-    /// plan by a part of its type, a gear-scoped generic plan only by a
-    /// part of its type mounted on that gear at the plan's hook, and a
-    /// positioned plan only by a part whose attachment at the plan's hook
-    /// (on the plan's gear, when gear-scoped) carries the plan's position —
-    /// an incoherent pair is rejected. Position-less plans keep the
-    /// position-blind rules. The floor is 0; a fraction of 0 is a no-op
-    /// (no write, an empty `Summary`). Snoozing records no work: no service
-    /// is created or modified. Returns the `Summary` carrying the updated
-    /// plan.
+    /// plan by a part of its type, and a positioned plan only by a part whose
+    /// attachment carries the plan's position — an incoherent pair is
+    /// rejected. Position-less plans keep the position-blind rules. The
+    /// floor is 0; a fraction of 0 is a no-op (no write, an empty `Summary`).
+    /// Snoozing records no work: no service is created or modified. Returns
+    /// the `Summary` carrying the updated plan.
     pub(crate) async fn snooze(
         self,
         part: PartId,
@@ -74,30 +71,19 @@ impl ServicePlanId {
         }
         let mut plan = self.get(store).await?;
         plan.checkuser(user, store).await?;
-        // The (part, plan) pair must cohere: a specific plan (no hook) is
-        // snoozed only by its own part; a generic plan (for a hook) by a part
-        // of its type — and, when scoped to a gear, a part mounted on that
-        // gear at the hook. A positioned plan adds the position: the part's
-        // attachment at the hook must carry the plan's position. An
-        // incoherent pair would store an inert entry the plan never applies.
-        let coherent = match plan.hook {
-            None => plan.part.is_some_and(|plan_part| plan_part == part),
-            Some(hook) => {
+        // The (part, plan) pair must cohere: a specific plan is snoozed only
+        // by its own part; a generic plan by a part of its type. A positioned
+        // plan adds the position: the part's attachment must carry the plan's
+        // position. An incoherent pair would store an inert entry the plan
+        // never applies.
+        let coherent = match plan.part {
+            Some(plan_part) => plan_part == part,
+            None => {
                 let p = part.read(store).await?;
                 if p.what != plan.what {
                     false
                 } else if let Some(position) = plan.position {
-                    Attachment::attached_at_position(
-                        part,
-                        plan.part,
-                        hook,
-                        position,
-                        OffsetDateTime::now_utc(),
-                        store,
-                    )
-                    .await?
-                } else if let Some(gear) = plan.part {
-                    Attachment::attached_at(part, gear, hook, OffsetDateTime::now_utc(), store)
+                    Attachment::attached_at(part, None, position, OffsetDateTime::now_utc(), store)
                         .await?
                 } else {
                     true
@@ -147,17 +133,14 @@ pub struct ServicePlan {
     #[serde(default = "ServicePlanId::new")]
     pub id: ServicePlanId,
     /// the gear or part involved
-    /// if hook is None the plan is for a specific part
-    /// if it's Some(hook) it is a generic plan for that hook
+    /// if None the plan is a generic plan for its type
     pub part: Option<PartId>,
     /// This is only really used for generic plans
     /// for a specific part it is set to the PartType of the part
     pub what: PartTypeId,
-    /// where it is attached
-    pub hook: Option<PartTypeId>,
-    /// The position this plan targets: refines the hook for positioned types.
-    /// A plan with a position targets only that position of the part type;
-    /// a plan with no position covers the whole type.
+    /// The position this plan targets: a plan with a position targets only
+    /// that slot of the part type; a plan with no position covers the whole
+    /// type.
     #[serde(default)]
     pub position: Option<Position>,
     pub name: String,
@@ -225,9 +208,9 @@ impl ServicePlan {
         user: &dyn Session,
         store: &mut (impl PartStore + ServicePlanStore),
     ) -> TbResult<Self> {
-        // Validate the position against the type's declared positions: a
-        // positioned type must carry one of its declared positions (or none,
-        // to cover the whole type); a non-positioned type must carry none.
+        // Validate the position against the type's declared slot set: a plan
+        // with a position must name one of the type's slots (a plan with no
+        // position covers the whole type).
         if let Some(pos) = self.position {
             let parttype = self.what.get()?;
             if !parttype.positions.contains(&pos) {
@@ -258,7 +241,6 @@ impl ServicePlan {
         // You cannot change these
         self.part = plan.part;
         self.what = plan.what;
-        self.hook = plan.hook;
         self.position = plan.position;
         self.uid = plan.uid;
         // any edit of the plan resets all of its snoozes

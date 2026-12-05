@@ -110,10 +110,9 @@ pub enum ApiWrite {
         part: PartId,
         time: OffsetDateTime,
         gear: PartId,
-        hook: PartTypeId,
-        /// The position for positioned types (one of the type's declared
-        /// positions); absent for every other type.
-        position: Option<Position>,
+        /// The slot for the attach (one of the type's declared slots); the
+        /// client resolves it, so the request always carries one.
+        position: Position,
         all: bool,
     },
     /// `POST /api/part/detach`
@@ -375,11 +374,10 @@ pub async fn exec(
             part,
             time,
             gear,
-            hook,
             position,
             all,
         } => Ok(WriteOutcome::Summary(
-            attach_assembly(session, part, time, gear, hook, position, all, store).await?,
+            attach_assembly(session, part, time, gear, position, all, store).await?,
         )),
         ApiWrite::AttachmentDetach { part, time, all } => Ok(WriteOutcome::Summary(
             detach_assembly(session, part, time, all, store).await?,

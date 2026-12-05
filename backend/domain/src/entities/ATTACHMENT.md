@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The attachment entity models a **temporal, hierarchical relationship** between parts on a bike. An attachment records that a sub-part was attached to a specific gear (e.g., frame) at a given hook/position during a time interval. This is the core data structure for tracking **part installation/removal history** and computing **usage-based service schedules**.
+The attachment entity models a **temporal, hierarchical relationship** between parts on a bike. An attachment records that a sub-part was attached to a specific gear (e.g., frame) at a given slot during a time interval. This is the core data structure for tracking **part installation/removal history** and computing **usage-based service schedules**.
 
 ---
 
@@ -15,8 +15,7 @@ The attachment entity models a **temporal, hierarchical relationship** between p
 | `part_id`  | `PartId`            | The sub-part being attached (e.g., a chain)                                                           |
 | `attached` | `OffsetDateTime`    | When the part was installed                                                                           |
 | `gear`     | `PartId`            | The top-level part of the assembly the part is in (itself while loose) — see the flat row model below |
-| `hook`     | `PartTypeId`        | The type of the part it is mounted on directly (a tire's row carries the wheel type)                  |
-| `position` | `Option<Position>`  | The position of the row's place in the assembly (`front`/`rear`): set for positioned types (declared per type in the registry), `None` for every other row — a property of the mounting, not the part |
+| `position` | `Position`          | The slot of the row's place in the assembly (`front`/`rear`/`single`): one of the part type's declared slots — a property of the mounting, not the part |
 | `detached` | `OffsetDateTime`    | When the part was removed — `MAX_TIME` (year 9100) means "still attached"                             |
 | `usage`    | `UsageId`           | UUID referencing a usage record that aggregates activity metrics                                       |
 
@@ -24,9 +23,9 @@ The attachment entity models a **temporal, hierarchical relationship** between p
 
 ### The Flat Row Model
 
-Every attached part holds exactly one row, and the row is flat against the top of the assembly: `gear` is the top-level part (itself while the part is loose) and `hook` is the type of the part it is mounted on directly. The tree of mounts is not stored — it is derived from the rows.
+Every attached part holds exactly one row, and the row is flat against the top of the assembly: `gear` is the top-level part (itself while the part is loose) and `position` is the slot the part occupies in the assembly. The tree of mounts is not stored — it is derived from the rows: a subpart of a part at a slot is a row on the same gear in that slot (or in the single slot, for parts without a front/rear distinction).
 
-A tire on the front wheel of a bike is one row: `gear = bike.id`, `hook = front wheel type`. The tire is attached to the wheel (directly, by hook type) and thereby to the bike (indirectly, by gear). The client derives the tree the same way: `part_at_hook(gear, what, hook)` locates a part by its position within the flat row set of a top-level `gear`.
+A tire on the front wheel of a bike is one row: `gear = bike.id`, `position = front` — the same slot as the wheel it is mounted on, and thereby on the bike. The client derives the tree the same way from the (gear, slot) pairs of the flat row set of a top-level `gear`.
 
 The layout keeps the entity free of redundant data and makes activity registration a single query: activities record the gear, and every row of a gear's assembly has `attachment.gear == gear.id` — one query per row reaches all the gear's rides.
 
@@ -47,7 +46,7 @@ Attachments are governed by the **PartType** registry (`domain/src/entities/type
 - **`id`** — unique type identifier (e.g., chain = 4)
 - **`main`** — which gear type this part belongs to (always 1 = Bike for bike components)
 - **`hooks`** — which part types this can attach to
-- **`positions`** — which positions (front/rear) this type's parts can occupy; empty for types without a position, non-empty for positioned types (the `brake` and `brake pad`, plus the development-only `light` type)
+- **`positions`** — the set of slots this type's parts can occupy. Front wheel is `[front]`, rear wheel `[rear]`, tire, brake rotor and brake pad `[front, rear]`, cassette `[rear]`, light and bulb (development-only) `[front, rear]`; every other non-gear type `[single]`. A gear type (a top-level category, never attached to anything) carries no slot set at all
 
 The hierarchy looks like:
 
@@ -79,17 +78,17 @@ Bike (main=1, hooks=[])
 
 The main public function for installing a part. It:
 
-1. **Validates** that the part type's `hooks` list includes the target gear type, and the position against the type's declared `positions`: a positioned type requires one of them, a non-positioned type rejects a position
+1. **Validates** that the gear's type is the part type's `main` or in its `hooks` list, and that the slot is one of the type's declared slots (the slot is mandatory: the client resolves it) — a slot outside the type's set is rejected, as is a conflict with the gear's own slot
 2. **Detaches** any existing attachment of this part (if already attached elsewhere)
-3. **Detaches** any part currently occupying the target hook on the gear (replacement behavior)
+3. **Detaches** any part currently occupying the target slot on the gear (replacement behavior)
 4. Calls `attach_one()` which:
-   - Finds successor attachments on the same hook (time-based overlap detection)
-   - Merges adjacent attachments (same part, same gear/hook, contiguous time ranges)
+   - Finds successor attachments at the same slot (time-based overlap detection)
+   - Merges adjacent attachments (same part, same gear/slot, contiguous time ranges)
    - Creates the new attachment with correct `detached` boundary from successor
    - Copies ownership/shop context from gear to the new part via `set_owner_and_shop()`
 5. If `all=true`, **reattaches all subparts** that were detached with the main part
 
-> **State space**: the database allows two parts of the same type at the same hook to overlap in time (e.g. two tires on one wheel) — nothing in the schema or the store prevents it. The attach operation never produces such a state: it replaces the part already occupying the hook at the attach time (step 3), and cuts the new attachment off at the successor's start when another part of the same type takes the hook later.
+> **State space**: the database allows two parts of the same type at the same slot to overlap in time (e.g. two tires on one wheel) — nothing in the schema or the store prevents it. The attach operation never produces such a state: it replaces the part already occupying the slot at the attach time (step 3), and cuts the new attachment off at the successor's start when another part of the same type takes the slot later.
 
 ### `detach_assembly()` (`attachment.rs:516-531`)
 
@@ -154,8 +153,7 @@ CREATE TABLE attachments (
     part_id integer REFERENCES parts(id),
     attached timestamp with time zone,     -- PART OF PK
     gear integer NOT NULL REFERENCES parts(id),
-    hook integer NOT NULL,                  -- PartTypeId value
-    position text CHECK (position IN ('front', 'rear')),  -- mount position, for positioned types
+    position text CHECK (position IN ('front', 'rear', 'single')),  -- the slot; every row carries one
     detached timestamp with time zone NOT NULL,
     usage uuid NOT NULL DEFAULT gen_random_uuid(),
     PRIMARY KEY (part_id, attached)         -- temporal primary key
@@ -166,40 +164,46 @@ CREATE TABLE attachments (
 
 ### Key store methods (`sqlx/src/store/attachment.rs`)
 
-| Method                                        | Description                                                        |
-| --------------------------------------------- | ------------------------------------------------------------------ |
-| `attachment_create()`                         | Insert a new attachment row                                        |
-| `delete()`                                    | Delete by `(part_id, attached)` composite key                      |
-| `attachment_get_by_part_and_time()`           | Find active attachment at a point in time (with `FOR UPDATE` lock) |
-| `attachment_get_by_gear_and_time()`           | Find all parts attached to a gear at a given time                  |
-| `attachments_all_by_part()`                   | Full timeline history for a part                                   |
-| `attachment_find_successor()`                 | Find the next attachment on the same hook (for overlap detection)  |
-| `attachment_find_part_attached_already()`     | Find immediately preceding attachment (for merging)                |
-| `attachment_find_later_attachment_for_part()` | Find the next attachment of this part after a given time           |
-| `assembly_get_by_types_time_and_gear()`       | Find attachments matching multiple type IDs on a gear at a time    |
+| Method                                             | Description                                                        |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| `attachment_create()`                              | Insert a new attachment row                                  |
+| `attachment_delete()`                              | Delete by `(part_id, attached)` composite key                      |
+| `attachment_get_by_part_and_time()`                | Find the part's row at a point in time (with `FOR UPDATE` lock)    |
+| `attachment_get_by_gear_and_time()`                | Find all rows of a gear's assembly at a given time                 |
+| `attachments_all_by_part()`                        | Full timeline history for a part                                   |
+| `assembly_get_by_types_gear_position_and_time()`   | The slot-scoped subpart lookup: the gear's rows of the given types at the slot (a single-slot anchor matches every slot) |
+| `attachment_find_part_of_type_at_position_and_time()` | Find the part of a given type at the gear's slot at a time       |
+| `attachment_find_successor()`                      | Find the next attachment at the same slot (for overlap detection)  |
+| `attachment_find_part_attached_already()`          | Find the immediately preceding attachment at the same slot (for merging) |
+| `attachment_find_later_attachment_for_part()`      | Find the next attachment of this part after a given time           |
 
 ---
 
 ## API Endpoints
 
-### `POST /api/attach` (`axum/src/domain/attachment.rs:34-56`)
+### `POST /api/part/attach` (`axum/src/domain/attachment.rs:36-64`)
 
-Attaches a part to a gear at a specific time and hook.
+Attaches a part to a gear at a specific time and slot. The slot is mandatory in the request: the client resolves it (the type's slot set rides on the type registry; a single-slot type has exactly one), and the server validates it against the type's declared slots (a missing slot is a 422).
 
-### `POST /api/detach` (`axum/src/domain/attachment.rs:58-74`)
+### `POST /api/part/detach` (`axum/src/domain/attachment.rs:76-96`)
 
-Detaches a part from its gear at a specific time.
+Detaches a part from its gear at a specific time. Minimal request: no gear, no slot (the detach addresses the part's own row by part + time).
 
-### Request body (`axum/src/domain/attachment.rs:23-31`)
+### Request bodies (`axum/src/domain/attachment.rs:20-74`)
 
 ```rust
-struct AttachEvent {
-    gear: PartId,              // target gear
-    part_id: PartId,           // the part to attach/detach
-    time: OffsetDateTime,      // operation timestamp
-    hook: PartTypeId,          // which hook on the gear
-    position: Option<Position>,// the position for positioned types (absent otherwise)
-    all: bool,                 // detach entire assembly including subparts
+struct Event {
+    part_id: PartId,            // the part to attach
+    time: OffsetDateTime,       // operation timestamp
+    gear: PartId,               // the target gear
+    position: Position,         // the slot on that gear (mandatory)
+    all: bool,                  // attach the whole assembly including subparts
+}
+
+struct Detach {
+    part_id: PartId,            // the part to detach
+    time: OffsetDateTime,       // operation timestamp
+    all: bool,                  // detach the whole assembly including subparts
 }
 ```
 
@@ -210,7 +214,7 @@ struct AttachEvent {
 | Function                               | Description                                                                               |
 | -------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `subparts(part_id, time)`              | Returns `PartId`s of all parts currently attached to this part at `time`                  |
-| `subattachments(part, gear, time)`     | Returns `Attachment` records for subparts of a part on a given gear                       |
+| `subattachments(part, gear, time)`     | The anchor's subparts on a gear at a time: looked up in the anchor's slot (every slot for a loose anchor), excluding the anchor's own row |
 | `for_part_with_usage(part_id)`         | Returns all attachment timeline entries with denormalized details + usage records         |
 | `activities_by_part(part, begin, end)` | Returns all activities between the first attachment and last detachment in the time range |
 | `is_attached(part_id, time)`           | Simple predicate checking if a part is attached at a point in time                        |
@@ -225,9 +229,8 @@ struct AttachEvent {
 class Attachment {
   part_id: number;      // sub-part ID
   attached: Date;       // installed date
-  gear: number;         // parent gear ID
-  hook: number;         // hook type
-  position?: string;    // mount position ("front"/"rear") for positioned types
+  gear: number;         // the top-level part of the assembly (itself while loose)
+  position: Position;   // the slot of the row's place ("front"/"rear"/"single"); mandatory on every row
   detached: Date;       // removed date (or far future)
   what: number;         // part type ID (denormalized)
   name: string;         // part name (denormalized)
@@ -236,9 +239,9 @@ class Attachment {
 
   isAttached(time?: Date): boolean    // is this part on the bike at time?
   isDetached(): boolean               // has been removed?
-  isEmpty(): boolean                  // detached == attached (deleted)
   positionLabel(): string             // the position word of the row's place
-  activities(acts: Map<Activity>): ... // filter activities in attachment period
+  fmtTime(): string                   // the attached/detached range as a display string
+  activities(): Activity[]            // the gear's activities in the attachment period
 }
 ```
 
@@ -246,10 +249,13 @@ class Attachment {
 
 | Function                                | Description                                                 |
 | --------------------------------------- | ----------------------------------------------------------- |
-| `att_at_hook(gear, what, hook, atts)`   | Find attachment for a part at a specific hook right now     |
-| `part_at_hook(gear, what, hook, atts)`  | Find part ID at a specific hook, or return the gear if none |
-| `attachment_for_part(part, atts, time)` | Return attachment for part at a given time, or undefined    |
-| `attachees_for_gear(gear, atts)`        | Return all parts currently attached to a gear               |
+| `atts_at(gear, what, position?)`        | The gear's live attachments of a type, optionally at one slot |
+| `att_at(gear, what, position?)`         | Find the newest attachment for a type at a slot right now   |
+| `part_at(gear, what, position?)`        | Find part ID at a slot, or return the gear if none          |
+| `attachment_for_part(part, time)`       | Return attachment for part at a given time, or undefined    |
+| `mounted_on(part, time)`                | The top-level gear a part is attached to at a time (undefined for a detached part — the self-row is not a mount) |
+| `prev_attach_time(t, part, gear, what, position?)` | The latest attach/detach boundary before `t`       |
+| `default_attach_date(gear, what, position?)` | The install date default: now if the slot has a row, else the gear's purchase date |
 
 ---
 
@@ -257,11 +263,11 @@ class Attachment {
 
 1. **Append-only timeline** — no updates to existing attachment rows; removal is done by inserting a new row with `detached` set. This preserves full historical accuracy.
 
-2. **Automatic time boundary management** — `attach_one()` automatically calculates when the new attachment ends based on successor attachments on the same hook, and when preceding adjacent attachments end (for merging).
+2. **Automatic time boundary management** — `attach_one()` automatically calculates when the new attachment ends based on successor attachments at the same slot, and when preceding adjacent attachments end (for merging).
 
 3. **Ownership propagation** — when a part is attached to a gear, its `owner` and `shop` are copied from the gear via `PartId::set_owner_and_shop()`.
 
-4. **Hook validation** — attach operations check that the part type's `hooks` list includes the target gear type, preventing invalid physical configurations.
+4. **Slot validation** — the slot is mandatory on the wire (the client resolves it from the type's slot set), and the attach operation checks that the gear type is the part type's `main` or in its `hooks` list and that the slot is one of the type's declared slots — preventing invalid physical configurations.
 
 5. **Usage assembled from activities** — usage metrics are not manually entered; they are derived by matching activity timestamps against attachment time windows.
 

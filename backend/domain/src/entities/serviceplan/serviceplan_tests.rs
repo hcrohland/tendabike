@@ -11,7 +11,6 @@ fn sample_plan(part: Option<PartId>, name: &str, uid: Option<UserId>) -> Service
         id: ServicePlanId::new(),
         part,
         what: PartTypeId::from(1),
-        hook: None,
         position: None,
         name: name.to_string(),
         days: Some(30),
@@ -84,7 +83,6 @@ async fn service_plan_create_specific_part() -> TbResult<()> {
         id: ServicePlanId::new(),
         part: Some(part),
         what: PartTypeId::from(2),
-        hook: None,
         position: None,
         name: "Service Plan".to_string(),
         days: Some(30),
@@ -117,7 +115,6 @@ async fn service_plan_create_generic_plan() -> TbResult<()> {
         id: ServicePlanId::new(),
         part: None,
         what: PartTypeId::from(3),
-        hook: Some(PartTypeId::from(1)),
         position: None,
         name: "Generic Plan".to_string(),
         days: Some(60),
@@ -150,7 +147,6 @@ async fn service_plan_create_sets_what_to_part_type() -> TbResult<()> {
         id: ServicePlanId::new(),
         part: Some(part),
         what: PartTypeId::from(99),
-        hook: None,
         position: None,
         name: "Wrong What".to_string(),
         days: Some(10),
@@ -179,7 +175,6 @@ async fn service_plan_update_preserves_immutable_fields() -> TbResult<()> {
         id,
         part: None,
         what: PartTypeId::from(5),
-        hook: Some(PartTypeId::from(7)),
         position: None,
         name: "Original".to_string(),
         days: Some(30),
@@ -204,7 +199,6 @@ async fn service_plan_update_preserves_immutable_fields() -> TbResult<()> {
         id,
         part: None,
         what: PartTypeId::from(99),
-        hook: Some(PartTypeId::from(99)),
         position: None,
         name: "Updated".to_string(),
         days: Some(60),
@@ -222,7 +216,6 @@ async fn service_plan_update_preserves_immutable_fields() -> TbResult<()> {
     assert_eq!(result.name, "Updated");
     assert_eq!(result.part, None);
     assert_eq!(result.what, PartTypeId::from(5));
-    assert_eq!(result.hook, Some(PartTypeId::from(7)));
     assert_eq!(result.uid, Some(test_user()));
     Ok(())
 }
@@ -236,7 +229,6 @@ async fn service_plan_update_requires_ownership_specific() -> TbResult<()> {
         id,
         part: Some(part),
         what: PartTypeId::from(1),
-        hook: None,
         position: None,
         name: "Owned Plan".to_string(),
         days: Some(30),
@@ -264,7 +256,6 @@ async fn service_plan_update_requires_ownership_specific() -> TbResult<()> {
         id,
         part: Some(part),
         what: PartTypeId::from(99),
-        hook: None,
         position: None,
         name: "Hacked".to_string(),
         days: Some(1),
@@ -291,7 +282,6 @@ async fn service_plan_update_requires_ownership_generic() -> TbResult<()> {
         id,
         part: None,
         what: PartTypeId::from(1),
-        hook: None,
         position: None,
         name: "Generic Owned".to_string(),
         days: Some(30),
@@ -315,7 +305,6 @@ async fn service_plan_update_requires_ownership_generic() -> TbResult<()> {
         id,
         part: None,
         what: PartTypeId::from(99),
-        hook: None,
         position: None,
         name: "Hacked".to_string(),
         days: Some(1),
@@ -596,9 +585,7 @@ async fn service_plan_create_ignores_snoozes() -> TbResult<()> {
 async fn service_plan_snooze_generic_coherent_part() -> TbResult<()> {
     let part = PartId::from(1);
     let mut stored = sample_plan(None, "Generic Coherent", Some(test_user()));
-    // a generic plan names a hook; the plan's type matches the part's type,
-    // so the pair coheres
-    stored.hook = Some(PartTypeId::from(1));
+    // the plan's type matches the part's type, so the pair coheres
     stored.what = PartTypeId::from(4);
     let plan_id = stored.id;
 
@@ -652,10 +639,9 @@ async fn service_plan_snooze_specific_incoherent_part_rejected() -> TbResult<()>
 #[tokio::test]
 async fn service_plan_snooze_generic_incoherent_part_rejected() -> TbResult<()> {
     let part = PartId::from(1);
-    let mut stored = sample_plan(None, "Generic Plan", Some(test_user()));
-    // a generic plan names a hook; the plan's type (1) differs from the
-    // part's type (4), so the pair is incoherent
-    stored.hook = Some(PartTypeId::from(1));
+    let stored = sample_plan(None, "Generic Plan", Some(test_user()));
+    // the plan's type (1) differs from the part's type (4), so the pair is
+    // incoherent
     let plan_id = stored.id;
 
     let mut store = MockStore::new();
@@ -665,96 +651,6 @@ async fn service_plan_snooze_generic_incoherent_part_rejected() -> TbResult<()> 
     store
         .expect_partid_get_part()
         .returning(move |_| Ok(part_row(part, test_user())));
-
-    let result = plan_id.snooze(part, 0.5, &test_session(), &mut store).await;
-    assert!(matches!(result, Err(Error::BadRequest(_))));
-    Ok(())
-}
-
-/// SP-30: snoozing a gear-scoped generic plan by a part of its type mounted on
-/// the plan's gear at the plan's hook is coherent and records the fraction —
-/// the bike-specific counterpart of the fully-generic case.
-#[tokio::test]
-async fn service_plan_snooze_gear_scoped_generic_coherent_part() -> TbResult<()> {
-    let part = PartId::from(1);
-    let gear = PartId::from(10);
-    let hook = PartTypeId::from(7);
-    let mut stored = sample_plan(Some(gear), "Gear Scoped", None);
-    // the plan is scoped to the gear at the hook, for the part's type
-    stored.hook = Some(hook);
-    stored.what = PartTypeId::from(4);
-    let plan_id = stored.id;
-
-    let gear_row = part_row(gear, test_user());
-    let part_value = part_row(part, test_user());
-    let att = Attachment::new(part, sample_purchase_date(), gear, hook, None, MAX_TIME);
-
-    let mut store = MockStore::new();
-    store
-        .expect_serviceplan_get()
-        .returning(move |_| Ok(stored.clone()));
-    // the ownership check reads the gear; the coherence check reads the part
-    store.expect_partid_get_part().returning(move |id| {
-        if id == gear {
-            Ok(gear_row.clone())
-        } else {
-            Ok(part_value.clone())
-        }
-    });
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(move |_, _| Ok(Some(att)));
-    store.expect_serviceplan_update().returning(Ok);
-
-    let summary = plan_id
-        .snooze(part, 0.5, &test_session(), &mut store)
-        .await?;
-
-    let plan = sole_live(&summary.plans);
-    assert_eq!(plan.snoozes.get(&part), Some(&0.5));
-    Ok(())
-}
-
-/// SP-31: snoozing a gear-scoped generic plan by a part of its type mounted on
-/// a different gear is rejected: the plan applies only to parts on its gear,
-/// so an incoherent pair stores no inert entry.
-#[tokio::test]
-async fn service_plan_snooze_gear_scoped_generic_wrong_gear_rejected() -> TbResult<()> {
-    let part = PartId::from(1);
-    let gear = PartId::from(10);
-    let other_gear = PartId::from(20);
-    let hook = PartTypeId::from(7);
-    let mut stored = sample_plan(Some(gear), "Gear Scoped", None);
-    stored.hook = Some(hook);
-    stored.what = PartTypeId::from(4);
-    let plan_id = stored.id;
-
-    let gear_row = part_row(gear, test_user());
-    let part_value = part_row(part, test_user());
-    // the part is mounted on a different gear than the plan's
-    let att = Attachment::new(
-        part,
-        sample_purchase_date(),
-        other_gear,
-        hook,
-        None,
-        MAX_TIME,
-    );
-
-    let mut store = MockStore::new();
-    store
-        .expect_serviceplan_get()
-        .returning(move |_| Ok(stored.clone()));
-    store.expect_partid_get_part().returning(move |id| {
-        if id == gear {
-            Ok(gear_row.clone())
-        } else {
-            Ok(part_value.clone())
-        }
-    });
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(move |_, _| Ok(Some(att)));
 
     let result = plan_id.snooze(part, 0.5, &test_session(), &mut store).await;
     assert!(matches!(result, Err(Error::BadRequest(_))));
@@ -811,9 +707,8 @@ async fn service_plan_delete_unlinks_part_owner_via_shop_session() -> TbResult<(
 async fn service_plan_snooze_positioned_coherent_position() -> TbResult<()> {
     let part = PartId::from(1);
     let mut stored = sample_plan(None, "Positioned Plan", Some(test_user()));
-    // a generic plan names a hook; the plan's type matches the part's type,
-    // and the part is mounted at the plan's position
-    stored.hook = Some(PartTypeId::from(1));
+    // the plan's type matches the part's type, and the part is mounted at
+    // the plan's position
     stored.what = PartTypeId::from(4);
     stored.position = Some(Position::Front);
     let plan_id = stored.id;
@@ -822,8 +717,7 @@ async fn service_plan_snooze_positioned_coherent_position() -> TbResult<()> {
         part,
         sample_purchase_date(),
         PartId::from(10),
-        PartTypeId::from(1),
-        Some(Position::Front),
+        Position::Front,
         MAX_TIME,
     );
 
@@ -855,18 +749,16 @@ async fn service_plan_snooze_positioned_coherent_position() -> TbResult<()> {
 async fn service_plan_snooze_positioned_incoherent_position_rejected() -> TbResult<()> {
     let part = PartId::from(1);
     let mut stored = sample_plan(None, "Positioned Plan", Some(test_user()));
-    stored.hook = Some(PartTypeId::from(1));
     stored.what = PartTypeId::from(4);
     stored.position = Some(Position::Front);
     let plan_id = stored.id;
 
-    // the part is mounted at the plan's hook, at a different position
+    // the part is mounted at a different position than the plan's
     let att = Attachment::new(
         part,
         sample_purchase_date(),
         PartId::from(10),
-        PartTypeId::from(1),
-        Some(Position::Rear),
+        Position::Rear,
         MAX_TIME,
     );
 
@@ -877,104 +769,6 @@ async fn service_plan_snooze_positioned_incoherent_position_rejected() -> TbResu
     store
         .expect_partid_get_part()
         .returning(move |_| Ok(part_row(part, test_user())));
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(move |_, _| Ok(Some(att)));
-
-    let result = plan_id.snooze(part, 0.5, &test_session(), &mut store).await;
-    assert!(matches!(result, Err(Error::BadRequest(_))));
-    Ok(())
-}
-
-/// SP-44: snoozing a gear-scoped positioned plan by a part of its type mounted
-/// on the plan's gear at the plan's position is coherent and records the
-/// fraction.
-#[tokio::test]
-async fn service_plan_snooze_positioned_gear_scoped_coherent() -> TbResult<()> {
-    let part = PartId::from(1);
-    let gear = PartId::from(10);
-    let hook = PartTypeId::from(7);
-    let mut stored = sample_plan(Some(gear), "Gear Scoped Positioned", None);
-    stored.hook = Some(hook);
-    stored.what = PartTypeId::from(4);
-    stored.position = Some(Position::Front);
-    let plan_id = stored.id;
-
-    let gear_row = part_row(gear, test_user());
-    let part_value = part_row(part, test_user());
-    let att = Attachment::new(
-        part,
-        sample_purchase_date(),
-        gear,
-        hook,
-        Some(Position::Front),
-        MAX_TIME,
-    );
-
-    let mut store = MockStore::new();
-    store
-        .expect_serviceplan_get()
-        .returning(move |_| Ok(stored.clone()));
-    // the ownership check reads the gear; the coherence check reads the part
-    store.expect_partid_get_part().returning(move |id| {
-        if id == gear {
-            Ok(gear_row.clone())
-        } else {
-            Ok(part_value.clone())
-        }
-    });
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(move |_, _| Ok(Some(att)));
-    store.expect_serviceplan_update().returning(Ok);
-
-    let summary = plan_id
-        .snooze(part, 0.5, &test_session(), &mut store)
-        .await?;
-
-    let plan = sole_live(&summary.plans);
-    assert_eq!(plan.snoozes.get(&part), Some(&0.5));
-    Ok(())
-}
-
-/// SP-45: snoozing a gear-scoped positioned plan by a part of its type mounted
-/// on a different gear is rejected, even when the position matches: the plan
-/// applies only to parts on its gear.
-#[tokio::test]
-async fn service_plan_snooze_positioned_gear_scoped_wrong_gear_rejected() -> TbResult<()> {
-    let part = PartId::from(1);
-    let gear = PartId::from(10);
-    let other_gear = PartId::from(20);
-    let hook = PartTypeId::from(7);
-    let mut stored = sample_plan(Some(gear), "Gear Scoped Positioned", None);
-    stored.hook = Some(hook);
-    stored.what = PartTypeId::from(4);
-    stored.position = Some(Position::Front);
-    let plan_id = stored.id;
-
-    let gear_row = part_row(gear, test_user());
-    let part_value = part_row(part, test_user());
-    // the part is mounted at the plan's position, on a different gear
-    let att = Attachment::new(
-        part,
-        sample_purchase_date(),
-        other_gear,
-        hook,
-        Some(Position::Front),
-        MAX_TIME,
-    );
-
-    let mut store = MockStore::new();
-    store
-        .expect_serviceplan_get()
-        .returning(move |_| Ok(stored.clone()));
-    store.expect_partid_get_part().returning(move |id| {
-        if id == gear {
-            Ok(gear_row.clone())
-        } else {
-            Ok(part_value.clone())
-        }
-    });
     store
         .expect_attachment_get_by_part_and_time()
         .returning(move |_, _| Ok(Some(att)));
@@ -995,7 +789,6 @@ async fn service_plan_create_with_valid_position() -> TbResult<()> {
         id: ServicePlanId::new(),
         part: None,
         what: PartTypeId::from(21), // light type (dev-only, positioned)
-        hook: Some(PartTypeId::from(1)),
         position: Some(Position::Front),
         name: "Front light service".to_string(),
         days: Some(90),
@@ -1022,12 +815,11 @@ async fn service_plan_create_with_valid_position() -> TbResult<()> {
 #[tokio::test]
 async fn service_plan_create_with_invalid_position_rejected() -> TbResult<()> {
     let mut store = MockStore::new();
-    // The chain type (id 4) has no declared positions, so any position is invalid.
+    // The chain type (id 4) declares only the single slot, so front is invalid.
     let plan = ServicePlan {
         id: ServicePlanId::new(),
         part: None,
-        what: PartTypeId::from(4), // chain (non-positioned)
-        hook: Some(PartTypeId::from(1)),
+        what: PartTypeId::from(4), // chain (single slot only)
         position: Some(Position::Front),
         name: "Invalid position".to_string(),
         days: Some(30),

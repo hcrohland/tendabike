@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Attachment, AttachmentDetail, MAX_TIME, PartId, PartTypeId, Usage, UsageId};
+use crate::{Attachment, AttachmentDetail, MAX_TIME, PartId, Position, Usage, UsageId};
 use serde_json::json;
 use time::macros::datetime;
 
@@ -19,8 +19,7 @@ fn detail(part: i32) -> AttachmentDetail {
         PartId::from(part),
         datetime!(2024-01-01 12:00 UTC),
         PartId::from(part + 1_000),
-        PartTypeId::from_id(1),
-        None,
+        Position::Single,
         MAX_TIME,
     );
     let mut v = serde_json::to_value(att).unwrap();

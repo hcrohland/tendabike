@@ -567,7 +567,6 @@ async fn serviceplan_create_and_delete_dispatch() -> TbResult<()> {
         id: ServicePlanId::from(uuid::Uuid::now_v7()),
         part: Some(part),
         what: CHAIN,
-        hook: None,
         position: None,
         name: "Chain Every 1000km".to_string(),
         days: None,
@@ -630,7 +629,6 @@ async fn serviceplan_snooze_dispatch() -> TbResult<()> {
         id: ServicePlanId::from(uuid::Uuid::now_v7()),
         part: Some(part),
         what: CHAIN,
-        hook: None,
         position: None,
         name: "Chain Every 1000km".to_string(),
         days: None,
@@ -763,8 +761,8 @@ async fn shop_register_and_unregister_part_dispatch() -> TbResult<()> {
         .expect_attachment_get_by_part_and_time()
         .returning(|_, _| Ok(None));
     store
-        .expect_assembly_get_by_types_time_and_gear()
-        .returning(|_, _, _| Ok(vec![]));
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(|_, _, _, _| Ok(vec![]));
     let registered = Part {
         shop: Some(shop_id),
         ..part_row(part, test_user())

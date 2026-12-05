@@ -16,8 +16,8 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::test_support::part_type_ids;
 use crate::test_support::{MockStore, mock_session, mock_session_with_shop};
-use crate::{NotificationLifecycle, test_support::fixtures::sample_purchase_date};
-use part_type_ids::{BIKE, CHAIN, FRONT_WHEEL, REAR_WHEEL};
+use crate::{NotificationLifecycle, Position, test_support::fixtures::sample_purchase_date};
+use part_type_ids::{BIKE, CHAIN, FRONT_WHEEL};
 
 /// A canned `Notification` row for testing.
 fn notification_row(
@@ -84,18 +84,12 @@ fn sub_row(
     }
 }
 
-fn attachment_row(
-    part: PartId,
-    attached: OffsetDateTime,
-    gear: PartId,
-    hook: PartTypeId,
-) -> Attachment {
+fn attachment_row(part: PartId, attached: OffsetDateTime, gear: PartId) -> Attachment {
     Attachment {
         part_id: part,
         attached,
         gear,
-        hook,
-        position: None,
+        position: Position::Single,
         detached: MAX_TIME,
         usage: UsageId::new(),
     }
@@ -117,21 +111,11 @@ fn usage_row(id: UsageId) -> Usage {
 /// two tires mounted on the wheels) — the cascade `subparts` walks.
 fn bike_subpart_attachments(bike: PartId) -> Vec<Attachment> {
     vec![
-        attachment_row(PartId::from(2), sample_purchase_date(), bike, BIKE),
-        attachment_row(PartId::from(3), sample_purchase_date(), bike, BIKE),
-        attachment_row(PartId::from(4), sample_purchase_date(), bike, CHAIN),
-        attachment_row(
-            PartId::from(5),
-            sample_purchase_date(),
-            PartId::from(2),
-            FRONT_WHEEL,
-        ),
-        attachment_row(
-            PartId::from(6),
-            sample_purchase_date(),
-            PartId::from(3),
-            REAR_WHEEL,
-        ),
+        attachment_row(PartId::from(2), sample_purchase_date(), bike),
+        attachment_row(PartId::from(3), sample_purchase_date(), bike),
+        attachment_row(PartId::from(4), sample_purchase_date(), bike),
+        attachment_row(PartId::from(5), sample_purchase_date(), PartId::from(2)),
+        attachment_row(PartId::from(6), sample_purchase_date(), PartId::from(3)),
     ]
 }
 
@@ -280,8 +264,8 @@ async fn register_part_ok() -> TbResult<()> {
         .returning(|_, _| Ok(None));
     // The bike's subparts (front wheel, rear wheel, chain, two tires).
     store
-        .expect_assembly_get_by_types_time_and_gear()
-        .returning(move |_, _, _| Ok(bike_subpart_attachments(bike)));
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
     // Registering sets the shop on the bike and its subparts.
     store
         .expect_parts_register_shop()
@@ -351,8 +335,8 @@ async fn register_part_cascades_subparts() -> TbResult<()> {
         .expect_attachment_get_by_part_and_time()
         .returning(|_, _| Ok(None));
     store
-        .expect_assembly_get_by_types_time_and_gear()
-        .returning(move |_, _, _| Ok(bike_subpart_attachments(bike)));
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
     store
         .expect_parts_register_shop()
         .returning(move |_, parts| {
@@ -462,7 +446,6 @@ async fn register_part_attached_rejected() -> TbResult<()> {
                 wheel,
                 sample_purchase_date(),
                 PartId::from(1),
-                BIKE,
             )))
         });
 
@@ -495,8 +478,8 @@ async fn unregister_part_by_owner() -> TbResult<()> {
         .expect_attachment_get_by_part_and_time()
         .returning(|_, _| Ok(None));
     store
-        .expect_assembly_get_by_types_time_and_gear()
-        .returning(move |_, _, _| Ok(bike_subpart_attachments(bike)));
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
     // Unregistering clears the shop on the bike and its subparts.
     store
         .expect_parts_unregister_shop()
@@ -561,8 +544,8 @@ async fn unregister_part_by_shop_owner() -> TbResult<()> {
         .expect_attachment_get_by_part_and_time()
         .returning(|_, _| Ok(None));
     store
-        .expect_assembly_get_by_types_time_and_gear()
-        .returning(move |_, _, _| Ok(bike_subpart_attachments(bike)));
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
     store
         .expect_parts_unregister_shop()
         .returning(move |parts| {
@@ -693,7 +676,6 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
     let customer = UserId::from(1);
     let bike = PartId::from(1);
     let new_chain = PartId::from(100);
-    let hook = CHAIN.get().unwrap().hooks.first().copied().unwrap_or(CHAIN);
     let time = sample_purchase_date();
 
     let mut store = MockStore::new();
@@ -716,9 +698,9 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", true)));
-    // The bike is not a sub-assembly (walk-up), the new chain is not attached
-    // (detach-self), and the final `is_attached` sees the created row: the same
-    // (part, time) is queried twice, so a counter drives the last call.
+    // The bike's row is read for slot resolution and the walk-up, the new
+    // chain is not attached (detach-self), and the final `is_attached` sees
+    // the created row: a counter drives the last call.
     let counter = Arc::new(Mutex::new(0));
     let c = counter.clone();
     store
@@ -726,14 +708,14 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
         .returning(move |part, t| {
             let n = *c.lock().unwrap();
             *c.lock().unwrap() += 1;
-            if n == 2 {
-                Ok(Some(attachment_row(part, t, bike, hook)))
+            if n == 3 {
+                Ok(Some(attachment_row(part, t, bike)))
             } else {
                 Ok(None)
             }
         });
     store
-        .expect_attachment_find_part_of_type_at_hook_and_time()
+        .expect_attachment_find_part_of_type_at_position_and_time()
         .returning(|_, _, _, _| Ok(None));
     store.expect_part_update().returning(Ok);
     store
@@ -767,7 +749,16 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
         &mut store,
     )
     .await?;
-    attach_assembly(&session, part.id, time, bike, hook, None, false, &mut store).await?;
+    attach_assembly(
+        &session,
+        part.id,
+        time,
+        bike,
+        Position::Single,
+        false,
+        &mut store,
+    )
+    .await?;
 
     assert!(
         is_attached(part.id, time, &mut store).await?,
@@ -785,7 +776,6 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
     let customer = UserId::from(1);
     let bike = PartId::from(1);
     let new_chain = PartId::from(100);
-    let hook = CHAIN.get().unwrap().hooks.first().copied().unwrap_or(CHAIN);
     let time = sample_purchase_date();
 
     // The bike is registered to the shop (owner customer, shop set).
@@ -828,8 +818,8 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
         .expect_attachment_get_by_part_and_time()
         .returning(|_, _| Ok(None));
     store
-        .expect_assembly_get_by_types_time_and_gear()
-        .returning(move |_, _, _| Ok(bike_subpart_attachments(bike)));
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
     store
         .expect_parts_register_shop()
         .returning(move |_, parts| {
@@ -849,7 +839,7 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", true)));
     store
-        .expect_attachment_find_part_of_type_at_hook_and_time()
+        .expect_attachment_find_part_of_type_at_position_and_time()
         .returning(|_, _, _, _| Ok(None));
     store.expect_part_update().returning(Ok);
     store
@@ -902,8 +892,7 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
         new_part.id,
         time,
         bike,
-        hook,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -952,19 +941,14 @@ async fn shop_owner_detaches_from_customer_bike() -> TbResult<()> {
         .expect_attachment_get_by_part_and_time()
         .returning(move |id, _t| {
             if id == chain {
-                Ok(Some(attachment_row(
-                    chain,
-                    sample_purchase_date(),
-                    bike,
-                    CHAIN,
-                )))
+                Ok(Some(attachment_row(chain, sample_purchase_date(), bike)))
             } else {
                 Ok(None)
             }
         });
     store
-        .expect_assembly_get_by_types_time_and_gear()
-        .returning(move |_, _, _| Ok(bike_subpart_attachments(bike)));
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
     store
         .expect_parts_register_shop()
         .returning(move |_, parts| {

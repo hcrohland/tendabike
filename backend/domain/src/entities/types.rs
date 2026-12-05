@@ -48,6 +48,9 @@ pub enum Position {
     /// The rear of the bike.
     #[display("rear")]
     Rear,
+    /// The single (unpaired) slot: a part that has no front/rear distinction.
+    #[display("single")]
+    Single,
 }
 
 impl FromStr for Position {
@@ -57,6 +60,7 @@ impl FromStr for Position {
         match s {
             "front" => Ok(Self::Front),
             "rear" => Ok(Self::Rear),
+            "single" => Ok(Self::Single),
             _ => Err(format!("unknown position: {s}")),
         }
     }
@@ -86,12 +90,11 @@ pub struct PartTypeId(i32);
 /// - Spares can be attached to other parts and are subparts of main parts
 ///
 /// Where a part mounts is the pair (`main`, `hooks`): `hooks` are the types
-/// of the parts it mounts on directly (the valid mount slots for an
-/// attachment's `hook`), `main` the top-level gear type of the assembly it
-/// rides in. Attachments store one flat row per part (ADR-0003): `gear` is
-/// the top-level part, `hook` the type mounted on directly — a brake pad on
-/// a bike carries `gear` = the bike, `hook` = the brake type, whether or not
-/// a brake part sits between them.
+/// of the parts it mounts on directly, `main` the top-level gear type of the
+/// assembly it rides in. Attachments store one flat row per part (ADR-0003):
+/// `gear` is the top-level part, and the row's `position` (one of the type's
+/// declared slots) says where in the assembly the part sits — a brake pad on
+/// a bike carries `gear` = the bike and `position` = the pad's side.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct PartType {
     /// The primary key
@@ -106,9 +109,11 @@ pub struct PartType {
     pub order: i32,
     /// Potential group
     pub group: Option<String>,
-    /// The positions this type's parts can occupy: empty for types without a
-    /// position (the common case); non-empty for positioned types, whose
-    /// attachments must carry one of the declared positions.
+    /// The slots this type's parts can occupy: a part's attachment row always
+    /// carries one of them. A wheel its side ([front] / [rear]), a tire,
+    /// brake rotor or brake pad both sides, a cassette [rear], every other
+    /// non-gear type [single]. A gear type (a top-level category, never
+    /// attached to anything) carries no slot set at all.
     #[serde(default)]
     pub positions: Vec<Position>,
 }

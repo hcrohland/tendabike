@@ -1,8 +1,8 @@
 import {
-  att_at_hook,
-  atts_at_hook,
+  att_at,
+  atts_at,
   attachment_for_part,
-  part_at_hook,
+  part_at,
   type Attachment,
 } from "./attachment";
 import { by, mapableState, stateValues } from "./mapable.svelte";
@@ -35,7 +35,6 @@ interface PlanData extends LimitsData {
   id?: string;
   part?: number | null;
   what?: number | null;
-  hook?: number | null;
   position?: Position | null;
   name?: string;
   snoozes?: Record<number, number>;
@@ -107,17 +106,14 @@ export class Limits {
 export class ServicePlan extends Limits {
   id?: string;
   /// the gear or part involved
-  /// if hook is None the plan is for a specific part
-  /// if it's Some(hook) it is a generic plan for that hook
+  /// if part is None the plan is a generic plan for its type
+  /// if it's set the plan is specific to that part
   part: number | null;
   /// This is only really used for generic plans
   /// for a specific part it is set to the PartType of the part
   what: number;
-  /// where it is attached
-  hook: number | null;
-  /// The position this plan targets: refines the hook for positioned types.
-  /// A plan with a position targets only that position of the part type;
-  /// a plan with no position covers the whole type.
+  /// The slot this plan targets: a plan with a position targets only that
+  /// slot of the part type; a plan with no position covers the whole type.
   position: Position | null;
   name: string;
   /// The accumulated snooze fraction per part: snoozing a (part, plan)
@@ -129,7 +125,6 @@ export class ServicePlan extends Limits {
     this.id = data.id || "00000000-0000-0000-0000-000000000000";
     this.part = data.part ?? null;
     this.what = data.what ?? 0;
-    this.hook = data.hook || null;
     this.position = data.position || null;
 
     this.name = data.name || "";
@@ -179,14 +174,17 @@ export class ServicePlan extends Limits {
   }
 }
 
-/** Sort order for plan lists: type, then hook, then part, then id; nulls
- * sort first via a -1 sentinel; ids compare as strings.
+/** Sort order for plan lists: type, then slot (a slot-less plan first),
+ * then part, then id; nulls sort first via a -1 sentinel; ids compare as
+ * strings.
  */
 export function planCmp(a: ServicePlan, b: ServicePlan): number {
   if (a.what != b.what) return a.what < b.what ? -1 : 1;
-  let ah = a.hook ?? -1;
-  let bh = b.hook ?? -1;
-  if (ah != bh) return ah < bh ? -1 : 1;
+  const slotRank = (p: Position | null) =>
+    p == null ? -1 : p == "front" ? 0 : 1;
+  let as = slotRank(a.position);
+  let bs = slotRank(b.position);
+  if (as != bs) return as < bs ? -1 : 1;
   let ap = a.part ?? -1;
   let bp = b.part ?? -1;
   if (ap != bp) return ap < bp ? -1 : 1;
@@ -280,9 +278,13 @@ export function alertForPlan(
   return res;
 }
 
-/*** find plans for this part only */
+/** find plans for this part only: the plans bound to the part itself (its
+ * own type), not the gear-level plans for a slot of a subtype on it */
 function plans_for_this_part(part_id: number | undefined) {
-  return stateValues(plans).filter((p) => p.part == part_id && p.hook == null);
+  const part = part_id != null ? parts[part_id] : undefined;
+  return stateValues(plans).filter(
+    (p) => p.part == part_id && (part == null || p.what == part.what),
+  );
 }
 
 /** return plans for this part.
@@ -294,71 +296,64 @@ function plans_for_attachee(att: Attachment) {
   // attachment's position: a position-less plan covers the whole type
   let matches = (p: ServicePlan) =>
     p.position == null || p.position == att.position;
-  // find plans for this part and generic plan for gear
+  // find plans for this part and gear-level plan for the slot
   let res = stateValues(plans).filter(
     (p) =>
-      (p.part == att.part_id ||
-        (p.part == att.gear && p.hook == att.hook && p.what == att.what)) &&
+      (p.part == att.part_id || (p.part == att.gear && p.what == att.what)) &&
       matches(p),
   );
   if (res.length != 0) return res;
 
-  // find generic plans for this type/hook
+  // find generic plans for this type
   return stateValues(plans)
-    .filter(
-      (p) =>
-        p.part == null &&
-        p.hook == att.hook &&
-        p.what == att.what &&
-        matches(p) &&
-        // only if the is none already for this part already
-        !res.some((r) => r.hook == p.hook && r.what == p.what),
-    )
+    .filter((p) => p.part == null && p.what == att.what && matches(p))
     .map((p) => new ServicePlan({ ...p, part: att.part_id }));
 }
 
-function plans_at_hook(part: Part, type: Type, hook: number) {
-  // a positioned type carries one row per attached position; every other
-  // type resolves the single attachment at the hook
-  let atts =
-    type.positions.length > 0
-      ? type.positions
-          .map((pos) => att_at_hook(part.id!, type.id, hook, pos))
-          .filter((a): a is Attachment => a != null)
-      : [att_at_hook(part.id!, type.id, hook)].filter(
-          (a): a is Attachment => a != null,
-        );
-  if (atts.length > 0) {
-    // a plan matching several attachments (a position-less plan on a
-    // positioned type) is listed once per resolved part; an uncloned plan
-    // (a gear-level one) is listed once
-    let res: ServicePlan[] = [];
-    let seen = new Set<string>();
-    for (const att of atts) {
-      for (const p of plans_for_attachee(att)) {
-        let key = planKey(p);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        res.push(p);
-      }
-    }
-    return res;
+function plans_at_slot(part: Part, type: Type, slot: Position) {
+  // the attachment at this slot, if any
+  let att = att_at(part.id!, type.id, slot);
+  if (att) {
+    return plans_for_attachee(att);
   }
 
+  // the slot is empty: the gear-level plan for this slot, else the generic
+  // plan for this slot mapped onto the gear (the install-part row)
   let res = stateValues(plans).filter(
-    (p) => p.part == part.id && p.what == type.id && p.hook == hook,
+    (p) =>
+      p.part == part.id &&
+      p.what == type.id &&
+      (p.position == null || p.position == slot),
   );
   if (res.length > 0) return res;
 
   return stateValues(plans)
-    .filter((p) => p.part == null && p.what == type.id && p.hook == hook)
+    .filter(
+      (p) =>
+        p.part == null &&
+        p.what == type.id &&
+        (p.position == null || p.position == slot),
+    )
     .map((p) => new ServicePlan({ ...p, part: part.id }));
 }
 
 function plans_for_subtype(part: Part, type: Type) {
-  return type.hooks.reduce((res, hook) => {
-    return res.concat(plans_at_hook(part, type, hook));
-  }, [] as ServicePlan[]);
+  const slots: Position[] =
+    type.positions.length > 0 ? type.positions : ["single"];
+  let res: ServicePlan[] = [];
+  let seen = new Set<string>();
+  for (const slot of slots) {
+    // a plan matching several slots (a position-less plan on a positioned
+    // type) is listed once per resolved part; an uncloned plan (a
+    // gear-level one) is listed once
+    for (const p of plans_at_slot(part, type, slot)) {
+      let key = planKey(p);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      res.push(p);
+    }
+  }
+  return res;
 }
 
 export function localizeLimitKey(key: limit_keys): string {
@@ -394,11 +389,11 @@ export class Due {
 }
 
 /**
- * The physical parts a plan targets at its hook on a gear: the part at the
+ * The physical parts a plan targets at its slot on a gear: the part at the
  * plan's position for a positioned plan, each part at an attached position
- * for a position-less plan on a positioned type, the part at the hook for
+ * for a position-less plan on a positioned type, the part at the slot for
  * every other plan, and the gear itself when nothing is attached at the
- * hook (the install-part row).
+ * slot (the install-part row).
  */
 export function partsForPlanGear(plan: ServicePlan, gear?: number): Part[] {
   let base = gear ?? plan.part;
@@ -408,12 +403,12 @@ export function partsForPlanGear(plan: ServicePlan, gear?: number): Part[] {
       ? [plan.position]
       : (types?.[plan.what]?.positions ?? []);
   if (positions.length == 0) {
-    let p = parts[part_at_hook(base, plan.what, plan.hook)];
+    let p = parts[part_at(base, plan.what, plan.position)];
     return p ? [p] : [];
   }
   let res: Part[] = [];
   for (const pos of positions) {
-    let att = att_at_hook(base, plan.what, plan.hook, pos);
+    let att = att_at(base, plan.what, pos);
     if (!att) continue;
     let p = parts[att.part_id];
     if (p != null && !res.some((x) => x.id == p.id)) res.push(p);
@@ -428,11 +423,27 @@ export function partsForPlanGear(plan: ServicePlan, gear?: number): Part[] {
 
 /**
  * Resolve the physical part for a plan's gear: the part attached at the
- * plan's hook on the gear, at the plan's position, falling back to the
+ * plan's slot on the gear, at the plan's position, falling back to the
  * gear part itself.
  */
 export function partForPlanGear(plan: ServicePlan, gear?: number): Part | null {
   return partsForPlanGear(plan, gear)[0] ?? null;
+}
+
+/**
+ * A gear-level plan targets a subtype slot of its part: the plan is bound
+ * to the part and its type differs from the part's own type (a
+ * part-specific plan names the part's own type). A plan with no part, or
+ * with no type yet (a draft), is not gear-level.
+ */
+export function isGearLevel(plan: ServicePlan, part?: Part | null): boolean {
+  return (
+    plan.part != null &&
+    part != null &&
+    plan.part == part.id &&
+    plan.what != 0 &&
+    plan.what != part.what
+  );
 }
 
 /**
@@ -444,17 +455,22 @@ export function gearsForPlan(plan: ServicePlan): Part[] {
 
   let main = types[plan.what].main;
   let all = stateValues(plans);
+  // a plan covers a gear's slot when it is a gear-level plan for that gear
+  // (the plan's type a subtype of the gear's type — the gear's own type is
+  // a part-specific plan) and its position is absent or the slot's
+  const gearLevel = (r: ServicePlan, p: Part, slot: Position | null) =>
+    isGearLevel(r, p) &&
+    r.what == plan.what &&
+    (r.position == null || r.position == slot);
   return stateValues(parts).filter((p) => {
     if (p.disposed_at != null || main != p.what) return false;
-    // the gear's live attachments of the plan's type at the hook,
+    // the gear's live attachments of the plan's type at the slot,
     // restricted to the plan's position for a positioned plan
-    let atts = atts_at_hook(p.id!, plan.what, plan.hook, plan.position);
+    let atts = atts_at(p.id!, plan.what, plan.position);
     // a gear with no targeted attachment is in coverage unless a
-    // gear-level plan of the same hook and type covers it
+    // gear-level plan of the same slot covers it
     if (atts.length == 0) {
-      return !all.some(
-        (r) => r.part == p.id && r.hook == plan.hook && r.what == plan.what,
-      );
+      return !all.some((r) => gearLevel(r, p, plan.position));
     }
     // a gear stays in coverage while any of its targeted attachments is
     // not covered by a dedicated plan
@@ -462,8 +478,9 @@ export function gearsForPlan(plan: ServicePlan): Part[] {
       (att) =>
         !all.some(
           (r) =>
-            (r.part == p.id && r.hook == plan.hook && r.what == plan.what) ||
-            r.part == att.part_id,
+            gearLevel(r, p, att.position) ||
+            (r.part == att.part_id &&
+              (r.position == null || r.position == att.position)),
         ),
     );
   });
@@ -504,8 +521,8 @@ export function plansForPart(
 }
 
 /**
- * Plans for a part and the parts it assembles through its type's subtype
- * hooks, in walk order (unsorted); the caller sorts with planCmp.
+ * Plans for a part and the parts it assembles through its type's subtypes,
+ * in walk order (unsorted); the caller sorts with planCmp.
  */
 export function plansForAssembly(part: Part): ServicePlan[] {
   return types[part.what]

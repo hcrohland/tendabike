@@ -13,9 +13,9 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 
 use crate::{RequestSession, appstate::AppState, error::AppError};
-use tb_domain::{ApiWrite, PartId, PartTypeId, Position};
+use tb_domain::{ApiWrite, PartId, Position};
 
-/// Description of an Attach or Detach request
+/// Description of an Attach request
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub(crate) struct Event {
@@ -26,10 +26,9 @@ pub(crate) struct Event {
     time: OffsetDateTime,
     /// The gear the part is or will be attached to
     gear: PartId,
-    /// the hook on that gear
-    hook: PartTypeId,
-    /// the position for positioned types (absent for every other type)
-    position: Option<Position>,
+    /// the slot on that gear (the client resolves it: one of the part type's
+    /// declared slots, always present)
+    position: Position,
     /// if true, the the whole assembly will be detached
     all: bool,
 }
@@ -45,7 +44,6 @@ async fn attach_rt(
         part_id,
         time,
         gear,
-        hook,
         position,
         all,
     } = event;
@@ -57,7 +55,6 @@ async fn attach_rt(
                 part: part_id,
                 time,
                 gear,
-                hook,
                 position,
                 all,
             },
@@ -66,16 +63,24 @@ async fn attach_rt(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The detach request: minimal, no gear and no slot (the detach addresses
+/// the part's own row by part + time).
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+struct Detach {
+    part_id: PartId,
+    #[serde(with = "time::serde::rfc3339")]
+    time: OffsetDateTime,
+    all: bool,
+}
+
 /// route for detach API
 async fn detach_rt(
     user: RequestSession,
     State(state): State<AppState>,
-    Json(event): Json<Event>,
+    Json(event): Json<Detach>,
 ) -> Result<StatusCode, AppError> {
     debug!("detach {event:?}");
-    let Event {
-        part_id, time, all, ..
-    } = event;
+    let Detach { part_id, time, all } = event;
     state
         .api
         .write(

@@ -4,8 +4,10 @@
  * forcing every caller to cast. */
 import { expect, vi } from "vitest";
 import { Activity } from "../lib/activity";
+import { Attachment } from "../lib/attachment";
 import { Part } from "../lib/part";
 import { Usage } from "../lib/usage";
+import { maxDate } from "../lib/utils";
 import { type Color } from "../Widgets/color";
 
 export function resp(body: any, status = 200, ok = true, statusText = "") {
@@ -47,6 +49,23 @@ export function partData(overrides: Partial<any> = {}): any {
   };
 }
 
+/// The standard Attachment fixture: a part at the single slot of its gear,
+/// still attached. Callers extend it (a sided part overrides position and
+/// what).
+export function att(overrides: Partial<any> = {}): Attachment {
+  return new Attachment({
+    part_id: 1,
+    attached: "2023-01-01T00:00:00Z",
+    gear: 100,
+    position: "single",
+    detached: maxDate.getTime(),
+    what: 10,
+    name: "part",
+    usage: "u1",
+    ...overrides,
+  });
+}
+
 /// The standard `u1` usage seed: one ride's worth (one ride, 1000 m, an hour,
 /// 100 kJ).
 export function standardUsage(overrides: Partial<any> = {}): Usage {
@@ -66,7 +85,16 @@ export function typesFetch() {
   return vi.fn((url: string) => {
     if (url.includes("/api/types/part")) {
       return Promise.resolve(
-        resp([{ id: 10, name: "Wheel", main: 1, hooks: [1], order: 1 }]),
+        resp([
+          {
+            id: 10,
+            name: "Wheel",
+            main: 1,
+            hooks: [1],
+            order: 1,
+            positions: ["front", "rear"],
+          },
+        ]),
       );
     }
     if (url.includes("/api/types/activity")) {
@@ -74,6 +102,44 @@ export function typesFetch() {
     }
     return Promise.resolve(resp(null));
   });
+}
+
+/// The wire shape of a part type; callers extend it.
+export function partTypeData(overrides: Partial<any> = {}): any {
+  return {
+    id: 10,
+    name: "Wheel",
+    main: 1,
+    hooks: [1],
+    order: 1,
+    group: null,
+    positions: ["front", "rear"],
+    ...overrides,
+  };
+}
+
+/// The attach suites' type registry: the bike gear (a gear carries no slot
+/// set — it is never attached), the chain (single slot) and the light
+/// (front/rear slots).
+export function bikeRegistry(): any[] {
+  return [
+    partTypeData({
+      id: 1,
+      name: "Bike",
+      main: 1,
+      hooks: [],
+      order: 1,
+      positions: [],
+    }),
+    partTypeData({
+      id: 4,
+      name: "chain",
+      order: 11,
+      group: "Drive train",
+      positions: ["single"],
+    }),
+    partTypeData({ id: 21, name: "light", order: 21, group: "Light" }),
+  ];
 }
 
 /// The shared Activity fixture.
@@ -283,7 +349,6 @@ export function summaryContent(): any {
         id: "PL1",
         part: 1,
         what: 10,
-        hook: null,
         name: "Plan",
         days: null,
         hours: null,

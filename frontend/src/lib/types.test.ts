@@ -2,7 +2,13 @@
  * deliberately loose wire-shape objects feeding the class constructors.
  * `any` keeps the builders flexible without forcing every caller to cast. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getTypes, types, Type, getCategory } from "./types.svelte";
+import {
+  getTypes,
+  types,
+  Type,
+  getCategory,
+  localizePosition,
+} from "./types.svelte";
 import { Activity, activities } from "./activity";
 import { Part, parts } from "./part";
 import type { Map } from "./mapable.svelte";
@@ -10,7 +16,15 @@ import { resp } from "../test/helpers";
 
 function partTypes(): any[] {
   return [
-    { id: 1, name: "Bike", main: 1, hooks: [1, 2], order: 1, group: "gear" },
+    {
+      id: 1,
+      name: "Bike",
+      main: 1,
+      hooks: [1, 2],
+      order: 1,
+      group: "gear",
+      positions: [],
+    },
     {
       id: 10,
       name: "Wheel front",
@@ -18,6 +32,7 @@ function partTypes(): any[] {
       hooks: [],
       order: 2,
       group: "wheels",
+      positions: ["front"],
     },
     {
       id: 20,
@@ -26,6 +41,7 @@ function partTypes(): any[] {
       hooks: [],
       order: 3,
       group: "wheels",
+      positions: ["rear"],
     },
     {
       id: 11,
@@ -34,6 +50,7 @@ function partTypes(): any[] {
       hooks: [],
       order: 4,
       group: "wheels",
+      positions: ["front"],
     },
     {
       id: 9999,
@@ -42,6 +59,7 @@ function partTypes(): any[] {
       hooks: [],
       order: 99,
       group: undefined,
+      positions: [],
     },
     {
       id: 7,
@@ -215,10 +233,10 @@ describe("Type.localizedName", () => {
 });
 
 describe("Type.human_name", () => {
-  it("returns localizedName for null hook", async () => {
+  it("returns localizedName without a position", async () => {
     await loadTypes();
     const t = types as Map<Type>;
-    expect(t[10].human_name(null)).toBe(t[10].localizedName());
+    expect(t[10].human_name()).toBe(t[10].localizedName());
   });
 });
 
@@ -235,10 +253,16 @@ describe("Type.positions", () => {
     expect(t[22].positions).toEqual(["front", "rear"]);
   });
 
-  it("defaults to no positions when the field is absent", async () => {
+  it("carries no slot set for a gear type", async () => {
     await loadTypes();
     const t = types as Map<Type>;
-    expect(t[10].positions).toEqual([]);
+    expect(t[1].positions).toEqual([]);
+  });
+
+  it("defaults to no positions when the field is absent", () => {
+    expect(
+      new Type({ id: 1, name: "X", main: 1, hooks: [], order: 1 }).positions,
+    ).toEqual([]);
   });
 });
 
@@ -266,21 +290,33 @@ describe("Type.labelWithPosition", () => {
     const t = types as Map<Type>;
     expect(t[6].labelWithPosition("rear")).toBe("rear brake pad");
   });
+
+  it("returns the plain name for the single slot", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[9999].labelWithPosition("single")).toBe("Mystery Part");
+  });
 });
 
 describe("Type.human_name with a position", () => {
-  it("composes the positioned label from the mounting position, not a hook prefix", async () => {
+  it("composes the positioned label from the mounting position", async () => {
     await loadTypes();
     const t = types as Map<Type>;
-    expect(t[6].human_name(7, "front")).toBe("front brake pad");
-    expect(t[6].human_name(7, "rear")).toBe("rear brake pad");
+    expect(t[6].human_name("front")).toBe("front brake pad");
+    expect(t[6].human_name("rear")).toBe("rear brake pad");
   });
 
-  it("falls back to the plain name for a positioned type with no position", async () => {
+  it("falls back to the plain name for a type with no position", async () => {
     await loadTypes();
     const t = types as Map<Type>;
-    expect(t[7].human_name(1)).toBe("brake");
-    expect(t[6].human_name(7)).toBe("brake pad");
+    expect(t[7].human_name()).toBe("brake");
+    expect(t[6].human_name()).toBe("brake pad");
+  });
+});
+
+describe("localizePosition", () => {
+  it("translates the single slot", () => {
+    expect(localizePosition("single")).toBe("single");
   });
 });
 

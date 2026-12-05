@@ -16,7 +16,7 @@ function translate(mod: typeof m, key: string, fallback: string): string {
   return typeof fn === "function" ? fn() : fallback;
 }
 
-export type Position = "front" | "rear";
+export type Position = "front" | "rear" | "single";
 
 /** translated position word (front/rear etc), falls back to the raw word
  * if no translation key exists */
@@ -35,11 +35,10 @@ export class Type {
   order: number;
   // the group for the setup wizard
   group?: string;
-  // the position name for types which can be attached to multiple positions
-  prefix: string;
-  // the positions this type's parts can occupy (e.g. ["front", "rear"]);
-  // empty for types without a position — a non-empty set makes the type
-  // positioned: its attachments carry one of these
+  // the slots this type's parts can occupy (e.g. ["front", "rear"]);
+  // empty for a gear type (a top-level category, never attached to
+  // anything) — every other registry type declares its slots: a part's
+  // attachment row always carries one of them
   positions: Position[];
   // the activity types this type can use
   acts: ActType[];
@@ -53,7 +52,6 @@ export class Type {
     this.group = t.group;
     this.positions = t.positions ?? [];
 
-    this.prefix = this.name.split(" ").reverse()[1] || ""; // The first word iff there were two (hack!)
     // will be populated by getTypes()
     this.acts = [];
   }
@@ -70,14 +68,11 @@ export class Type {
       .sort(by("last_used"));
   }
 
-  human_name(hook: number | null, position?: Position | null) {
-    // A positioned type composes its label from the mounting position (the
-    // attachment's / plan's position), not from a hook prefix: the position
-    // is a property of the mounting, recorded on the row.
+  human_name(position?: Position | null) {
+    // The label composes from the mounting position (the attachment's /
+    // plan's position): the position is a property of the mounting,
+    // recorded on the row.
     if (position) return this.labelWithPosition(position);
-    if (hook != null && this.hooks.length > 1) {
-      return this.labelWithPosition(types[hook].prefix);
-    }
     return this.localizedName();
   }
 
@@ -87,13 +82,6 @@ export class Type {
     return translate(m, `type_${this.id}`, this.name);
   }
 
-  /** translated position prefix (front/rear/left/right etc), falls back
-   * to the raw prefix if no translation key exists */
-  localizedPrefix(): string {
-    if (!this.prefix) return "";
-    return localizePosition(this.prefix);
-  }
-
   /** translated group name, falls back to the raw group name
    * if no translation key exists */
   localizedGroup(): string {
@@ -101,12 +89,12 @@ export class Type {
   }
 
   /** composed "position + name" label, e.g. "front tire" / "Vorderreifen",
-   * used for types attached at a specific hook position */
-  labelWithPosition(prefix: string): string {
+   * used for types attached at a specific slot; the single slot labels
+   * with the plain name */
+  labelWithPosition(position: string): string {
     const name = this.localizedName();
-    if (!prefix) return name;
-    const position = localizePosition(prefix);
-    return m.type_with_position({ position, name });
+    if (!position || position == "single") return name;
+    return m.type_with_position({ position: localizePosition(position), name });
   }
 
   subtypes() {

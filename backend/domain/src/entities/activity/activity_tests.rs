@@ -20,6 +20,7 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::Position;
 use crate::test_support::{MockStore, fixtures, mock_session, only_tombstone, part_type_ids};
 
 use fixtures::{test_session, test_user};
@@ -111,8 +112,7 @@ fn att(part: PartId, gear: PartId, usage: UsageId) -> Attachment {
         part_id: part,
         attached: time::macros::datetime!(2023-01-01 00:00 UTC),
         gear,
-        hook: PartTypeId::from(1),
-        position: None,
+        position: Position::Single,
         detached: MAX_TIME,
         usage,
     }

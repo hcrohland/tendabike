@@ -122,7 +122,7 @@ pub struct ServicePlan {
     pub id:        ServicePlanId,   // UUID v7
     pub part:      Option<PartId>,  // Specific part (Some) or generic (None)
     pub what:      PartTypeId,       // The part type (always set)
-    pub hook:      Option<PartTypeId>, // Attachment point for generic plans
+    pub position:  Option<Position>, // The slot the plan targets; None covers the whole type
     pub name:      String,           // "Chain service", "Brake adjustment"
     
     // Thresholds — any non-null threshold triggers a service obligation:
@@ -135,32 +135,33 @@ pub struct ServicePlan {
     pub energy:    Option<i32>,      // N kJ expended (aliased as "kJ" in JSON)
     
     pub uid:       Option<UserId>,   // Owner for generic plans (auto-set to current user)
+    pub snoozes:   HashMap<PartId, f64>, // Accumulated snooze fraction per part (server state)
 }
 ```
 
 ### How Plans Are Scoped & Created
 
-A plan's scope is set by three fields — `part`, `what`, `hook`. Together they select which physical part(s) the plan applies to.
+A plan's scope is set by three fields — `part`, `what`, `position`. Together they select which physical part(s) the plan applies to.
 
 | Field | Value | Meaning |
 |-------|-------|---------|
 | `part` | `null` | **Generic** — a template applying to every gear in the category |
 | `part` | a part id | **Specific** — tied to one gear or one component |
 | `what` | a `PartTypeId` | The part type the plan concerns (the component type for generic plans; the part's own type for specific ones) |
-| `hook` | `null` | The gear/body itself, or a component-specific plan |
-| `hook` | a `PartTypeId` | The attachment point the plan applies to |
+| `position` | `null` | The whole type — every slot of it |
+| `position` | a slot (`front`/`rear`) | The plan targets that slot of the type |
 
 #### Three scopes (in precedence order)
 
 The resolver `plans_for_attachee` (`frontend/src/lib/serviceplan.ts:242`, private interior, reached through the `plansForAssembly` / `plansForPart` doors) picks the *most specific* plan that covers a component:
 
-1. **Component-specific** — `part = <component_id>`, `hook = null`. "Service this exact tire."
-2. **Gear-specific** — `part = <gear_id>`, `what = <type>`, `hook = <hook>`. "Service this bike's front tire."
-3. **Generic** — `part = null`, `what = <type>`, `hook = <hook>`. "Service every bike's front tire."
+1. **Component-specific** — `part = <component_id>`. "Service this exact tire."
+2. **Gear-specific** — `part = <gear_id>`, `what = <type>`, `position = <slot>`. "Service this bike's front tire."
+3. **Generic** — `part = null`, `what = <type>`, `position = <slot>`. "Service every bike's front tire."
 
-Scopes 1 and 2 **override** scope 3: if a component already has a specific plan, the generic plan no longer applies to it. The frontend de-duplicates the overall list on this rule — the covered-part exclusion in `gears_of_plan` (`serviceplan.ts:164`, private interior; door `gearsForPlan`) skips any gear whose component at the hook is covered by a gear-level *or* component-level specific plan.
+Scopes 1 and 2 **override** scope 3: if a component already has a specific plan, the generic plan no longer applies to it. The frontend de-duplicates the overall list on this rule — the covered-part exclusion in `gears_of_plan` (`serviceplan.ts:164`, private interior; door `gearsForPlan`) skips any gear whose component at the slot is covered by a gear-level *or* component-level specific plan.
 
-> **Body (whole-bike) case:** `hook = null`. A generic body plan is `part = null, what = <bike type>, hook = null` ("service every bike"); a specific one is `part = <bike_id>, hook = null`.
+> **Body (whole-bike) case:** no position. A generic body plan is `part = null, what = <bike type>` ("service every bike"); a specific one is `part = <bike_id>`. A gear type carries no slot set, so a body plan is always slot-less.
 
 #### Ownership
 
@@ -171,18 +172,18 @@ Scopes 1 and 2 **override** scope 3: if a component already has a specific plan,
 
 All plans are created from the **New Plan** modal (`frontend/src/ServicePlan/NewPlan.svelte:16`), which behaves differently per page:
 
-| Entry point | `part` | `what` / `hook` | Scope |
+| Entry point | `part` | `what` / `position` | Scope |
 |-------------|--------|-----------------|-------|
-| Component page (a part that isn't a gear) | `= component.id` | `= component.what`, `hook = null` (locked) | Component-specific |
-| Gear page → pick subtype+hook, gear = **a bike** | `= bike.id` | subtype + hook | Gear-specific |
-| Gear page → pick subtype+hook, gear = **any** | `= null` | subtype + hook | Generic |
-| Gear page → pick **body**, gear = a bike | `= bike.id` | bike type, `hook = null` | Whole-bike (specific) |
-| Gear page → pick **body**, gear = **any** | `= null` | bike type, `hook = null` | Whole-bike (generic) |
+| Component page (a part that isn't a gear) | `= component.id` | `= component.what`, no position (locked) | Component-specific |
+| Gear page → pick subtype+slot, gear = **a bike** | `= bike.id` | subtype + slot | Gear-specific |
+| Gear page → pick subtype+slot, gear = **any** | `= null` | subtype + slot | Generic |
+| Gear page → pick **body**, gear = a bike | `= bike.id` | bike type, no position | Whole-bike (specific) |
+| Gear page → pick **body**, gear = **any** | `= null` | bike type, no position | Whole-bike (generic) |
 
-- On a **component page** the modal is locked (`no_gear = true`): only name + limits are editable; `part`/`what`/`hook` are fixed to that component.
-- On a **gear page** the modal shows a `TypeForm` (body, or a subtype+hook) and a `GearForm` (a specific bike, or **any** → `part = null`).
+- On a **component page** the modal is locked (`no_gear = true`): only name + limits are editable; `part`/`what`/`position` are fixed to that component.
+- On a **gear page** the modal shows a `TypeForm` (body, or a subtype+slot) and a `GearForm` (a specific bike, or **any** → `part = null`).
 
-Once created, `part`/`what`/`hook`/`uid` are **immutable** — `update()` refuses to change them (`serviceplan.rs:104-108`), so a plan's scope can only change by deleting and recreating it.
+Once created, `part`/`what`/`position`/`uid` are **immutable** — `update()` refuses to change them (`serviceplan.rs:104-108`), so a plan's scope can only change by deleting and recreating it.
 
 #### Resolution (which plans show for a part)
 
@@ -206,7 +207,7 @@ A service plan can have multiple simultaneous thresholds. This comparison is the
 ### Immutables After Creation
 
 Certain fields cannot be changed via `update()`:
-- `part`, `what`, `hook`, `uid` — locked to prevent orphaning plan associations
+- `part`, `what`, `position`, `uid` — locked to prevent orphaning plan associations
 
 ---
 
@@ -238,7 +239,7 @@ CREATE TABLE service_plans (
     id       uuid PRIMARY KEY,
     part     integer,                      -- FK → parts(id), nullable for generic plans
     what     integer NOT NULL,              -- PartTypeId (what type of part)
-    hook     integer,                       -- Attachment hook for generic plans
+    position text CHECK (position IN ('front', 'rear')),  -- the slot the plan targets; NULL covers the whole type
     name     text NOT NULL,                 -- Plan description
     days     integer,                       -- Day-based threshold
     hours    integer,                       -- Hour-based threshold
@@ -324,7 +325,7 @@ class ServicePlan extends Limits {
   id:       string | undefined;
   part:     number | null;           // Specific part or null for generic
   what:     number;                   // PartTypeId
-  hook:     number | null;            // Hook for generic plans
+  position: Position | null;         // The slot the plan targets; null covers the whole type
   name:     string;                   // Plan description
   uid:      number | null;            // User for generic plans
   
@@ -341,7 +342,7 @@ class Limits {
 }
 ```
 
-The due-ness rule itself lives in the same module behind eight narrow doors (plus the exported `planCmp` comparator); doors take the store *values* their call site reads, so each call site stays reactive only to the stores it reads. The doors return the unsorted walk; sorting is the caller's job via `planCmp` (type → hook → part → id):
+The due-ness rule itself lives in the same module behind eight narrow doors (plus the exported `planCmp` comparator); doors take the store *values* their call site reads, so each call site stays reactive only to the stores it reads. The doors return the unsorted walk; sorting is the caller's job via `planCmp` (type → slot → part → id):
 
 | Door | Maps read | Answers |
 |------|-----------|---------|
@@ -354,7 +355,7 @@ The due-ness rule itself lives in the same module behind eight narrow doors (plu
 | `isTemplate` | plans | whether the plan is still an unbound (generic) template |
 | `localizeLimitKey` | — | localized label for a limit key |
 
-Everything else — the resolution ladder (`plans_for_this_part` / `plans_for_attachee` / `plans_at_hook` / `plans_for_subtype`), the `due_for` / `alert_for` folds, `part_for_plan`, `gears_of_plan` — is private module interior.
+Everything else — the resolution ladder (`plans_for_this_part` / `plans_for_attachee` / `plans_at_slot` / `plans_for_subtype`), the `due_for` / `alert_for` folds, `part_for_plan`, `gears_of_plan` — is private module interior.
 
 ### Integration with Attachment and Part data
 
@@ -362,7 +363,7 @@ ServicePlan checks current usage against thresholds using attachment state:
 
 ```typescript
 // Uses these helpers to get current attached parts and their usage
-import { att_at_hook, attachment_for_part, part_at_hook } from "./attachment";
+import { att_at, attachment_for_part, part_at } from "./attachment";
 import { services } from "./service";
 
 // Frontend determines if a service is overdue by:
@@ -379,7 +380,7 @@ import { services } from "./service";
 1. User creates a ServicePlan:
    ┌──────────────────────────────────────────────────────┐
    │  ServicePlan: "Chain service"                        │
-   │    part = Some(chain_id), hook = Bike               │
+   │    part = Some(chain_id), what = chain (slot-less)               │
    │    km = 500, hours = 60, rides = 100                │
    └──────────────────────┬───────────────────────────────┘
                           │
@@ -436,7 +437,7 @@ import { services } from "./service";
 Both entities have full `#[cfg(test)]` suites over the `MockStore` `mock!` double (the domain logic runs for real; store I/O is canned):
 
 - **`service/service_tests.rs`**: covers `Service::create`, `Service::update`, `Service::delete`, `Service::redo`, successor chain linking, usage calculation for main parts vs sub-parts, and recalculation on attachment changes.
-- **`serviceplan/serviceplan_tests.rs`**: covers `ServicePlan::create` (specific vs generic mode), `ServicePlan::update` (immutability of `part`/`what`/`hook`/`uid`), `ServicePlan::delete` including the `unlink_plan` unlink — owner scoping and the shop-session part-owner case (SP-12 / SP-12a / SP-12b) — threshold field round-trips, and ownership enforcement via `checkuser()`.
+- **`serviceplan/serviceplan_tests.rs`**: covers `ServicePlan::create` (specific vs generic mode), `ServicePlan::update` (immutability of `part`/`what`/`position`/`uid`), `ServicePlan::delete` including the `unlink_plan` unlink — owner scoping and the shop-session part-owner case (SP-12 / SP-12a / SP-12b) — threshold field round-trips, and ownership enforcement via `checkuser()`.
 
 ---
 

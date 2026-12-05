@@ -64,15 +64,16 @@ A part whose type is a category — a bike, a ski.
 A part and the parts attached to it at a time, including parts attached to those.
 
 **hook**:
-A mount position that a type can attach to, expressed as the type of the part it attaches onto (a tire hooks onto a wheel). The word is overloaded in the codebase with the Strava event-drain endpoint; in domain discussion it means the mount position.
+The types a type mounts on directly — the type's mount shape. Shape-only: it declares what may mount onto what, and the row's parent type is derived from it, but no row carries a hook: the concrete place of a mounting is the attachment's slot.
+_Avoid_: attachment point (the row's gear and slot), mount (the act)
 
 **attachment**:
-A part being mounted on another part at a hook, over a span of time. It is the part's place in the assembly: directly on the part it hooks onto, and thereby on the gear.
+A part mounted at a slot of a gear, over a span of time. It is the part's place in the assembly: the slot the part occupies on the gear, recorded on the row. A type without a front/rear distinction carries the single slot.
 _Avoid_: file
 
 **position**:
-The front/rear place a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different position. A property of the mounting, not the part: a positioned type declares which positions it can occupy, and its attachments carry one of them.
-_Avoid_: hook (the mount point, expressed as a type), prefix (the client's legacy word for it)
+The mount point — front, rear, or single — a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different slot. A property of the mounting, not the part: every non-gear type declares the set of slots it can occupy, and every attachment of it carries one of them. A gear type is a top-level category, never attached to anything, and declares no slot set.
+_Avoid_: prefix (the client's legacy word for it)
 
 ### Service
 
