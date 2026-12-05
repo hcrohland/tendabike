@@ -401,6 +401,14 @@ async fn shift_subparts(
 /// The subparts are looked up in the anchor's slot: the slot the anchor's own
 /// row carries at `time`, falling back to the anchor type's first declared
 /// slot for a loose anchor (a part with no row, e.g. in the shop register).
+/// A loose lookup (the gear is the anchor itself) takes every slot: the rows
+/// on the anchor are unambiguously its assembly, and the anchor's current
+/// slot need not be the slot its subparts carry (a move in progress).
+///
+/// The anchor's own row is not a subpart and is excluded: `subtypes()`
+/// contains the anchor's own type, and the position-keyed lookup returns the
+/// anchor's row (the old hook-keyed query never did — a row's hook is the
+/// mount's type, never the row's part type).
 async fn subattachments(
     part: PartId,
     gear: PartId,
@@ -409,19 +417,26 @@ async fn subattachments(
 ) -> TbResult<Vec<Attachment>> {
     let part_type = part.read(store).await?.what;
     let types = part_type.subtypes();
-    let position = store
-        .attachment_get_by_part_and_time(part, time)
-        .await?
-        .map(|a| a.position)
-        .unwrap_or_else(|| {
-            part_type
-                .get()
-                .map(|t| t.positions.first().copied().unwrap_or(Position::Single))
-                .unwrap_or(Position::Single)
-        });
-    store
+    let position = if gear == part {
+        Position::Single
+    } else {
+        store
+            .attachment_get_by_part_and_time(part, time)
+            .await?
+            .map(|a| a.position)
+            .unwrap_or_else(|| {
+                part_type
+                    .get()
+                    .map(|t| t.positions.first().copied().unwrap_or(Position::Single))
+                    .unwrap_or(Position::Single)
+            })
+    };
+    Ok(store
         .assembly_get_by_types_gear_position_and_time(types, gear, position, time)
-        .await
+        .await?
+        .into_iter()
+        .filter(|a| a.part_id != part)
+        .collect())
 }
 
 pub(crate) async fn subparts(
@@ -531,7 +546,7 @@ pub async fn attach_assembly(
     part: PartId,
     time: OffsetDateTime,
     gear: PartId,
-    position: Option<Position>,
+    position: Position,
     all: bool,
     store: &mut (
              impl ActivityStore + AttachmentStore + PartStore + ServiceStore + ShopStore + UsageStore
@@ -554,44 +569,16 @@ pub async fn attach_assembly(
                 .unwrap_or_else(|_| format!("unknown type {geartypeid}"))
         )));
     };
-    // Slot resolution: every non-gear type declares its slot set, and every
-    // row carries a slot. An explicit slot must be in the type's set; an
-    // omitted slot is inherited from the gear's row, else from the gear type
-    // (a gear type carries no slot set: a top-level gear sits at the single
-    // slot); a gear row occupying a conflicting slot rejects the attach.
+    // Slot validation: every non-gear type declares its slot set, and every
+    // row carries a slot. The requested slot must be in the type's set; a
+    // gear row occupying a conflicting slot rejects the attach.
+    if !parttype.positions.contains(&position) {
+        return Err(Error::BadRequest(format!(
+            "slot {position} is not valid for type {}",
+            parttype.name
+        )));
+    }
     let gear_row = store.attachment_get_by_part_and_time(gear, time).await?;
-    let position = match position {
-        Some(p) if parttype.positions.contains(&p) => p,
-        Some(p) => {
-            return Err(Error::BadRequest(format!(
-                "slot {p} is not valid for type {}",
-                parttype.name
-            )));
-        }
-        None => {
-            let candidate = gear_row
-                .as_ref()
-                .map(|row| row.position)
-                .or_else(|| {
-                    let geartype = geartypeid.get().ok()?;
-                    match geartype.positions.len() {
-                        0 => Some(Position::Single),
-                        1 => Some(geartype.positions[0]),
-                        _ => None,
-                    }
-                })
-                .ok_or_else(|| {
-                    Error::BadRequest(format!("type {} requires a slot", parttype.name))
-                })?;
-            if !parttype.positions.contains(&candidate) {
-                return Err(Error::BadRequest(format!(
-                    "slot {candidate} is not valid for type {}",
-                    parttype.name
-                )));
-            }
-            candidate
-        }
-    };
     if let Some(row) = &gear_row
         && row.position != Position::Single
         && row.position != position

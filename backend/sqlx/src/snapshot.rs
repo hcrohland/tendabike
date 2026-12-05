@@ -232,10 +232,9 @@ mod tests {
     /// brake-related parts (18–23) each carry one attachment: Bike A's brakes
     /// (18/19) sit on the bike at their slot; Bike A's pads (20/21) are
     /// attached to their brake — the flat-row model (ADR-0003) stores the
-    /// mounted part on the top-level bike, and the slot the attach op
-    /// inherits from the brake's row is materialized on the pad's row; Bike
-    /// B's pads (22/23) are attached directly to their bike with an explicit
-    /// slot (the flat-row direct-mount case).
+    /// mounted part on the top-level bike at the brake's slot; Bike B's pads
+    /// (22/23) are attached directly to their bike (the flat-row
+    /// direct-mount case).
     #[test]
     fn snapshot_has_25_parts_with_the_workshop_assembly() {
         let snap = fixture();
@@ -247,10 +246,9 @@ mod tests {
             "the part ids are the canonical 1–25"
         );
 
-        // (part, gear, position) for the six brake-related parts: the slot is
-        // explicit on the brakes (18/19) and the direct-mount pads (22/23),
-        // inherited from the brake on Bike A's pads (20/21) — the flat row
-        // carries it, so it is present on the row.
+        // (part, gear, position) for the six brake-related parts: every row
+        // carries its slot — the brakes (18/19) and Bike A's pads (20/21) at
+        // the brake's slot, the direct-mount pads (22/23) at their own.
         let expected: [(PartId, PartId, Position); 6] = [
             (PartId::from(18), PartId::from(1), Position::Front),
             (PartId::from(19), PartId::from(1), Position::Rear),
@@ -269,11 +267,7 @@ mod tests {
                 att.gear, gear,
                 "part {part_id} gear (the flat row's top-level part)"
             );
-            assert_eq!(
-                att.position, position,
-                "part {part_id} slot (inherited slots are \
-                 materialized on the flat row)"
-            );
+            assert_eq!(att.position, position, "part {part_id} slot");
         }
     }
 

@@ -2023,7 +2023,7 @@ async fn descend_answers_with_match_report() {
 }
 
 /// `POST /api/part/attach` enqueues the `AttachmentAttach` write and
-/// answers `204`.
+/// answers `204`: the body carries the slot the client resolved.
 #[tokio::test]
 async fn attach_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
@@ -2037,14 +2037,33 @@ async fn attach_returns_204() {
         Method::POST,
         "/api/part/attach",
         Some(&cookie),
-        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"all":false}"#,
+        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"position":"single","all":false}"#,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
+/// `POST /api/part/attach` answers `422` for a body without a slot: the
+/// position is mandatory in the request (the client resolves it), so the
+/// missing field fails deserialization before any write is enqueued.
+#[tokio::test]
+async fn attach_without_position_returns_422() {
+    let (store, mock, provider) = mock_ctx();
+    let app = build_app(&store, mock, provider);
+    let cookie = user_cookie(&store).await;
+    let (status, _headers, _body) = run_json(
+        app,
+        Method::POST,
+        "/api/part/attach",
+        Some(&cookie),
+        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"all":false}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
 /// `POST /api/part/detach` enqueues the `AttachmentDetach` write and
-/// answers `204`.
+/// answers `204`: the body is minimal (part, time, all) — no gear, no slot.
 #[tokio::test]
 async fn detach_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
@@ -2058,7 +2077,7 @@ async fn detach_returns_204() {
         Method::POST,
         "/api/part/detach",
         Some(&cookie),
-        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"all":false}"#,
+        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","all":false}"#,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);

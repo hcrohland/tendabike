@@ -11,6 +11,7 @@ import {
   typesFetch,
 } from "../test/helpers";
 import PartHist from "./PartHist.svelte";
+import { m } from "../../paraglide/messages";
 
 describe("PartHist", () => {
   let fetchMock: ReturnType<typeof typesFetch>;
@@ -67,5 +68,28 @@ describe("PartHist", () => {
       container.querySelector(".m-2 .mt-3 > .rounded-lg"),
       "secondary",
     );
+  });
+
+  it("renders a detached part's self-row as N/A, not as an attachment to itself", () => {
+    const part = new Part(partData({ id: 7 }));
+    parts.setMap([part]);
+    usages.setMap([standardUsage()]);
+    attachments.setMap([
+      new Attachment({
+        part_id: 7,
+        attached: "2024-01-01T00:00:00Z",
+        gear: 7,
+        position: "front",
+        detached: "2999-01-01T00:00:00Z",
+        what: 10,
+        name: "Wheel",
+        usage: "u1",
+      }),
+    ]);
+    const { container } = render(PartHist, { id: 7 });
+    const card = container.querySelector(".m-2 .mt-3 > .rounded-lg");
+    expect(card?.textContent).toContain(m.parthist_na());
+    // no link to the part itself
+    expect(card?.querySelector("a[href='/part/7']")).toBeNull();
   });
 });

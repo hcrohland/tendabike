@@ -8,7 +8,7 @@ The migration backfilled the slot from the old hook values and the wheel types (
 
 ## Considered options
 
-- **Merge the front/rear wheel types into one wheel type.** Rejected: a front wheel and a rear wheel are physically different — different part types can mount on each (a cassette mounts on the rear wheel only) — and the two types keep that distinction in the registry. Merging would have remapped existing part data and made the wheel's side a pure slot derivative, but it bought nothing: with the slot on every row, the two types already only differ in the slot they carry.
+- **Merge the front/rear wheel types into one wheel type.** Rejected: a front wheel and a rear wheel are physically different — different part types can mount on each (a cassette mounts on the rear wheel only) — and the two types keep that distinction in the registry.
 - **Reuse `front` for unpositioned parts** (no new slot value). Rejected: a chain is not "at the front" — reusing a sided word for the unpaired slot would lie in the vocabulary and force every consumer to special-case it. A distinct `single` value keeps the slot honest: front/rear are sides, single is "no side".
 - **Keep the hook column as redundant denormalization.** Rejected: the hook is derivable from (part type, slot) via the registry's shape-only hook list, so the column duplicated data the registry already owns. Keeping it mixed two concepts in one row — the shape of the assembly and the concrete slot — and invited the row to disagree with the registry. The cost of dropping it (a reversible migration that re-derives the value on rollback) is one-time and small.
 

@@ -114,6 +114,21 @@ describe("PartCard", () => {
     expectSurface(container.querySelector(".opacity-70"), "primary");
   });
 
+  it("names the part for a detached latest row (the slot's last occupant)", () => {
+    const part = new Part(partData({ id: 7, name: "Wheel" }));
+    parts.setMap([part]);
+    usages.setMap([standardUsage()]);
+    const { container } = render(PartCard, {
+      attachments: [
+        att(7, 9, "Wheel", "2020-01-01T00:00:00Z", "2023-01-01T00:00:00Z"),
+      ],
+      type: types[10],
+      children: [],
+    });
+    const name = container.querySelector("span.font-medium");
+    expect(name?.textContent).toBe("Wheel");
+  });
+
   it("renders the position in the type label for a positioned attachment", async () => {
     // Load the positioned light type on top of the base fixture
     const lightFetch = vi.fn();

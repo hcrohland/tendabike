@@ -116,7 +116,9 @@ export function mounted_on(
   time: Date,
 ): Part | undefined {
   const att = attachment_for_part(part, time);
-  if (!att) return;
+  // The self-row (gear == part) is the detached-state row: a loose part
+  // points at itself, not at a gear.
+  if (!att || att.gear == part) return;
   return parts[att.gear];
 }
 

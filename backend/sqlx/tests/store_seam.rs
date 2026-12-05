@@ -808,6 +808,118 @@ async fn assembly_get_by_types_gear_position_and_time() -> tb_domain::TbResult<(
     .await
 }
 
+/// Moving an assembly onto an occupied slot, through the real store: the
+/// domain op runs its insert/delete sequence on real Postgres, where the
+/// (part_id, attached) primary key rejects any row inserted twice. The front
+/// brake assembly (brake + pad) moves to the rear slot, where the rear brake
+/// assembly sits: the sitting rows are cut off, the moved assembly takes the
+/// new slot (the pad follows the brake), and the sitting assembly's pad
+/// stays on its loose brake.
+#[tokio::test]
+#[ignore]
+async fn attach_assembly_moves_onto_occupied_slot_on_real_store() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let bike = create_part("Main Bike", "TendaBike", "Standard", BIKE, &mut store).await;
+        let f_brake = create_part(
+            "Front Brake",
+            "Shimano",
+            "BR-R580",
+            part_type_ids::BRAKE,
+            &mut store,
+        )
+        .await;
+        let f_pad = create_part(
+            "Front Brake Pad",
+            "Shimano",
+            "J03C",
+            part_type_ids::BRAKE_PAD,
+            &mut store,
+        )
+        .await;
+        let r_brake = create_part(
+            "Rear Brake",
+            "Shimano",
+            "BR-R580",
+            part_type_ids::BRAKE,
+            &mut store,
+        )
+        .await;
+        let r_pad = create_part(
+            "Rear Brake Pad",
+            "Shimano",
+            "J03C",
+            part_type_ids::BRAKE_PAD,
+            &mut store,
+        )
+        .await;
+
+        // The initial flat rows: front brake + pad at the front slot, rear
+        // brake + pad at the rear slot, all on the bike.
+        let t0 = attachment_time();
+        for (part, position) in [
+            (f_brake.id, tb_domain::Position::Front),
+            (f_pad.id, tb_domain::Position::Front),
+            (r_brake.id, tb_domain::Position::Rear),
+            (r_pad.id, tb_domain::Position::Rear),
+        ] {
+            store
+                .attachment_create(att(part, t0, bike.id, position, MAX_TIME))
+                .await?;
+        }
+
+        // Move the front brake assembly to the rear slot: no duplicate
+        // (part, attached) row may be inserted.
+        let move_at = later_time();
+        tb_domain::attach_assembly(
+            &test_session(),
+            f_brake.id,
+            move_at,
+            bike.id,
+            tb_domain::Position::Rear,
+            true,
+            &mut store,
+        )
+        .await?;
+
+        // The moved assembly (brake + pad) sits at the rear slot, cut off
+        // from its front rows at the move time …
+        let moved = store.attachments_all_by_part(f_brake.id).await?;
+        assert_eq!(moved.len(), 2);
+        assert!(moved.iter().any(|a| {
+            a.attached == t0 && a.position == tb_domain::Position::Front && a.detached == move_at
+        }));
+        assert!(moved.iter().any(|a| {
+            a.attached == move_at
+                && a.gear == bike.id
+                && a.position == tb_domain::Position::Rear
+                && a.detached == MAX_TIME
+        }));
+        let pad = store.attachments_all_by_part(f_pad.id).await?;
+        assert_eq!(pad.len(), 2);
+        assert!(pad.iter().any(|a| {
+            a.attached == move_at
+                && a.gear == bike.id
+                && a.position == tb_domain::Position::Rear
+                && a.detached == MAX_TIME
+        }));
+        // … and the sitting assembly is cut off, its pad staying on its
+        // loose brake.
+        let r_brake_rows = store.attachments_all_by_part(r_brake.id).await?;
+        assert_eq!(r_brake_rows.len(), 1);
+        assert_eq!(r_brake_rows[0].detached, move_at);
+        let r_pad_rows = store.attachments_all_by_part(r_pad.id).await?;
+        assert_eq!(r_pad_rows.len(), 2);
+        assert!(
+            r_pad_rows.iter().any(|a| {
+                a.attached == move_at && a.gear == r_brake.id && a.detached == MAX_TIME
+            })
+        );
+
+        Ok(())
+    })
+    .await
+}
+
 /// Finding the attachment already attached to a part: the row of this part
 /// at this gear and slot that ended exactly at the query time — the
 /// adjacent-merge trigger (unified rule #407).

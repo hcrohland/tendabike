@@ -170,7 +170,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // between attach calls, so it cannot be captured.
     let attach = async |part: PartId,
                         gear: PartId,
-                        position: Option<Position>,
+                        position: Position,
                         store: &mut tb_sqlx::SqlxConn<'_>| {
         attach_assembly(&s, part, ATTACH_TIME, gear, position, false, store)
             .await
@@ -266,13 +266,13 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
 
-    attach(fw_a.id, bike_a.id, Some(Position::Front), &mut store).await?;
-    attach(rw_a.id, bike_a.id, Some(Position::Rear), &mut store).await?;
-    attach(ch_a.id, bike_a.id, None, &mut store).await?;
-    // The tires mount on the wheels, stored flat against the bike: the bike
-    // has no row to inherit from, so each tire names its slot explicitly.
-    attach(t_a1.id, bike_a.id, Some(Position::Front), &mut store).await?;
-    attach(t_a2.id, bike_a.id, Some(Position::Rear), &mut store).await?;
+    attach(fw_a.id, bike_a.id, Position::Front, &mut store).await?;
+    attach(rw_a.id, bike_a.id, Position::Rear, &mut store).await?;
+    attach(ch_a.id, bike_a.id, Position::Single, &mut store).await?;
+    // The tires mount on the wheels, stored flat against the bike: each tire
+    // names its slot.
+    attach(t_a1.id, bike_a.id, Position::Front, &mut store).await?;
+    attach(t_a2.id, bike_a.id, Position::Rear, &mut store).await?;
 
     // ─── Bike B: Road Bike ────────────────────────────────────────────
     let bike_b = Part::create(
@@ -333,13 +333,13 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     )
     .await?;
 
-    attach(fw_b.id, bike_b.id, Some(Position::Front), &mut store).await?;
-    attach(rw_b.id, bike_b.id, Some(Position::Rear), &mut store).await?;
-    attach(ch_b.id, bike_b.id, None, &mut store).await?;
-    // The tires mount on the wheels, stored flat against the bike: the bike
-    // has no row to inherit from, so each tire names its slot explicitly.
-    attach(t_b1.id, bike_b.id, Some(Position::Front), &mut store).await?;
-    attach(t_b2.id, bike_b.id, Some(Position::Rear), &mut store).await?;
+    attach(fw_b.id, bike_b.id, Position::Front, &mut store).await?;
+    attach(rw_b.id, bike_b.id, Position::Rear, &mut store).await?;
+    attach(ch_b.id, bike_b.id, Position::Single, &mut store).await?;
+    // The tires mount on the wheels, stored flat against the bike: each tire
+    // names its slot.
+    attach(t_b1.id, bike_b.id, Position::Front, &mut store).await?;
+    attach(t_b2.id, bike_b.id, Position::Rear, &mut store).await?;
 
     // ─── Spares (loose; the spare wheel is not mounted, just carries its tire) ───
     let _sc1 = mk_part(
@@ -388,13 +388,12 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
         &mut store,
     )
     .await?;
-    // The spare wheel's tire: the loose wheel has no row, so the slot is
-    // inherited from the wheel type's single slot (front).
-    attach(st2.id, sw.id, None, &mut store).await?;
+    // The spare wheel's tire: the tire names the wheel's slot (front).
+    attach(st2.id, sw.id, Position::Front, &mut store).await?;
 
     // ─── Brakes and brake pads ────────────────────────────────────────
     // Bike A's front and rear brakes (attached to the bike at their slots),
-    // each carrying a brake pad (attached to the brake, slot inherited);
+    // each carrying a brake pad (attached to the brake at the brake's slot);
     // Bike B's front and rear brake pads attached directly to the bike with
     // explicit slots (no brake parts — the flat-row direct-mount case); one
     // spare brake and one spare brake pad, unattached. No type-table change:
@@ -475,16 +474,15 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     .await?;
 
     // Bike A's brakes: attached to the bike at their slots.
-    attach(fa_brake_a.id, bike_a.id, Some(Position::Front), &mut store).await?;
-    attach(ra_brake_a.id, bike_a.id, Some(Position::Rear), &mut store).await?;
-    // Bike A's pads: attached to the brake, slot inherited from the brake's
-    // row.
-    attach(fa_pad_a.id, fa_brake_a.id, None, &mut store).await?;
-    attach(ra_pad_a.id, ra_brake_a.id, None, &mut store).await?;
+    attach(fa_brake_a.id, bike_a.id, Position::Front, &mut store).await?;
+    attach(ra_brake_a.id, bike_a.id, Position::Rear, &mut store).await?;
+    // Bike A's pads: attached to the brake at the brake's slot.
+    attach(fa_pad_a.id, fa_brake_a.id, Position::Front, &mut store).await?;
+    attach(ra_pad_a.id, ra_brake_a.id, Position::Rear, &mut store).await?;
     // Bike B's pads: attached directly to the bike with explicit slots
     // (no brake parts — the flat-row direct-mount case).
-    attach(fa_pad_b.id, bike_b.id, Some(Position::Front), &mut store).await?;
-    attach(ra_pad_b.id, bike_b.id, Some(Position::Rear), &mut store).await?;
+    attach(fa_pad_b.id, bike_b.id, Position::Front, &mut store).await?;
+    attach(ra_pad_b.id, bike_b.id, Position::Rear, &mut store).await?;
 
     // ─── Activities on Bike A (for usage calculation) ─────────────────
     // The activity ids are `dev:`-prefixed: the prefix is opaque domain data

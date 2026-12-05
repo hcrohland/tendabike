@@ -60,10 +60,10 @@ export class Part {
   }
 
   async detach(date: Date, all: boolean) {
-    await new AttEvent(this.id!, date, all, 0).detach();
+    await new DisposeEvent(this.id!, all, date).detach();
   }
 
-  async attach(date: Date, all: boolean, gear: number, position?: Position) {
+  async attach(date: Date, all: boolean, gear: number, position: Position) {
     await new AttEvent(this.id!, date, all, gear, position).attach();
   }
 
@@ -128,17 +128,16 @@ class AttEvent {
   part_id: number;
   time: Date;
   gear: number;
-  // the slot on the gear (e.g. "front"); absent: inherited from the gear's
-  // row on the server — JSON.stringify drops the field, so the wire carries
-  // no position key
-  position?: Position;
+  // the slot on the gear (e.g. "front"): the client resolves it (the type's
+  // slot set rides on the type registry), the server validates it
+  position: Position;
   all: boolean;
   constructor(
     part: number,
     time: Date,
     all: boolean = true,
     gear: number = 0,
-    position?: Position,
+    position: Position,
   ) {
     if (part == undefined) {
       console.error("part not defined: ", part);
@@ -153,10 +152,6 @@ class AttEvent {
 
   async attach() {
     return await myfetch("/api/part/attach", "POST", this).catch(handleError);
-  }
-
-  async detach() {
-    return await myfetch("/api/part/detach", "POST", this).catch(handleError);
   }
 }
 
@@ -175,5 +170,9 @@ class DisposeEvent {
 
   async recover() {
     return await myfetch("/api/part/recover", "POST", this).catch(handleError);
+  }
+
+  async detach() {
+    return await myfetch("/api/part/detach", "POST", this).catch(handleError);
   }
 }

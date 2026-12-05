@@ -76,7 +76,7 @@
       part.purchase,
       !modal.single,
       modal.gear!.id!,
-      modal.position,
+      modal.position!,
     );
   }
 

@@ -33,7 +33,7 @@
   import { m } from "../../paraglide/messages";
 
   async function onaction() {
-    await modal.part!.attach(modal.time!, true, modal.gear!, modal.position);
+    await modal.part!.attach(modal.time!, true, modal.gear!, modal.position!);
     modal.open = false;
   }
 </script>

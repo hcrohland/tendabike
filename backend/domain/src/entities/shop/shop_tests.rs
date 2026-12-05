@@ -749,7 +749,16 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
         &mut store,
     )
     .await?;
-    attach_assembly(&session, part.id, time, bike, None, false, &mut store).await?;
+    attach_assembly(
+        &session,
+        part.id,
+        time,
+        bike,
+        Position::Single,
+        false,
+        &mut store,
+    )
+    .await?;
 
     assert!(
         is_attached(part.id, time, &mut store).await?,
@@ -883,7 +892,7 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
         new_part.id,
         time,
         bike,
-        None,
+        Position::Single,
         false,
         &mut store,
     )

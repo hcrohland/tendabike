@@ -78,7 +78,7 @@ Bike (main=1, hooks=[])
 
 The main public function for installing a part. It:
 
-1. **Validates** that the gear's type is the part type's `main` or in its `hooks` list, then resolves the slot: an explicit slot must be one of the type's declared slots, and an absent one is inherited from the gear's row (or from the gear type — a gear type carries no slot set: a top-level gear sits at the single slot — when the gear has no row of its own) — a slot outside the type's set is rejected, as is a conflict with the gear's own slot
+1. **Validates** that the gear's type is the part type's `main` or in its `hooks` list, and that the slot is one of the type's declared slots (the slot is mandatory: the client resolves it) — a slot outside the type's set is rejected, as is a conflict with the gear's own slot
 2. **Detaches** any existing attachment of this part (if already attached elsewhere)
 3. **Detaches** any part currently occupying the target slot on the gear (replacement behavior)
 4. Calls `attach_one()` which:
@@ -181,23 +181,29 @@ CREATE TABLE attachments (
 
 ## API Endpoints
 
-### `POST /api/part/attach` (`axum/src/domain/attachment.rs:34-56`)
+### `POST /api/part/attach` (`axum/src/domain/attachment.rs:36-64`)
 
-Attaches a part to a gear at a specific time and slot (the slot is optional in the request: an absent one is inherited from the gear).
+Attaches a part to a gear at a specific time and slot. The slot is mandatory in the request: the client resolves it (the type's slot set rides on the type registry; a single-slot type has exactly one), and the server validates it against the type's declared slots (a missing slot is a 422).
 
-### `POST /api/part/detach` (`axum/src/domain/attachment.rs:58-74`)
+### `POST /api/part/detach` (`axum/src/domain/attachment.rs:76-96`)
 
-Detaches a part from its gear at a specific time.
+Detaches a part from its gear at a specific time. Minimal request: no gear, no slot (the detach addresses the part's own row by part + time).
 
-### Request body (`axum/src/domain/attachment.rs:23-31`)
+### Request bodies (`axum/src/domain/attachment.rs:20-74`)
 
 ```rust
 struct Event {
-    gear: PartId,               // target gear
-    part_id: PartId,            // the part to attach/detach
+    part_id: PartId,            // the part to attach
     time: OffsetDateTime,       // operation timestamp
-    position: Option<Position>, // the slot on that gear (absent: inherited from the gear)
-    all: bool,                  // detach entire assembly including subparts
+    gear: PartId,               // the target gear
+    position: Position,         // the slot on that gear (mandatory)
+    all: bool,                  // attach the whole assembly including subparts
+}
+
+struct Detach {
+    part_id: PartId,            // the part to detach
+    time: OffsetDateTime,       // operation timestamp
+    all: bool,                  // detach the whole assembly including subparts
 }
 ```
 
@@ -208,7 +214,7 @@ struct Event {
 | Function                               | Description                                                                               |
 | -------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `subparts(part_id, time)`              | Returns `PartId`s of all parts currently attached to this part at `time`                  |
-| `subattachments(part, gear, time)`     | Returns `Attachment` records for subparts of a part on a given gear                       |
+| `subattachments(part, gear, time)`     | The anchor's subparts on a gear at a time: looked up in the anchor's slot (every slot for a loose anchor), excluding the anchor's own row |
 | `for_part_with_usage(part_id)`         | Returns all attachment timeline entries with denormalized details + usage records         |
 | `activities_by_part(part, begin, end)` | Returns all activities between the first attachment and last detachment in the time range |
 | `is_attached(part_id, time)`           | Simple predicate checking if a part is attached at a point in time                        |
@@ -247,7 +253,7 @@ class Attachment {
 | `att_at(gear, what, position?)`         | Find the newest attachment for a type at a slot right now   |
 | `part_at(gear, what, position?)`        | Find part ID at a slot, or return the gear if none          |
 | `attachment_for_part(part, time)`       | Return attachment for part at a given time, or undefined    |
-| `mounted_on(part, time)`                | The top-level gear a part is attached to at a time          |
+| `mounted_on(part, time)`                | The top-level gear a part is attached to at a time (undefined for a detached part — the self-row is not a mount) |
 | `prev_attach_time(t, part, gear, what, position?)` | The latest attach/detach boundary before `t`       |
 | `default_attach_date(gear, what, position?)` | The install date default: now if the slot has a row, else the gear's purchase date |
 
@@ -261,7 +267,7 @@ class Attachment {
 
 3. **Ownership propagation** — when a part is attached to a gear, its `owner` and `shop` are copied from the gear via `PartId::set_owner_and_shop()`.
 
-4. **Slot validation** — attach operations check that the gear type is the part type's `main` or in its `hooks` list, and resolve the slot against the type's declared slot set (an explicit slot must be declared; an absent one is inherited from the gear) — preventing invalid physical configurations.
+4. **Slot validation** — the slot is mandatory on the wire (the client resolves it from the type's slot set), and the attach operation checks that the gear type is the part type's `main` or in its `hooks` list and that the slot is one of the type's declared slots — preventing invalid physical configurations.
 
 5. **Usage assembled from activities** — usage metrics are not manually entered; they are derived by matching activity timestamps against attachment time windows.
 

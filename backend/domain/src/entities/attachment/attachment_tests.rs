@@ -12,6 +12,8 @@
 //! `sqlx/tests/store_seam.rs`, where Postgres is the source of truth; the
 //! thin read-wrappers and the subsumed cases are dropped.
 
+use std::sync::{Arc, Mutex};
+
 use super::*;
 use crate::Position;
 use crate::test_support::{MockStore, fixtures, mock_session, part_type_ids, sole_live};
@@ -193,7 +195,7 @@ async fn attach_assembly_attaches_part_to_gear() -> TbResult<()> {
         part,
         attachment_time(),
         gear,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -202,7 +204,7 @@ async fn attach_assembly_attaches_part_to_gear() -> TbResult<()> {
     let att = sole_live(&summary.attachments);
     assert_eq!(att.a.part_id, part);
     assert_eq!(att.a.gear, gear);
-    // The chain's slot set is [single]: an omitted slot resolves to single.
+    // The chain's slot set is [single]: the named slot is recorded on the row.
     assert_eq!(att.a.position, Position::Single);
     Ok(())
 }
@@ -228,7 +230,7 @@ async fn attach_assembly_resolves_mounted_gear_to_top_level() -> TbResult<()> {
     });
     // Top-level resolution: the wheel's row has gear=bike (≠ wheel) → walk up;
     // the bike has no row → stop at the bike. The wheel's row carries the
-    // front slot, which the slot-less tire inherits.
+    // front slot, which the tire's named slot must not conflict with.
     store
         .expect_attachment_get_by_part_and_time()
         .returning(move |pid, _| {
@@ -258,13 +260,21 @@ async fn attach_assembly_resolves_mounted_gear_to_top_level() -> TbResult<()> {
         .returning(|_, _, _, _| Ok(None));
     wire_create_path(&mut store);
 
-    let summary =
-        attach_assembly(&test_session(), tire, time, wheel, None, false, &mut store).await?;
+    let summary = attach_assembly(
+        &test_session(),
+        tire,
+        time,
+        wheel,
+        Position::Front,
+        false,
+        &mut store,
+    )
+    .await?;
 
     let att = sole_live(&summary.attachments);
     assert_eq!(att.a.part_id, tire);
     assert_eq!(att.a.gear, bike); // resolved to the top-level gear
-    assert_eq!(att.a.position, Position::Front); // inherited from the wheel's row
+    assert_eq!(att.a.position, Position::Front); // the named slot
     Ok(())
 }
 
@@ -289,7 +299,7 @@ async fn attach_assembly_rejects_invalid_gear_type() -> TbResult<()> {
         part,
         attachment_time(),
         grip,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -352,7 +362,7 @@ async fn attach_assembly_detaches_existing_attachment() -> TbResult<()> {
         part,
         later_time(),
         gear,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -415,7 +425,7 @@ async fn attach_assembly_detaches_predecessor_on_gear() -> TbResult<()> {
         part,
         later_time(),
         gear,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -489,7 +499,7 @@ async fn attach_assembly_merges_adjacent_rows() -> TbResult<()> {
         part,
         later_time(),
         gear,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -556,7 +566,7 @@ async fn attach_assembly_auto_detaches_and_reattaches_same_part() -> TbResult<()
         part,
         attachment_time(),
         gear,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -581,14 +591,14 @@ async fn attach_assembly_auto_detaches_and_reattaches_same_part() -> TbResult<()
 // === Suite 2c: attach_assembly — slot semantics ===
 //
 // Every type declares its slot set, and every attachment row carries a slot:
-// an explicit slot must be in the type's set, an omitted slot is inherited
-// from the gear's row (else from the gear type's single slot), and a gear
-// row occupying a conflicting slot rejects the attach.
+// the requested slot must be in the type's set, and a gear row occupying a
+// conflicting slot rejects the attach.
 
-/// A slot-less attach inherits the slot from the gear's row: a tire mounted
-/// on a front wheel (whose row carries front) takes the front slot.
+/// An explicit slot matching the gear's row is accepted: a tire mounted at
+/// the front slot on a front wheel (whose row carries front) takes the front
+/// slot.
 #[tokio::test]
-async fn attach_assembly_inherits_slot_from_gear_row() -> TbResult<()> {
+async fn attach_assembly_attaches_tire_at_the_gears_row_slot() -> TbResult<()> {
     let tire = PartId::from(3);
     let wheel = PartId::from(2);
     let bike = PartId::from(1);
@@ -634,18 +644,26 @@ async fn attach_assembly_inherits_slot_from_gear_row() -> TbResult<()> {
         .returning(|_, _, _, _| Ok(None));
     wire_create_path(&mut store);
 
-    let summary =
-        attach_assembly(&test_session(), tire, time, wheel, None, false, &mut store).await?;
+    let summary = attach_assembly(
+        &test_session(),
+        tire,
+        time,
+        wheel,
+        Position::Front,
+        false,
+        &mut store,
+    )
+    .await?;
 
     let att = sole_live(&summary.attachments);
     assert_eq!(att.a.position, Position::Front);
     Ok(())
 }
 
-/// A slot-less attach to a gear with no row (a top-level part) inherits the
-/// slot from the gear type's single slot: a chain on a bike takes `single`.
+/// An explicit slot on a gear with no row (a top-level part) is accepted: a
+/// chain on a bike at `single` takes the single slot.
 #[tokio::test]
-async fn attach_assembly_inherits_slot_from_gear_type_when_loose() -> TbResult<()> {
+async fn attach_assembly_attaches_chain_at_single_slot() -> TbResult<()> {
     let part = PartId::from(4);
     let gear = PartId::from(1);
 
@@ -680,7 +698,7 @@ async fn attach_assembly_inherits_slot_from_gear_type_when_loose() -> TbResult<(
         part,
         attachment_time(),
         gear,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -717,7 +735,7 @@ async fn attach_assembly_rejects_slot_outside_type_set() -> TbResult<()> {
         part,
         attachment_time(),
         gear,
-        Some(Position::Front),
+        Position::Front,
         false,
         &mut store,
     )
@@ -769,7 +787,7 @@ async fn attach_assembly_rejects_conflicting_explicit_slot() -> TbResult<()> {
         tire,
         time,
         wheel,
-        Some(Position::Rear),
+        Position::Rear,
         false,
         &mut store,
     )
@@ -781,11 +799,10 @@ async fn attach_assembly_rejects_conflicting_explicit_slot() -> TbResult<()> {
     Ok(())
 }
 
-/// An inherited slot outside the type's declared set is rejected: a front
-/// wheel (slot set [front]) cannot mount on a bike, whose only slot is
-/// single — there is no front to inherit.
+/// A slot outside the type's declared set is rejected: a front wheel (slot
+/// set [front]) cannot take the single slot.
 #[tokio::test]
-async fn attach_assembly_rejects_inherited_slot_outside_type_set() -> TbResult<()> {
+async fn attach_assembly_rejects_single_slot_for_front_wheel() -> TbResult<()> {
     let wheel = PartId::from(2);
     let bike = PartId::from(1);
 
@@ -797,7 +814,7 @@ async fn attach_assembly_rejects_inherited_slot_outside_type_set() -> TbResult<(
             part_row(id, test_user(), BIKE, UsageId::new())
         })
     });
-    // The bike has no row; its single slot is not in the wheel's set.
+    // The bike has no row; the single slot is not in the wheel's set.
     store
         .expect_attachment_get_by_part_and_time()
         .returning(|_, _| Ok(None));
@@ -807,7 +824,7 @@ async fn attach_assembly_rejects_inherited_slot_outside_type_set() -> TbResult<(
         wheel,
         attachment_time(),
         bike,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -819,10 +836,10 @@ async fn attach_assembly_rejects_inherited_slot_outside_type_set() -> TbResult<(
     Ok(())
 }
 
-/// A slot-less attach to a gear whose type declares several slots and which
-/// has no row is rejected: a brake on a loose bike has no slot to inherit.
+/// A slot outside the type's declared set is rejected: a brake (slot set
+/// [front, rear]) cannot take the single slot.
 #[tokio::test]
-async fn attach_assembly_rejects_slotless_attach_to_unresolvable_slot() -> TbResult<()> {
+async fn attach_assembly_rejects_single_slot_for_brake() -> TbResult<()> {
     let part = PartId::from(4);
     let gear = PartId::from(1);
 
@@ -834,8 +851,7 @@ async fn attach_assembly_rejects_slotless_attach_to_unresolvable_slot() -> TbRes
             part_row(id, test_user(), BIKE, UsageId::new())
         })
     });
-    // The bike has no row and its slot set is [single], which is not in the
-    // brake's set — no slot to inherit.
+    // The bike has no row; the single slot is not in the brake's set.
     store
         .expect_attachment_get_by_part_and_time()
         .returning(|_, _| Ok(None));
@@ -845,7 +861,7 @@ async fn attach_assembly_rejects_slotless_attach_to_unresolvable_slot() -> TbRes
         part,
         attachment_time(),
         gear,
-        None,
+        Position::Single,
         false,
         &mut store,
     )
@@ -866,44 +882,6 @@ async fn attach_assembly_rejects_slotless_attach_to_unresolvable_slot() -> TbRes
 #[cfg(debug_assertions)]
 mod position {
     use super::*;
-
-    /// Attaching a positioned part (the development-only light) without a
-    /// slot is rejected: the parent (bike) has no slot to inherit.
-    #[tokio::test]
-    async fn attach_assembly_rejects_positioned_part_without_position() -> TbResult<()> {
-        let part = PartId::from(4);
-        let gear = PartId::from(1);
-
-        let mut store = MockStore::new();
-        store.expect_partid_get_part().returning(move |id| {
-            Ok(if id == part {
-                part_row(id, test_user(), LIGHT, UsageId::new())
-            } else {
-                part_row(id, test_user(), BIKE, UsageId::new())
-            })
-        });
-        // The bike (top-level gear) has no attachment row, so no slot
-        // to inherit.
-        store
-            .expect_attachment_get_by_part_and_time()
-            .returning(|_, _| Ok(None));
-
-        let result = attach_assembly(
-            &test_session(),
-            part,
-            attachment_time(),
-            gear,
-            None,
-            false,
-            &mut store,
-        )
-        .await;
-        assert!(
-            matches!(&result, Err(Error::BadRequest(msg)) if msg.contains("slot")),
-            "expected a slot error, got {result:?}"
-        );
-        Ok(())
-    }
 
     /// Attaching a positioned part with one of its declared positions records
     /// the position on the attachment row (it rides the summary).
@@ -942,7 +920,7 @@ mod position {
             part,
             attachment_time(),
             gear,
-            Some(Position::Front),
+            Position::Front,
             false,
             &mut store,
         )
@@ -954,10 +932,10 @@ mod position {
         Ok(())
     }
 
-    /// Attaching a bulb to a front light inherits the light's front position:
-    /// the bulb's attachment row carries the position (sub-part inheritance).
+    /// Attaching a bulb to a front light (whose row carries the front slot)
+    /// at the front slot: the bulb's attachment row carries the position.
     #[tokio::test]
-    async fn attach_bulb_to_front_light_inherits_front_position() -> TbResult<()> {
+    async fn attach_bulb_to_front_light_at_front_position() -> TbResult<()> {
         let bulb = PartId::from(3);
         let light = PartId::from(2);
         let bike = PartId::from(1);
@@ -1008,7 +986,7 @@ mod position {
             bulb,
             attachment_time(),
             light,
-            None, // no slot provided — inherited from the light
+            Position::Front,
             false,
             &mut store,
         )
@@ -1020,9 +998,10 @@ mod position {
         Ok(())
     }
 
-    /// Attaching a bulb to a rear light inherits the light's rear position.
+    /// Attaching a bulb to a rear light (whose row carries the rear slot) at
+    /// the rear slot: the bulb's attachment row carries the position.
     #[tokio::test]
-    async fn attach_bulb_to_rear_light_inherits_rear_position() -> TbResult<()> {
+    async fn attach_bulb_to_rear_light_at_rear_position() -> TbResult<()> {
         let bulb = PartId::from(3);
         let light = PartId::from(2);
         let bike = PartId::from(1);
@@ -1072,7 +1051,7 @@ mod position {
             bulb,
             attachment_time(),
             light,
-            None, // no slot provided — inherited from the light
+            Position::Rear,
             false,
             &mut store,
         )
@@ -1121,7 +1100,7 @@ mod position {
             part,
             attachment_time(),
             gear,
-            Some(Position::Front),
+            Position::Front,
             false,
             &mut store,
         )
@@ -1133,47 +1112,11 @@ mod position {
         Ok(())
     }
 
-    /// A brake is positioned: attaching it without a slot fails, because
-    /// its parent (the bike) carries no slot to inherit.
+    /// Attaching a brake pad to a front brake (whose row carries the front
+    /// slot) at the front slot: the pad's attachment row carries the
+    /// position.
     #[tokio::test]
-    async fn attach_brake_without_position_fails() -> TbResult<()> {
-        let part = PartId::from(4);
-        let gear = PartId::from(1);
-
-        let mut store = MockStore::new();
-        store.expect_partid_get_part().returning(move |id| {
-            Ok(if id == part {
-                part_row(id, test_user(), BRAKE, UsageId::new())
-            } else {
-                part_row(id, test_user(), BIKE, UsageId::new())
-            })
-        });
-        store
-            .expect_attachment_get_by_part_and_time()
-            .returning(|_, _| Ok(None));
-
-        let result = attach_assembly(
-            &test_session(),
-            part,
-            attachment_time(),
-            gear,
-            None,
-            false,
-            &mut store,
-        )
-        .await;
-        assert!(
-            matches!(&result, Err(Error::BadRequest(msg)) if msg.contains("slot")),
-            "expected a slot error, got {result:?}"
-        );
-        Ok(())
-    }
-
-    /// Attaching a brake pad to a front brake inherits the brake's front
-    /// position: the pad's attachment row carries the position (sub-part
-    /// inheritance).
-    #[tokio::test]
-    async fn attach_brake_pad_to_front_brake_inherits_front_position() -> TbResult<()> {
+    async fn attach_brake_pad_to_front_brake_at_front_position() -> TbResult<()> {
         let pad = PartId::from(3);
         let brake = PartId::from(2);
         let bike = PartId::from(1);
@@ -1224,7 +1167,7 @@ mod position {
             pad,
             attachment_time(),
             brake,
-            None, // no slot provided — inherited from the brake
+            Position::Front,
             false,
             &mut store,
         )
@@ -1278,7 +1221,7 @@ mod position {
             pad,
             attachment_time(),
             bike,
-            Some(Position::Front),
+            Position::Front,
             false,
             &mut store,
         )
@@ -1291,10 +1234,11 @@ mod position {
         Ok(())
     }
 
-    /// Attaching a brake pad to a rear brake inherits the brake's rear
+    /// Attaching a brake pad to a rear brake (whose row carries the rear
+    /// slot) at the rear slot: the pad's attachment row carries the
     /// position.
     #[tokio::test]
-    async fn attach_brake_pad_to_rear_brake_inherits_rear_position() -> TbResult<()> {
+    async fn attach_brake_pad_to_rear_brake_at_rear_position() -> TbResult<()> {
         let pad = PartId::from(3);
         let brake = PartId::from(2);
         let bike = PartId::from(1);
@@ -1344,7 +1288,7 @@ mod position {
             pad,
             attachment_time(),
             brake,
-            None, // no slot provided — inherited from the brake
+            Position::Rear,
             false,
             &mut store,
         )
@@ -1438,7 +1382,7 @@ mod position {
             brake,
             time,
             bike,
-            Some(Position::Rear),
+            Position::Rear,
             true,
             &mut store,
         )
@@ -1456,6 +1400,239 @@ mod position {
         assert_eq!(pad_att.a.position, Position::Rear);
         Ok(())
     }
+}
+
+// === Suite 2e: attach_assembly — moving an assembly onto an occupied slot ===
+//
+// The canned store is DB-faithful for this suite: the lookups run the store
+// queries' real semantics against a shared, mutable row set, and the create
+// enforces the (part_id, attached) primary key the way Postgres does. The
+// suite reproduces the owner's browser scenario — moving one side's brake
+// assembly onto the other side, which already carries its assembly.
+
+/// The part types of the assembly-move scenario: a bike carrying a front
+/// brake (pad) and a rear brake (pad), flat rows.
+fn assembly_move_type(id: PartId) -> PartTypeId {
+    match i32::from(id) {
+        1 => BIKE,
+        3 | 5 => BRAKE_PAD,
+        _ => BRAKE,
+    }
+}
+
+/// Wire the mock store to a shared, mutable row set with the store queries'
+/// real semantics: the live-row lookups, the successor/later/already
+/// searches, the slot-scoped subpart lookup, and the primary-key-enforcing
+/// create. The usage/service side effects are canned zeros.
+fn wire_db_faithful_store(store: &mut MockStore, rows: Arc<Mutex<Vec<Attachment>>>) {
+    store.expect_partid_get_part().returning(|id| {
+        Ok(part_row(
+            id,
+            test_user(),
+            assembly_move_type(id),
+            UsageId::new(),
+        ))
+    });
+    // the create/delete usage bookkeeping
+    store
+        .expect_activities_find_by_gear_and_time()
+        .returning(|_, _, _| Ok(vec![]));
+    store.expect_part_update().returning(Ok);
+    store.expect_usage_get().returning(|_| Ok(None));
+    store
+        .expect_usage_delete()
+        .returning(|_| Ok(Usage::default()));
+    store.expect_services_by_part().returning(|_| Ok(vec![]));
+    store.expect_usages_update().returning(|_| Ok(1));
+
+    // the live row of a part at a time
+    store.expect_attachment_get_by_part_and_time().returning({
+        let rows = rows.clone();
+        move |part, t| {
+            let rs = rows.lock().unwrap();
+            Ok(rs
+                .iter()
+                .find(|r| r.part_id == part && r.attached <= t && r.detached > t)
+                .copied())
+        }
+    });
+    store
+        .expect_attachment_find_part_of_type_at_position_and_time()
+        .returning({
+            let rows = rows.clone();
+            move |what, gear, position, t| {
+                let rs = rows.lock().unwrap();
+                Ok(rs
+                    .iter()
+                    .find(|r| {
+                        assembly_move_type(r.part_id) == what
+                            && r.gear == gear
+                            && r.position == position
+                            && r.attached <= t
+                            && r.detached > t
+                    })
+                    .copied())
+            }
+        });
+    store.expect_attachment_find_successor().returning({
+        let rows = rows.clone();
+        move |part, gear, position, t, what| {
+            let rs = rows.lock().unwrap();
+            Ok(rs
+                .iter()
+                .filter(|r| {
+                    r.part_id != part
+                        && assembly_move_type(r.part_id) == what
+                        && r.gear == gear
+                        && r.position == position
+                        && r.attached > t
+                })
+                .min_by_key(|r| r.attached)
+                .copied())
+        }
+    });
+    store
+        .expect_attachment_find_later_attachment_for_part()
+        .returning({
+            let rows = rows.clone();
+            move |part, t| {
+                let rs = rows.lock().unwrap();
+                Ok(rs
+                    .iter()
+                    .filter(|r| r.part_id == part && r.attached > t)
+                    .min_by_key(|r| r.attached)
+                    .copied())
+            }
+        });
+    store
+        .expect_attachment_find_part_attached_already()
+        .returning({
+            let rows = rows.clone();
+            move |part, gear, position, t| {
+                let rs = rows.lock().unwrap();
+                Ok(rs
+                    .iter()
+                    .find(|r| {
+                        r.part_id == part
+                            && r.gear == gear
+                            && r.position == position
+                            && r.detached == t
+                    })
+                    .copied())
+            }
+        });
+    store
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning({
+            let rows = rows.clone();
+            move |types, gear, position, t| {
+                let rs = rows.lock().unwrap();
+                Ok(rs
+                    .iter()
+                    .filter(|r| {
+                        types.contains(&assembly_move_type(r.part_id))
+                            && r.gear == gear
+                            && (position == Position::Single
+                                || r.position == position
+                                || r.position == Position::Single)
+                            && r.attached <= t
+                            && r.detached > t
+                    })
+                    .cloned()
+                    .collect())
+            }
+        });
+    store.expect_attachment_create().returning({
+        let rows = rows.clone();
+        move |att| {
+            let mut rs = rows.lock().unwrap();
+            if rs
+                .iter()
+                .any(|r| r.part_id == att.part_id && r.attached == att.attached)
+            {
+                return Err(Error::DatabaseFailure(anyhow::anyhow!(
+                    "duplicate key value violates unique constraint attachments2_pkey"
+                )));
+            }
+            rs.push(att);
+            Ok(att)
+        }
+    });
+    store.expect_attachment_delete().returning({
+        let rows = rows.clone();
+        move |att| {
+            let mut rs = rows.lock().unwrap();
+            let idx = rs
+                .iter()
+                .position(|r| r.part_id == att.part_id && r.attached == att.attached)
+                .ok_or_else(|| Error::NotFound("attachment row not found".into()))?;
+            Ok(rs.remove(idx))
+        }
+    });
+}
+
+/// Moving an assembly onto an occupied slot cuts off the sitting assembly
+/// and moves the assembly (brake + pad) to the new slot: no row the table
+/// already carries is inserted again.
+#[tokio::test]
+async fn attach_assembly_moves_onto_occupied_slot_without_duplicate_row() -> TbResult<()> {
+    let bike = PartId::from(1);
+    let f_brake = PartId::from(2);
+    let f_pad = PartId::from(3);
+    let r_brake = PartId::from(4);
+    let r_pad = PartId::from(5);
+    let t0 = attachment_time();
+    let t1 = later_time();
+
+    // The initial rows: front brake + pad at the front slot, rear brake +
+    // pad at the rear slot, all on the bike (flat rows), all at t0.
+    let rows = Arc::new(Mutex::new(vec![
+        Attachment::new(f_brake, t0, bike, Position::Front, MAX_TIME),
+        Attachment::new(f_pad, t0, bike, Position::Front, MAX_TIME),
+        Attachment::new(r_brake, t0, bike, Position::Rear, MAX_TIME),
+        Attachment::new(r_pad, t0, bike, Position::Rear, MAX_TIME),
+    ]));
+    let mut store = MockStore::new();
+    wire_db_faithful_store(&mut store, rows);
+
+    // Move the front brake assembly (brake + pad) to the rear slot, where
+    // the rear brake assembly sits.
+    let summary = attach_assembly(
+        &test_session(),
+        f_brake,
+        t1,
+        bike,
+        Position::Rear,
+        true,
+        &mut store,
+    )
+    .await?;
+
+    // The sitting rows are cut off at the move time …
+    let cut = |part: PartId| {
+        summary
+            .attachments
+            .live()
+            .into_iter()
+            .find(|a| a.a.part_id == part && a.a.detached == t1)
+            .expect("the cut-off row is reported")
+    };
+    assert_eq!(cut(f_brake).a.position, Position::Front);
+    assert_eq!(cut(r_brake).a.position, Position::Rear);
+    // … and the moved assembly (brake + pad) sits at the rear slot.
+    let live_at = |part: PartId| {
+        summary
+            .attachments
+            .live()
+            .into_iter()
+            .find(|a| a.a.part_id == part && a.a.detached == MAX_TIME)
+            .expect("the live row is reported")
+    };
+    assert_eq!(live_at(f_brake).a.gear, bike);
+    assert_eq!(live_at(f_brake).a.position, Position::Rear);
+    assert_eq!(live_at(f_pad).a.gear, bike);
+    assert_eq!(live_at(f_pad).a.position, Position::Rear);
+    Ok(())
 }
 
 // === Suite 3: detach_assembly ===

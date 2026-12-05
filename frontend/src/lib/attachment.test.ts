@@ -334,6 +334,29 @@ describe("mounted_on", () => {
       mounted_on(undefined, new Date("2021-06-01T00:00:00Z")),
     ).toBeUndefined();
   });
+
+  it("returns undefined for a detached part: the self-row is not a mount", () => {
+    const wheel = new Part({
+      id: 1,
+      owner: 1,
+      what: 10,
+      name: "Wheel",
+      purchase: "2023-01-01T00:00:00Z",
+      last_used: "2023-01-01T00:00:00Z",
+      usage: "u1",
+    });
+    parts.setMap([gear, wheel]);
+    attachments.setMap([
+      a,
+      att({
+        part_id: 1,
+        attached: "2022-12-31T00:00:00Z",
+        detached: "2999-01-01T00:00:00Z",
+        gear: 1,
+      }),
+    ]);
+    expect(mounted_on(1, new Date("2023-06-01T00:00:00Z"))).toBeUndefined();
+  });
 });
 
 describe("prev_attach_time", () => {
