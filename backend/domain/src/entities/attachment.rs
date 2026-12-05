@@ -39,29 +39,26 @@ use time::OffsetDateTime;
 
 /// Timeline of attachments
 ///
-/// * Every attachment of a part to a specified hook on a gear is an entry
+/// * Every attachment of a part to a specified slot on a gear is an entry
 /// * Start and end time are noted
 ///
 /// One flat row per attached part (ADR-0003): `gear` is the top-level part
-/// of the assembly (the part itself while loose), `hook` the type of the
-/// part it is mounted on directly — the mount tree is derived from the rows,
+/// of the assembly (the part itself while loose), `position` the slot the
+/// part occupies in the assembly — the mount tree is derived from the rows,
 /// not stored.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Attachment {
-    /// the sub-part, which is attached to the hook
+    /// the sub-part, which is attached to the gear
     pub part_id: PartId,
     /// when it was attached
     #[serde(with = "time::serde::rfc3339")]
     pub attached: OffsetDateTime,
     /// The top-level part of the assembly (the part itself while loose)
     pub gear: PartId,
-    /// The type of the part this one is mounted on directly (the mount slot)
-    pub hook: PartTypeId,
-    /// The position of this attachment's place in the assembly: set for
-    /// positioned types (one of the type's declared positions), absent for
-    /// every other row. A property of the mounting, not the part.
-    #[serde(default)]
-    pub position: Option<Position>,
+    /// The slot this attachment's place occupies in the assembly (one of the
+    /// part type's declared slots: front/rear for sided types, single for
+    /// every other type). A property of the mounting, not the part.
+    pub position: Position,
     /// when it was removed again, "none" means "still attached"
     #[serde(with = "time::serde::rfc3339")]
     pub detached: OffsetDateTime,
@@ -119,15 +116,13 @@ impl Attachment {
         part_id: PartId,
         attached: OffsetDateTime,
         gear: PartId,
-        hook: PartTypeId,
-        position: Option<Position>,
+        position: Position,
         detached: OffsetDateTime,
     ) -> Self {
         Self {
             part_id,
             attached,
             gear,
-            hook,
             position,
             detached,
             usage: UsageId::new(),
@@ -149,8 +144,8 @@ impl Attachment {
 
     /// Move a single part to a new gear 'target' at a certain time
     ///
-    /// `position` is the position the part takes in its new mounting: the
-    /// caller decides (the parent's position when the assembly moves, the
+    /// `position` is the slot the part takes in its new mounting: the
+    /// caller decides (the parent's slot when the assembly moves, the
     /// part's own when it is merely re-rooted).
     ///
     /// updates the summary with the changes
@@ -159,22 +154,13 @@ impl Attachment {
         &self,
         time: OffsetDateTime,
         gear: PartId,
-        position: Option<Position>,
+        position: Position,
         summary: &mut Summary,
         store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
     ) -> TbResult<OffsetDateTime> {
         debug!("-- moving {} to {}", self.part_id, gear);
         *summary += self.detach(time, store).await?;
-        attach_one(
-            self.part_id,
-            time,
-            gear,
-            self.hook,
-            position,
-            summary,
-            store,
-        )
-        .await
+        attach_one(self.part_id, time, gear, position, summary, store).await
     }
 
     /// change detached time for attachment
@@ -316,30 +302,12 @@ impl Attachment {
         Ok((attachments, usages))
     }
 
-    /// Whether `part` is mounted on `gear` at `hook` at `time` — the
-    /// attachment's mount point, not just that it is attached at all. A part
-    /// with no attachment at `time` is not mounted on any gear.
+    /// Whether `part` is mounted carrying `position` at `time` — keyed on
+    /// (part, gear, slot). When `gear` is given, the attachment must also be
+    /// on that gear; otherwise the slot alone decides.
     pub(crate) async fn attached_at(
         part: PartId,
-        gear: PartId,
-        hook: PartTypeId,
-        time: OffsetDateTime,
-        store: &mut impl AttachmentStore,
-    ) -> TbResult<bool> {
-        Ok(store
-            .attachment_get_by_part_and_time(part, time)
-            .await?
-            .is_some_and(|a| a.gear == gear && a.hook == hook))
-    }
-
-    /// Whether `part` is mounted at `hook` carrying `position` at `time` —
-    /// the position refinement of [`Self::attached_at`] for positioned
-    /// types. When `gear` is given, the attachment must also be on that
-    /// gear; a position-less mount (no position carried) never matches.
-    pub(crate) async fn attached_at_position(
-        part: PartId,
         gear: Option<PartId>,
-        hook: PartTypeId,
         position: Position,
         time: OffsetDateTime,
         store: &mut impl AttachmentStore,
@@ -347,9 +315,7 @@ impl Attachment {
         Ok(store
             .attachment_get_by_part_and_time(part, time)
             .await?
-            .is_some_and(|a| {
-                a.hook == hook && a.position == Some(position) && gear.is_none_or(|g| a.gear == g)
-            }))
+            .is_some_and(|a| a.position == position && gear.is_none_or(|g| a.gear == g)))
     }
 
     pub(crate) async fn register_activity(
@@ -431,15 +397,30 @@ async fn shift_subparts(
 }
 
 /// find all subparts which are attached to target at self.time
+///
+/// The subparts are looked up in the anchor's slot: the slot the anchor's own
+/// row carries at `time`, falling back to the anchor type's first declared
+/// slot for a loose anchor (a part with no row, e.g. in the shop register).
 async fn subattachments(
     part: PartId,
     gear: PartId,
     time: OffsetDateTime,
     store: &mut (impl AttachmentStore + PartStore),
 ) -> TbResult<Vec<Attachment>> {
-    let types = part.read(store).await?.what.subtypes();
+    let part_type = part.read(store).await?.what;
+    let types = part_type.subtypes();
+    let position = store
+        .attachment_get_by_part_and_time(part, time)
+        .await?
+        .map(|a| a.position)
+        .unwrap_or_else(|| {
+            part_type
+                .get()
+                .map(|t| t.positions.first().copied().unwrap_or(Position::Single))
+                .unwrap_or(Position::Single)
+        });
     store
-        .assembly_get_by_types_time_and_gear(types, gear, time)
+        .assembly_get_by_types_gear_position_and_time(types, gear, position, time)
         .await
 }
 
@@ -458,18 +439,17 @@ pub(crate) async fn subparts(
 /// create Attachment for one part according to self
 ///
 /// * The part must not be attached somewhere at the event time
-/// * Also the hook must not be occupied at the event time
+/// * Also the slot must not be occupied at the event time
 /// * Detach time is adjusted according to later attachments
 ///
-/// If the part is attached already to the same hook, the attachments are merged
+/// If the part is attached already to the same slot, the attachments are merged
 ///
 /// returns all affected entities and the time the attachment ends or an error
 async fn attach_one(
     part_id: PartId,
     time: OffsetDateTime,
     gear: PartId,
-    hook: PartTypeId,
-    position: Option<Position>,
+    position: Position,
     summary: &mut Summary,
     store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
 ) -> TbResult<OffsetDateTime> {
@@ -482,11 +462,11 @@ async fn attach_one(
     let what = part_id.set_owner_and_shop(gear, store).await?.what;
 
     if let Some(next) = store
-        .attachment_find_successor(part_id, gear, hook, time, what)
+        .attachment_find_successor(part_id, gear, position, time, what)
         .await?
     {
         trace!("successor at {}", next.attached);
-        // something else is already attached to the hook
+        // something else is already attached to the slot
         // the new attachment ends when the next starts
         end = next.attached;
         det = next.attached;
@@ -498,7 +478,7 @@ async fn attach_one(
         && end > next.attached
     {
         // is this attachment earlier than the previous one?
-        if next.gear == gear && next.hook == hook {
+        if next.gear == gear && next.position == position {
             trace!("still attached until {}", next.detached);
             // the previous one is the real next so we keep 'det'!
             // 'next' will be replaced by 'self' but 'end' is taken from 'next'
@@ -506,10 +486,10 @@ async fn attach_one(
             *summary += next.delete(store).await?;
         } else {
             trace!(
-                "changing gear/hook from {}/{} to {}/{}",
-                gear, hook, next.gear, next.hook
+                "changing gear/slot from {}/{} to {}/{}",
+                gear, position, next.gear, next.position
             );
-            // it is attached to a different hook later
+            // it is attached to a different slot later
             // the new attachment ends when the next starts
             end = next.attached;
             det = next.attached
@@ -518,7 +498,7 @@ async fn attach_one(
 
     // try to merge previous attachment
     match store
-        .attachment_find_part_attached_already(part_id, gear, hook, time)
+        .attachment_find_part_attached_already(part_id, gear, position, time)
         .await?
     {
         Some(prev) => {
@@ -526,7 +506,7 @@ async fn attach_one(
             *summary += prev.detach(end, store).await?
         }
         _ => {
-            *summary += Attachment::new(part_id, time, gear, hook, position, end)
+            *summary += Attachment::new(part_id, time, gear, position, end)
                 .create(store)
                 .await?;
         }
@@ -535,23 +515,22 @@ async fn attach_one(
     Ok(det)
 }
 
-/// Attach a part to a gear at a hook at the given time, and (with `all`)
+/// Attach a part to a gear at a slot at the given time, and (with `all`)
 /// reattach its subparts.
 ///
 /// State space: the database allows two parts of the same type at the same
-/// hook to overlap in time (e.g. two tires on one wheel) — nothing in the
+/// slot to overlap in time (e.g. two tires on one wheel) — nothing in the
 /// schema or the store prevents it. The attach operation itself never
 /// produces such a state: it first detaches the part already occupying the
-/// hook at the attach time, so the new attachment replaces it, and it cuts
+/// slot at the attach time, so the new attachment replaces it, and it cuts
 /// the new attachment off at the successor's start when another part of the
-/// same type takes the hook later.
+/// same type takes the slot later.
 #[allow(clippy::too_many_arguments)] // the attach event's full shape, one argument each
 pub async fn attach_assembly(
     user: &dyn Session,
     part: PartId,
     time: OffsetDateTime,
     gear: PartId,
-    hook: PartTypeId,
     position: Option<Position>,
     all: bool,
     store: &mut (
@@ -565,12 +544,6 @@ pub async fn attach_assembly(
 
     let geartypeid = gear.part(user, store).await?.what;
 
-    if !parttype.hooks.contains(&hook) {
-        return Err(Error::BadRequest(format!(
-            "Type {} cannot be attached to hook {}",
-            parttype.name, hook
-        )));
-    };
     if !(parttype.main == geartypeid || parttype.hooks.contains(&geartypeid)) {
         return Err(Error::BadRequest(format!(
             "Type {} cannot be attached to gear type {}",
@@ -581,45 +554,48 @@ pub async fn attach_assembly(
                 .unwrap_or_else(|_| format!("unknown type {geartypeid}"))
         )));
     };
-    // Position validation and inheritance: a positioned type requires one of
-    // its declared positions; if none is provided, it is inherited from the
-    // parent (gear) when the parent's attachment carries one. A non-positioned
-    // type rejects a position.
-    let position = if parttype.positions.is_empty() {
-        if position.is_some() {
+    // Slot resolution: every type declares its slot set, and every row
+    // carries a slot. An explicit slot must be in the type's set; an omitted
+    // slot is inherited from the gear's row, else from the gear type's single
+    // slot; a gear row occupying a conflicting slot rejects the attach.
+    let gear_row = store.attachment_get_by_part_and_time(gear, time).await?;
+    let position = match position {
+        Some(p) if parttype.positions.contains(&p) => p,
+        Some(p) => {
             return Err(Error::BadRequest(format!(
-                "Type {} has no position",
+                "slot {p} is not valid for type {}",
                 parttype.name
             )));
         }
-        None
-    } else {
-        match position {
-            Some(p) if parttype.positions.contains(&p) => Some(p),
-            Some(_) => {
+        None => {
+            let candidate = gear_row
+                .as_ref()
+                .map(|row| row.position)
+                .or_else(|| {
+                    let geartype = geartypeid.get().ok()?;
+                    (geartype.positions.len() == 1).then(|| geartype.positions[0])
+                })
+                .ok_or_else(|| {
+                    Error::BadRequest(format!("type {} requires a slot", parttype.name))
+                })?;
+            if !parttype.positions.contains(&candidate) {
                 return Err(Error::BadRequest(format!(
-                    "Type {} requires a position",
+                    "slot {candidate} is not valid for type {}",
                     parttype.name
                 )));
             }
-            None => {
-                // Inherit the position from the parent (gear) if it has one.
-                let parent_position = store
-                    .attachment_get_by_part_and_time(gear, time)
-                    .await?
-                    .and_then(|a| a.position);
-                match parent_position {
-                    Some(p) if parttype.positions.contains(&p) => Some(p),
-                    _ => {
-                        return Err(Error::BadRequest(format!(
-                            "Type {} requires a position",
-                            parttype.name
-                        )));
-                    }
-                }
-            }
+            candidate
         }
     };
+    if let Some(row) = &gear_row
+        && row.position != Position::Single
+        && row.position != position
+    {
+        return Err(Error::BadRequest(format!(
+            "slot {position} conflicts with the gear's slot {}",
+            row.position
+        )));
+    }
 
     // Flat row model (ADR-0003): rows are stored against the assembly's
     // top-level gear. The part the caller physically mounted onto may itself
@@ -642,22 +618,19 @@ pub async fn attach_assembly(
         summary += attachment.detach_assembly(time, all, store).await?;
     }
 
-    // if there is a part attached to the gear at the hook, detach it —
-    // only at the same position (positioned types) or unconditionally
-    // (non-positioned types, where both are None).
+    // if there is a part attached to the gear at the slot, detach it — the
+    // slot filter in the query keeps parts at other slots untouched.
     let attachment = store
-        .attachment_find_part_of_type_at_hook_and_time(part.what, gear, hook, time)
+        .attachment_find_part_of_type_at_position_and_time(part.what, gear, position, time)
         .await?;
-    if let Some(attachment) = attachment
-        && attachment.position == position
-    {
+    if let Some(attachment) = attachment {
         debug!("detaching predecessor assembly {}", attachment.part_id);
         summary += attachment.detach_assembly(time, all, store).await?;
     }
 
     // reattach the assembly
     debug!("- attaching assembly {} to {}", part.id, gear);
-    let end = attach_one(part.id, time, gear, hook, position, &mut summary, store).await?;
+    let end = attach_one(part.id, time, gear, position, &mut summary, store).await?;
     if all {
         let subparts = subattachments(part.id, part.id, time, store).await?;
         for attachment in subparts {
@@ -674,7 +647,6 @@ pub async fn attach_assembly(
                     attachment.part_id,
                     end,
                     part.id,
-                    attachment.hook,
                     position,
                     &mut summary,
                     store,

@@ -106,52 +106,102 @@ fn rear_brake_type_is_retired() {
     assert!(matches!(err, Error::NotFound(_)));
 }
 
-/// The tire (id 3) and the brake rotor (id 15) are non-positioned and hook
-/// onto the wheels.
+/// The tire (id 3) and the brake rotor (id 15) are positioned on the wheels:
+/// both sides, hooking onto the wheel types.
 #[test]
-fn tire_and_rotor_are_untouched() {
+fn tire_and_rotor_are_positioned_on_wheels() {
     let tire = PartTypeId::from_id(3).get().unwrap();
     assert_eq!(
         tire.hooks,
         vec![PartTypeId::from_id(2), PartTypeId::from_id(5)]
     );
-    assert!(tire.positions.is_empty());
+    assert_eq!(tire.positions, vec![Position::Front, Position::Rear]);
 
     let rotor = PartTypeId::from_id(15).get().unwrap();
     assert_eq!(
         rotor.hooks,
         vec![PartTypeId::from_id(2), PartTypeId::from_id(5)]
     );
-    assert!(rotor.positions.is_empty());
+    assert_eq!(rotor.positions, vec![Position::Front, Position::Rear]);
 }
 
-/// The brake, the brake pad, and (in debug builds) the light and bulb are the
-/// only positioned types: every other type declares no positions.
+/// Every type declares its slot set: a wheel its side (front wheel [front],
+/// rear wheel [rear]), a tire or brake rotor both sides, a cassette [rear],
+/// a light or bulb (debug builds) both sides, every other type [single].
 #[test]
-fn only_brake_pad_light_and_bulb_are_positioned() {
+fn every_type_declares_its_slot_set() {
     for t in PartType::all_ordered() {
-        let positioned = !t.positions.is_empty();
-        if cfg!(debug_assertions) {
-            assert_eq!(
-                positioned,
-                t.id == PartTypeId::from_id(6)
-                    || t.id == PartTypeId::from_id(7)
-                    || t.id == PartTypeId::from_id(21)
-                    || t.id == PartTypeId::from_id(22),
-                "type {} ({})",
-                t.id,
-                t.name
-            );
-        } else {
-            assert_eq!(
-                positioned,
-                t.id == PartTypeId::from_id(6) || t.id == PartTypeId::from_id(7),
-                "type {} ({}) declares positions",
-                t.id,
-                t.name
-            );
+        let expected = match i32::from(t.id) {
+            2 => vec![Position::Front],
+            5 | 9 => vec![Position::Rear],
+            3 | 6 | 7 | 15 | 21 if cfg!(debug_assertions) => vec![Position::Front, Position::Rear],
+            22 if cfg!(debug_assertions) => vec![Position::Front, Position::Rear],
+            _ => vec![Position::Single],
+        };
+        assert_eq!(t.positions, expected, "type {} ({}) slot set", t.id, t.name);
+    }
+}
+
+/// The registry invariant: for every type, the (parent type, slot) pairs
+/// across its hook list are unique — no slot is admitted by two parents, so
+/// the parent of any row is unambiguous. A parent admits a slot when its own
+/// slot set contains it, or when the parent is single (a single parent lets
+/// the child choose from the child's own set).
+#[test]
+fn registry_hook_list_parent_slot_pairs_are_unique() {
+    for t in PartType::all_ordered() {
+        let mut seen: Vec<(PartTypeId, Position)> = Vec::new();
+        for slot in &t.positions {
+            for parent in &t.hooks {
+                let parent_type = parent.get().expect("registry type");
+                let admits = parent_type.positions.contains(slot)
+                    || parent_type.positions == [Position::Single];
+                if admits {
+                    let pair = (*parent, *slot);
+                    assert!(
+                        !seen.contains(&pair),
+                        "type {} ({}) admits slot {slot} through two parents",
+                        t.id,
+                        t.name
+                    );
+                    seen.push(pair);
+                }
+            }
         }
     }
+}
+
+/// `parent_at()` resolves the unique parent of a part type at a slot: the
+/// front tire's parent is the front wheel, the rear tire's the rear wheel,
+/// the cassette's the rear wheel, and a single-slot parent (the bike) lets
+/// the child choose its slot.
+#[test]
+fn parent_at_resolves_the_unique_parent() {
+    assert_eq!(
+        PartTypeId::from_id(3).parent_at(Position::Front).unwrap(),
+        PartTypeId::from_id(2),
+        "front tire -> front wheel"
+    );
+    assert_eq!(
+        PartTypeId::from_id(3).parent_at(Position::Rear).unwrap(),
+        PartTypeId::from_id(5),
+        "rear tire -> rear wheel"
+    );
+    assert_eq!(
+        PartTypeId::from_id(9).parent_at(Position::Rear).unwrap(),
+        PartTypeId::from_id(5),
+        "cassette -> rear wheel"
+    );
+    assert_eq!(
+        PartTypeId::from_id(4).parent_at(Position::Single).unwrap(),
+        PartTypeId::from_id(1),
+        "chain -> bike"
+    );
+    assert_eq!(
+        PartTypeId::from_id(7).parent_at(Position::Front).unwrap(),
+        PartTypeId::from_id(1),
+        "front brake -> bike (a single parent lets the child choose)"
+    );
 }
 
 #[test]

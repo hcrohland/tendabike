@@ -434,7 +434,6 @@ fn summary_with_plan() -> Summary {
         id: tb_domain::ServicePlanId::default(),
         part: Some(PartId::from(1)),
         what: PartTypeId::from(1),
-        hook: None,
         position: None,
         name: "Drainage".to_string(),
         days: None,
@@ -2038,7 +2037,7 @@ async fn attach_returns_204() {
         Method::POST,
         "/api/part/attach",
         Some(&cookie),
-        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"hook":3,"all":false}"#,
+        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"all":false}"#,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
@@ -2059,7 +2058,7 @@ async fn detach_returns_204() {
         Method::POST,
         "/api/part/detach",
         Some(&cookie),
-        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"hook":3,"all":false}"#,
+        r#"{"part_id":2,"time":"2024-01-01T00:00:00Z","gear":1,"all":false}"#,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
@@ -2209,13 +2208,13 @@ async fn create_plan_returns_201_and_entity() {
         Method::POST,
         "/api/plan",
         Some(&cookie),
-        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"hook":null,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null}"#,
+        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null}"#,
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
         String::from_utf8_lossy(&body),
-        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"hook":null,"position":null,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null,"snoozes":{}}"#
+        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"position":null,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null,"snoozes":{}}"#
     );
 }
 
@@ -2234,7 +2233,7 @@ async fn update_plan_returns_204() {
         Method::PUT,
         "/api/plan",
         Some(&cookie),
-        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"hook":null,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null}"#,
+        r#"{"id":"00000000-0000-0000-0000-000000000000","part":1,"what":1,"name":"Drainage","days":null,"hours":null,"km":5000,"climb":null,"descend":null,"rides":30,"uid":null,"kJ":null}"#,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);

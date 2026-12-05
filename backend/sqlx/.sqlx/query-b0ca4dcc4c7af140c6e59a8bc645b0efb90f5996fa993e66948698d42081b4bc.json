@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO service_plans (id, part, what, hook, position, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)\n             RETURNING *",
+  "query": "INSERT INTO service_plans (id, part, what, position, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)\n             RETURNING *",
   "describe": {
     "columns": [
       {
@@ -84,7 +84,6 @@
         "Uuid",
         "Int4",
         "Int4",
-        "Int4",
         "Text",
         "Text",
         "Int4",
@@ -116,5 +115,5 @@
       true
     ]
   },
-  "hash": "e6b5579cbe52c32edc4e4adfe8d2c7c66ef84ada11b282503846e64ee70388e8"
+  "hash": "b0ca4dcc4c7af140c6e59a8bc645b0efb90f5996fa993e66948698d42081b4bc"
 }

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use time::OffsetDateTime;
 
 use crate::{RequestSession, appstate::AppState, error::AppError};
-use tb_domain::{ApiWrite, PartId, PartTypeId, Position};
+use tb_domain::{ApiWrite, PartId, Position};
 
 /// Description of an Attach or Detach request
 
@@ -26,9 +26,7 @@ pub(crate) struct Event {
     time: OffsetDateTime,
     /// The gear the part is or will be attached to
     gear: PartId,
-    /// the hook on that gear
-    hook: PartTypeId,
-    /// the position for positioned types (absent for every other type)
+    /// the slot on that gear (absent: inherited from the gear)
     position: Option<Position>,
     /// if true, the the whole assembly will be detached
     all: bool,
@@ -45,7 +43,6 @@ async fn attach_rt(
         part_id,
         time,
         gear,
-        hook,
         position,
         all,
     } = event;
@@ -57,7 +54,6 @@ async fn attach_rt(
                 part: part_id,
                 time,
                 gear,
-                hook,
                 position,
                 all,
             },

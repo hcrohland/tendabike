@@ -10,6 +10,8 @@ struct DbServicePlan {
     pub id: Uuid,
     pub part: Option<i32>,
     what: i32,
+    /// Frozen column (a later ticket drops it): the domain never reads it;
+    /// new plans and updates leave it NULL.
     hook: Option<i32>,
     position: Option<String>,
     name: String,
@@ -31,7 +33,6 @@ impl From<ServicePlan> for DbServicePlan {
             id,
             part,
             what,
-            hook,
             position,
             name,
             days,
@@ -48,7 +49,7 @@ impl From<ServicePlan> for DbServicePlan {
             id: id.into(),
             part: part.map(Into::into),
             what: what.into(),
-            hook: hook.map(Into::into),
+            hook: None,
             position: position.map(|p| p.to_string()),
             name,
             days,
@@ -71,7 +72,7 @@ impl From<DbServicePlan> for ServicePlan {
             id,
             part,
             what,
-            hook,
+            hook: _,
             position,
             name,
             days,
@@ -88,7 +89,6 @@ impl From<DbServicePlan> for ServicePlan {
             id: id.into(),
             part: part.map(Into::into),
             what: what.into(),
-            hook: hook.map(Into::into),
             position: position.as_deref().and_then(|s| s.parse().ok()),
             name,
             days,
@@ -109,15 +109,16 @@ impl From<DbServicePlan> for ServicePlan {
 impl<'c> tb_domain::ServicePlanStore for SqlxConn<'c> {
     async fn serviceplan_create(&mut self, plan: ServicePlan) -> TbResult<ServicePlan> {
         let plan = DbServicePlan::from(plan);
+        // The hook column is frozen (a later ticket drops it); new plans carry
+        // no hook, so the insert leaves it NULL.
         sqlx::query_as!(
             DbServicePlan,
-            "INSERT INTO service_plans (id, part, what, hook, position, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            "INSERT INTO service_plans (id, part, what, position, name, days, hours, km, climb, descend, rides, uid, energy, snoozes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
              RETURNING *",
             plan.id,
             plan.part,
             plan.what,
-            plan.hook,
             plan.position,
             plan.name,
             plan.days,
@@ -150,18 +151,19 @@ impl<'c> tb_domain::ServicePlanStore for SqlxConn<'c> {
 
     async fn serviceplan_update(&mut self, plan: ServicePlan) -> TbResult<ServicePlan> {
         let plan: DbServicePlan = plan.into();
+        // The hook column is frozen (a later ticket drops it); updates leave
+        // it untouched.
         sqlx::query_as!(
             DbServicePlan,
             "UPDATE service_plans
-             SET part = $2, what = $3, hook = $4, position = $5, name = $6, days = $7, hours = $8,
-                 km = $9, climb = $10, descend = $11, rides = $12, uid = $13, energy = $14,
-                 snoozes = $15
+             SET part = $2, what = $3, position = $4, name = $5, days = $6, hours = $7,
+                 km = $8, climb = $9, descend = $10, rides = $11, uid = $12, energy = $13,
+                 snoozes = $14
              WHERE id = $1
              RETURNING *",
             plan.id,
             plan.part,
             plan.what,
-            plan.hook,
             plan.position,
             plan.name,
             plan.days,
@@ -251,16 +253,11 @@ mod tests {
         Uuid::from_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap()
     }
 
-    fn serviceplan(
-        part: Option<PartId>,
-        hook: Option<PartTypeId>,
-        uid: Option<UserId>,
-    ) -> ServicePlan {
+    fn serviceplan(part: Option<PartId>, uid: Option<UserId>) -> ServicePlan {
         ServicePlan {
             id: ServicePlanId::from(uuid()),
             part,
             what: PartTypeId::from(6),
-            hook,
             position: None,
             name: "Lube chain".to_string(),
             days: Some(30),
@@ -277,26 +274,20 @@ mod tests {
 
     #[test]
     fn serviceplan_into_db_maps_options() {
-        let plan = serviceplan(
-            Some(PartId::from(3)),
-            Some(PartTypeId::from(7)),
-            Some(UserId::from(1)),
-        );
+        let plan = serviceplan(Some(PartId::from(3)), Some(UserId::from(1)));
         let db = DbServicePlan::from(plan.clone());
         assert_eq!(db.id, uuid::Uuid::from(plan.id));
         assert_eq!(db.part, Some(3));
-        assert_eq!(db.hook, Some(7));
         assert_eq!(db.uid, Some(1));
         assert_eq!(db.snoozes, serde_json::json!({}));
-        let db = DbServicePlan::from(serviceplan(None, None, None));
+        let db = DbServicePlan::from(serviceplan(None, None));
         assert_eq!(db.part, None);
-        assert_eq!(db.hook, None);
         assert_eq!(db.uid, None);
     }
 
     #[test]
     fn serviceplan_into_db_maps_snoozes_to_part_ids() {
-        let mut plan = serviceplan(Some(PartId::from(3)), None, None);
+        let mut plan = serviceplan(Some(PartId::from(3)), None);
         plan.snoozes.insert(PartId::from(3), 1.5);
         let db = DbServicePlan::from(plan);
         assert_eq!(db.snoozes, serde_json::json!({ "3": 1.5 }));
@@ -304,17 +295,13 @@ mod tests {
 
     #[test]
     fn serviceplan_db_roundtrip_preserves_fields() {
-        let plan = serviceplan(
-            Some(PartId::from(3)),
-            Some(PartTypeId::from(7)),
-            Some(UserId::from(1)),
-        );
+        let plan = serviceplan(Some(PartId::from(3)), Some(UserId::from(1)));
         assert_eq!(ServicePlan::from(DbServicePlan::from(plan.clone())), plan);
     }
 
     #[test]
     fn serviceplan_db_roundtrip_preserves_snoozes() {
-        let mut plan = serviceplan(Some(PartId::from(3)), None, None);
+        let mut plan = serviceplan(Some(PartId::from(3)), None);
         plan.snoozes.insert(PartId::from(3), 1.5);
         plan.snoozes.insert(PartId::from(4), 0.25);
         assert_eq!(ServicePlan::from(DbServicePlan::from(plan.clone())), plan);

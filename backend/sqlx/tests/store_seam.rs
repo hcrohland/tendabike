@@ -169,18 +169,45 @@ fn att(
     part: PartId,
     attached: OffsetDateTime,
     gear: PartId,
-    hook: PartTypeId,
+    position: tb_domain::Position,
     detached: OffsetDateTime,
 ) -> Attachment {
     Attachment {
         part_id: part,
         attached,
         gear,
-        hook,
-        position: None,
+        position,
         detached,
         usage: UsageId::from(Uuid::now_v7()),
     }
+}
+
+/// Insert an attachment row in a historical shape the store's create cannot
+/// produce (a raw hook value, a NULL position): the migration tests seed
+/// pre-migration rows this way.
+async fn insert_raw_att(
+    store: &mut SqlxConn<'_>,
+    part: PartId,
+    attached: OffsetDateTime,
+    gear: PartId,
+    hook: i32,
+    position: Option<&str>,
+    detached: OffsetDateTime,
+) -> tb_domain::TbResult<()> {
+    sqlx::query(
+        "INSERT INTO attachments (part_id, attached, gear, hook, position, detached)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(i32::from(part))
+    .bind(attached)
+    .bind(i32::from(gear))
+    .bind(hook)
+    .bind(position)
+    .bind(detached)
+    .execute(&mut ***store)
+    .await
+    .map(|_| ())
+    .map_err(db_err)
 }
 
 /// A test ride with the in-memory suite's sample metrics (one hour, 3500s,
@@ -466,47 +493,70 @@ async fn concurrent_first_logins_produce_exactly_one_admin() -> tb_domain::TbRes
 // Attachment: store-path rules
 // ---------------------------------------------------------------------------
 
-/// The position column roundtrips on real Postgres: a row written with a
-/// position reads it back, and a row written without one reads back `None`
-/// (the NULL column). The store I/O is independent of the type registry —
-/// `parts.what` is a plain id — so the positioned part uses the light type's
-/// id directly (a development-only type in the domain registry).
+/// The position column roundtrips on real Postgres: a row written with a slot
+/// reads it back, and a legacy row whose position column is NULL reads back
+/// as the single slot (the domain maps NULL to single).
 #[tokio::test]
 #[ignore]
 async fn attachment_position_roundtrip() -> tb_domain::TbResult<()> {
     with_seam(|mut store| async move {
         let bike = create_part("Bike 1", "TendaBike", "Standard", BIKE, &mut store).await;
-        let light = create_part(
-            "Test Light",
-            "TendaBike",
-            "Front",
-            PartTypeId::from_id(21),
+        let wheel = create_part(
+            "Front Wheel",
+            "Zipp",
+            "404 Firecrest",
+            part_type_ids::FRONT_WHEEL,
             &mut store,
         )
         .await;
         let chain = create_part("Test Chain", "Shimano", "CN-M510", CHAIN, &mut store).await;
 
         let t1 = attachment_time();
-        let light_att = att(light.id, t1, bike.id, BIKE, MAX_TIME);
-        let light_att = Attachment {
-            position: Some(tb_domain::Position::Front),
-            ..light_att
-        };
-        AttachmentStore::attachment_create(&mut store, light_att).await?;
-        AttachmentStore::attachment_create(&mut store, att(chain.id, t1, bike.id, BIKE, MAX_TIME))
-            .await?;
+        AttachmentStore::attachment_create(
+            &mut store,
+            att(wheel.id, t1, bike.id, tb_domain::Position::Front, MAX_TIME),
+        )
+        .await?;
+        AttachmentStore::attachment_create(
+            &mut store,
+            att(
+                chain.id,
+                t1,
+                bike.id,
+                tb_domain::Position::Single,
+                later_time(),
+            ),
+        )
+        .await?;
 
-        let read_light = store
-            .attachment_get_by_part_and_time(light.id, t1)
+        let read_wheel = store
+            .attachment_get_by_part_and_time(wheel.id, t1)
             .await?
-            .expect("the light row");
-        assert_eq!(read_light.position, Some(tb_domain::Position::Front));
+            .expect("the wheel row");
+        assert_eq!(read_wheel.position, tb_domain::Position::Front);
 
         let read_chain = store
             .attachment_get_by_part_and_time(chain.id, t1)
             .await?
             .expect("the chain row");
-        assert_eq!(read_chain.position, None);
+        assert_eq!(read_chain.position, tb_domain::Position::Single);
+
+        // A legacy row with a NULL position reads back as the single slot.
+        insert_raw_att(
+            &mut store,
+            chain.id,
+            later_time(),
+            bike.id,
+            1,
+            None,
+            MAX_TIME,
+        )
+        .await?;
+        let read_null = store
+            .attachment_get_by_part_and_time(chain.id, later_time())
+            .await?
+            .expect("the legacy row");
+        assert_eq!(read_null.position, tb_domain::Position::Single);
 
         Ok(())
     })
@@ -563,37 +613,29 @@ async fn brake_consolidation_migration_repoints_and_backfills() -> tb_domain::Tb
         .await;
 
         // Attachment rows in the pre-migration shape: no position back-filled,
-        // the brake pads hooked onto their specific brake type.
-        AttachmentStore::attachment_create(
+        // the brake pads hooked onto their specific brake type. The raw insert
+        // seeds the shape the store's create cannot produce (the hook is the
+        // pre-migration value, the position is NULL).
+        insert_raw_att(&mut store, front_brake.id, t1, bike.id, 1, None, MAX_TIME).await?;
+        insert_raw_att(&mut store, rear_brake.id, t1, bike.id, 1, None, MAX_TIME).await?;
+        insert_raw_att(
             &mut store,
-            att(front_brake.id, t1, bike.id, BIKE, MAX_TIME),
+            front_pad.id,
+            t1,
+            front_brake.id,
+            7,
+            None,
+            MAX_TIME,
         )
         .await?;
-        AttachmentStore::attachment_create(
+        insert_raw_att(
             &mut store,
-            att(rear_brake.id, t1, bike.id, BIKE, MAX_TIME),
-        )
-        .await?;
-        AttachmentStore::attachment_create(
-            &mut store,
-            att(
-                front_pad.id,
-                t1,
-                front_brake.id,
-                PartTypeId::from_id(7),
-                MAX_TIME,
-            ),
-        )
-        .await?;
-        AttachmentStore::attachment_create(
-            &mut store,
-            att(
-                rear_pad.id,
-                t1,
-                rear_brake.id,
-                PartTypeId::from_id(8),
-                MAX_TIME,
-            ),
+            rear_pad.id,
+            t1,
+            rear_brake.id,
+            8,
+            None,
+            MAX_TIME,
         )
         .await?;
 
@@ -684,7 +726,7 @@ async fn brake_consolidation_migration_repoints_and_backfills() -> tb_domain::Tb
                 .await?
                 .expect("front brake row")
                 .position,
-            Some(tb_domain::Position::Front)
+            tb_domain::Position::Front
         );
         assert_eq!(
             store
@@ -692,23 +734,34 @@ async fn brake_consolidation_migration_repoints_and_backfills() -> tb_domain::Tb
                 .await?
                 .expect("rear brake row")
                 .position,
-            Some(tb_domain::Position::Rear)
+            tb_domain::Position::Rear
         );
 
         // Brake-pad attachment rows: re-pointed to the single brake hook with
-        // the position back-filled.
+        // the position back-filled. The hook column is frozen (the domain no
+        // longer reads it), so it is checked on the raw row.
         let front_pad_att = store
             .attachment_get_by_part_and_time(front_pad.id, t1)
             .await?
             .expect("front pad row");
-        assert_eq!(front_pad_att.hook, PartTypeId::from_id(7));
-        assert_eq!(front_pad_att.position, Some(tb_domain::Position::Front));
+        assert_eq!(front_pad_att.position, tb_domain::Position::Front);
         let rear_pad_att = store
             .attachment_get_by_part_and_time(rear_pad.id, t1)
             .await?
             .expect("rear pad row");
-        assert_eq!(rear_pad_att.hook, PartTypeId::from_id(7));
-        assert_eq!(rear_pad_att.position, Some(tb_domain::Position::Rear));
+        assert_eq!(rear_pad_att.position, tb_domain::Position::Rear);
+        let pad_hooks: Vec<i32> =
+            sqlx::query_scalar("SELECT hook FROM attachments WHERE part_id IN ($1, $2)")
+                .bind(i32::from(front_pad.id))
+                .bind(i32::from(rear_pad.id))
+                .fetch_all(&mut **store)
+                .await
+                .map_err(db_err)?;
+        assert_eq!(
+            pad_hooks,
+            vec![7, 7],
+            "the pad hooks are re-pointed to the brake type"
+        );
 
         // Service plans: re-pointed to the single brake type with the position
         // preserved.
@@ -793,40 +846,23 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
         .await;
 
         // Attachment rows in the pre-migration shape: no position back-filled.
-        // Wheel rows hook the bike (hook 1); tires hook their wheel.
-        AttachmentStore::attachment_create(
-            &mut store,
-            att(front_wheel.id, t1, bike.id, BIKE, MAX_TIME),
-        )
-        .await?;
-        AttachmentStore::attachment_create(
-            &mut store,
-            att(rear_wheel.id, t1, bike.id, BIKE, MAX_TIME),
-        )
-        .await?;
-        AttachmentStore::attachment_create(
-            &mut store,
-            att(front_tire.id, t1, bike.id, part_type_ids::FRONT_WHEEL, MAX_TIME),
-        )
-        .await?;
-        AttachmentStore::attachment_create(
-            &mut store,
-            att(rear_tire.id, t1, bike.id, part_type_ids::REAR_WHEEL, MAX_TIME),
-        )
-        .await?;
-        AttachmentStore::attachment_create(
-            &mut store,
-            att(chain.id, t1, bike.id, BIKE, MAX_TIME),
-        )
-        .await?;
+        // Wheel rows hook the bike (hook 1); tires hook their wheel. The raw
+        // insert seeds the shape the store's create cannot produce (the hook
+        // is the pre-migration value, the position is NULL).
+        insert_raw_att(&mut store, front_wheel.id, t1, bike.id, 1, None, MAX_TIME).await?;
+        insert_raw_att(&mut store, rear_wheel.id, t1, bike.id, 1, None, MAX_TIME).await?;
+        insert_raw_att(&mut store, front_tire.id, t1, bike.id, 2, None, MAX_TIME).await?;
+        insert_raw_att(&mut store, rear_tire.id, t1, bike.id, 5, None, MAX_TIME).await?;
+        insert_raw_att(&mut store, chain.id, t1, bike.id, 1, None, MAX_TIME).await?;
         // The brake row already carries a position (pre-existing).
-        let brake_att = att(front_brake.id, t1, bike.id, BIKE, MAX_TIME);
-        AttachmentStore::attachment_create(
+        insert_raw_att(
             &mut store,
-            Attachment {
-                position: Some(tb_domain::Position::Front),
-                ..brake_att
-            },
+            front_brake.id,
+            t1,
+            bike.id,
+            1,
+            Some("front"),
+            MAX_TIME,
         )
         .await?;
 
@@ -908,7 +944,7 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
                 .await?
                 .expect("front wheel row")
                 .position,
-            Some(tb_domain::Position::Front)
+            tb_domain::Position::Front
         );
         assert_eq!(
             store
@@ -916,7 +952,7 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
                 .await?
                 .expect("rear wheel row")
                 .position,
-            Some(tb_domain::Position::Rear)
+            tb_domain::Position::Rear
         );
         assert_eq!(
             store
@@ -924,7 +960,7 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
                 .await?
                 .expect("front tire row")
                 .position,
-            Some(tb_domain::Position::Front)
+            tb_domain::Position::Front
         );
         assert_eq!(
             store
@@ -932,7 +968,7 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
                 .await?
                 .expect("rear tire row")
                 .position,
-            Some(tb_domain::Position::Rear)
+            tb_domain::Position::Rear
         );
         assert_eq!(
             store
@@ -940,7 +976,7 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
                 .await?
                 .expect("chain row")
                 .position,
-            Some(tb_domain::Position::Single)
+            tb_domain::Position::Single
         );
         // The pre-existing brake position is preserved, not clobbered.
         assert_eq!(
@@ -949,7 +985,7 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
                 .await?
                 .expect("front brake row")
                 .position,
-            Some(tb_domain::Position::Front)
+            tb_domain::Position::Front
         );
 
         // Service plans: wheel hooks get the slot; the bike-hooked plan stays
@@ -991,46 +1027,22 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
             .await
             .map_err(db_err)?;
 
-        assert_eq!(
-            store
-                .attachment_get_by_part_and_time(front_wheel.id, t1)
-                .await?
-                .expect("front wheel row")
-                .position,
-            None
-        );
-        assert_eq!(
-            store
-                .attachment_get_by_part_and_time(rear_wheel.id, t1)
-                .await?
-                .expect("rear wheel row")
-                .position,
-            None
-        );
-        assert_eq!(
-            store
-                .attachment_get_by_part_and_time(front_tire.id, t1)
-                .await?
-                .expect("front tire row")
-                .position,
-            None
-        );
-        assert_eq!(
-            store
-                .attachment_get_by_part_and_time(rear_tire.id, t1)
-                .await?
-                .expect("rear tire row")
-                .position,
-            None
-        );
-        assert_eq!(
-            store
-                .attachment_get_by_part_and_time(chain.id, t1)
-                .await?
-                .expect("chain row")
-                .position,
-            None
-        );
+        // The domain maps a NULL position to the single slot, so the
+        // reversal is checked on the raw column: the back-filled rows are
+        // NULL again, and the pre-existing brake position survives.
+        let nulls: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM attachments
+             WHERE part_id IN ($1, $2, $3, $4, $5) AND position IS NULL",
+        )
+        .bind(i32::from(front_wheel.id))
+        .bind(i32::from(rear_wheel.id))
+        .bind(i32::from(front_tire.id))
+        .bind(i32::from(rear_tire.id))
+        .bind(i32::from(chain.id))
+        .fetch_one(&mut **store)
+        .await
+        .map_err(db_err)?;
+        assert_eq!(nulls, 5, "the back-filled rows are NULL again");
         // The pre-existing brake position survives the reversal.
         assert_eq!(
             store
@@ -1038,7 +1050,7 @@ async fn wheel_slot_backfill_migration_backfills_and_reverses() -> tb_domain::Tb
                 .await?
                 .expect("front brake row")
                 .position,
-            Some(tb_domain::Position::Front)
+            tb_domain::Position::Front
         );
 
         let reversed: std::collections::HashMap<Uuid, Option<String>> =
@@ -1072,7 +1084,13 @@ async fn attachment_delete_identity() -> tb_domain::TbResult<()> {
         let chain = create_part("Test Chain", "Shimano", "CN-M510", CHAIN, &mut store).await;
 
         let t1 = attachment_time();
-        let a1 = att(chain.id, t1, bike1.id, BIKE, MAX_TIME);
+        let a1 = att(
+            chain.id,
+            t1,
+            bike1.id,
+            tb_domain::Position::Single,
+            MAX_TIME,
+        );
         AttachmentStore::attachment_create(&mut store, a1).await?;
 
         // A stale gear field in the argument — the row is still addressed by
@@ -1093,7 +1111,7 @@ async fn attachment_delete_identity() -> tb_domain::TbResult<()> {
 }
 
 /// Finding the successor of an attachment: another part, of the same type,
-/// at the same hook, attached later — the part's own later rows never count
+/// at the same slot, attached later — the part's own later rows never count
 /// (unified rule #407).
 #[tokio::test]
 #[ignore]
@@ -1104,25 +1122,43 @@ async fn attachment_find_successor() -> tb_domain::TbResult<()> {
         let chain2 = create_part("Chain 2", "KMC", "X10", CHAIN, &mut store).await;
 
         // chain: t1..t2 and its own later row t2..MAX (never its successor);
-        // chain2 takes the same hook at t2.
+        // chain2 takes the same slot at t2.
         store
             .attachment_create(att(
                 chain.id,
                 attachment_time(),
                 bike.id,
-                CHAIN,
+                tb_domain::Position::Single,
                 later_time(),
             ))
             .await?;
         store
-            .attachment_create(att(chain.id, later_time(), bike.id, CHAIN, MAX_TIME))
+            .attachment_create(att(
+                chain.id,
+                later_time(),
+                bike.id,
+                tb_domain::Position::Single,
+                MAX_TIME,
+            ))
             .await?;
         store
-            .attachment_create(att(chain2.id, later_time(), bike.id, CHAIN, MAX_TIME))
+            .attachment_create(att(
+                chain2.id,
+                later_time(),
+                bike.id,
+                tb_domain::Position::Single,
+                MAX_TIME,
+            ))
             .await?;
 
         let successor = store
-            .attachment_find_successor(chain.id, bike.id, CHAIN, attachment_time(), CHAIN)
+            .attachment_find_successor(
+                chain.id,
+                bike.id,
+                tb_domain::Position::Single,
+                attachment_time(),
+                CHAIN,
+            )
             .await?
             .expect("the other chain's later row is the successor");
         assert_eq!(successor.part_id, chain2.id);
@@ -1133,8 +1169,182 @@ async fn attachment_find_successor() -> tb_domain::TbResult<()> {
     .await
 }
 
+/// The slot-filtered predecessor lookup returns only the part at the queried
+/// slot: a front brake at the front slot does not match a query for the rear
+/// slot (the flat-row model stores both on the same top-level gear, so the
+/// slot filter is what keeps them apart).
+#[tokio::test]
+#[ignore]
+async fn attachment_find_part_of_type_at_position_and_time() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let bike = create_part("Main Bike", "TendaBike", "Standard", BIKE, &mut store).await;
+        let front_brake = create_part(
+            "Front Brake",
+            "Shimano",
+            "BR-R580",
+            part_type_ids::BRAKE,
+            &mut store,
+        )
+        .await;
+        let rear_brake = create_part(
+            "Rear Brake",
+            "Shimano",
+            "BR-R580",
+            part_type_ids::BRAKE,
+            &mut store,
+        )
+        .await;
+
+        let t1 = attachment_time();
+        store
+            .attachment_create(att(
+                front_brake.id,
+                t1,
+                bike.id,
+                tb_domain::Position::Front,
+                MAX_TIME,
+            ))
+            .await?;
+        store
+            .attachment_create(att(
+                rear_brake.id,
+                t1,
+                bike.id,
+                tb_domain::Position::Rear,
+                MAX_TIME,
+            ))
+            .await?;
+
+        let front = store
+            .attachment_find_part_of_type_at_position_and_time(
+                part_type_ids::BRAKE,
+                bike.id,
+                tb_domain::Position::Front,
+                t1,
+            )
+            .await?
+            .expect("the front brake is at the front slot");
+        assert_eq!(front.part_id, front_brake.id);
+
+        let rear = store
+            .attachment_find_part_of_type_at_position_and_time(
+                part_type_ids::BRAKE,
+                bike.id,
+                tb_domain::Position::Rear,
+                t1,
+            )
+            .await?
+            .expect("the rear brake is at the rear slot");
+        assert_eq!(rear.part_id, rear_brake.id);
+
+        Ok(())
+    })
+    .await
+}
+
+/// The slot-scoped subpart lookup: a sided anchor (front) returns only the
+/// subparts at that slot, and a single-slot anchor (a loose top-level part)
+/// matches subparts in any slot — the flat rows of a bike's front and rear
+/// subparts both sit on the bike, so the slot filter is what scopes them.
+#[tokio::test]
+#[ignore]
+async fn assembly_get_by_types_gear_position_and_time() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let bike = create_part("Main Bike", "TendaBike", "Standard", BIKE, &mut store).await;
+        let front_tire = create_part(
+            "Front Tire",
+            "Vittoria",
+            "Rubino",
+            part_type_ids::TIRE,
+            &mut store,
+        )
+        .await;
+        let rear_tire = create_part(
+            "Rear Tire",
+            "Vittoria",
+            "Rubino",
+            part_type_ids::TIRE,
+            &mut store,
+        )
+        .await;
+        let chain = create_part("Test Chain", "Shimano", "CN-M510", CHAIN, &mut store).await;
+
+        let t1 = attachment_time();
+        store
+            .attachment_create(att(
+                front_tire.id,
+                t1,
+                bike.id,
+                tb_domain::Position::Front,
+                MAX_TIME,
+            ))
+            .await?;
+        store
+            .attachment_create(att(
+                rear_tire.id,
+                t1,
+                bike.id,
+                tb_domain::Position::Rear,
+                MAX_TIME,
+            ))
+            .await?;
+        store
+            .attachment_create(att(
+                chain.id,
+                t1,
+                bike.id,
+                tb_domain::Position::Single,
+                MAX_TIME,
+            ))
+            .await?;
+
+        // The front anchor (a front wheel's subparts): only the front tire.
+        let front = store
+            .assembly_get_by_types_gear_position_and_time(
+                vec![part_type_ids::TIRE],
+                bike.id,
+                tb_domain::Position::Front,
+                t1,
+            )
+            .await?;
+        assert_eq!(front.len(), 1);
+        assert_eq!(front[0].part_id, front_tire.id);
+
+        // The rear anchor: only the rear tire.
+        let rear = store
+            .assembly_get_by_types_gear_position_and_time(
+                vec![part_type_ids::TIRE],
+                bike.id,
+                tb_domain::Position::Rear,
+                t1,
+            )
+            .await?;
+        assert_eq!(rear.len(), 1);
+        assert_eq!(rear[0].part_id, rear_tire.id);
+
+        // The loose anchor (single slot): the subparts in any slot — both
+        // tires and the chain.
+        let all = store
+            .assembly_get_by_types_gear_position_and_time(
+                vec![part_type_ids::TIRE, CHAIN],
+                bike.id,
+                tb_domain::Position::Single,
+                t1,
+            )
+            .await?;
+        let ids: Vec<PartId> = all.iter().map(|a| a.part_id).collect();
+        assert_eq!(ids.len(), 3, "the loose anchor matches every slot");
+        assert!(ids.contains(&front_tire.id));
+        assert!(ids.contains(&rear_tire.id));
+        assert!(ids.contains(&chain.id));
+
+        Ok(())
+    })
+    .await
+}
+
 /// Finding the attachment already attached to a part: the row of this part
-/// at this gear and hook that ended exactly at the query time — the
+/// at this gear and slot that ended exactly at the query time — the
 /// adjacent-merge trigger (unified rule #407).
 #[tokio::test]
 #[ignore]
@@ -1149,20 +1359,30 @@ async fn attachment_find_part_attached_already() -> tb_domain::TbResult<()> {
                 chain.id,
                 attachment_time(),
                 bike.id,
-                CHAIN,
+                tb_domain::Position::Single,
                 later_time(),
             ))
             .await?;
 
         // The row covers t1 but does not end there — not the merge trigger.
         let found = store
-            .attachment_find_part_attached_already(chain.id, bike.id, CHAIN, attachment_time())
+            .attachment_find_part_attached_already(
+                chain.id,
+                bike.id,
+                tb_domain::Position::Single,
+                attachment_time(),
+            )
             .await?;
         assert!(found.is_none());
 
         // The row ends exactly at t2 — the adjacent-merge trigger.
         let found = store
-            .attachment_find_part_attached_already(chain.id, bike.id, CHAIN, later_time())
+            .attachment_find_part_attached_already(
+                chain.id,
+                bike.id,
+                tb_domain::Position::Single,
+                later_time(),
+            )
             .await?
             .expect("the row ending exactly at the time is the merge trigger");
         assert_eq!(found.attached, attachment_time());
@@ -1182,7 +1402,12 @@ async fn find_attached_already_never_attached() -> tb_domain::TbResult<()> {
         let chain = create_part("Test Chain", "Shimano", "CN-M510", CHAIN, &mut store).await;
 
         let found = store
-            .attachment_find_part_attached_already(chain.id, bike.id, CHAIN, attachment_time())
+            .attachment_find_part_attached_already(
+                chain.id,
+                bike.id,
+                tb_domain::Position::Single,
+                attachment_time(),
+            )
             .await?;
         assert!(found.is_none());
 
@@ -2012,7 +2237,6 @@ async fn serviceplan_snoozes_roundtrip() -> tb_domain::TbResult<()> {
             ),
             part: Some(part),
             what: PartTypeId::from(2),
-            hook: None,
             position: None,
             name: "Snooze Plan".to_string(),
             days: Some(30),
@@ -2056,7 +2280,6 @@ async fn serviceplan_plans_snoozing_matches_part_key() -> tb_domain::TbResult<()
             ),
             part: None,
             what: PartTypeId::from(2),
-            hook: Some(PartTypeId::from(2)),
             position: None,
             name: "Snoozed A".to_string(),
             days: Some(30),
@@ -2077,7 +2300,6 @@ async fn serviceplan_plans_snoozing_matches_part_key() -> tb_domain::TbResult<()
             ),
             part: None,
             what: PartTypeId::from(2),
-            hook: Some(PartTypeId::from(2)),
             position: None,
             name: "Snoozed B".to_string(),
             days: Some(30),

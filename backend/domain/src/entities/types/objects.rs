@@ -137,7 +137,10 @@ const PARTLIST: &str = r#"
     "main": 1,
     "hooks": [],
     "order": 1,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 2,
@@ -147,7 +150,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 5,
-    "group": "Wheels"
+    "group": "Wheels",
+    "positions": [
+      "front"
+    ]
   },
   {
     "id": 3,
@@ -158,7 +164,11 @@ const PARTLIST: &str = r#"
       5
     ],
     "order": 7,
-    "group": "Tires"
+    "group": "Tires",
+    "positions": [
+      "front",
+      "rear"
+    ]
   },
   {
     "id": 4,
@@ -168,7 +178,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 11,
-    "group": "Drive train"
+    "group": "Drive train",
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 5,
@@ -178,7 +191,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 6,
-    "group": "Wheels"
+    "group": "Wheels",
+    "positions": [
+      "rear"
+    ]
   },
   {
     "id": 6,
@@ -216,7 +232,10 @@ const PARTLIST: &str = r#"
       5
     ],
     "order": 10,
-    "group": "Drive train"
+    "group": "Drive train",
+    "positions": [
+      "rear"
+    ]
   },
   {
     "id": 10,
@@ -226,7 +245,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 18,
-    "group": "Seat post"
+    "group": "Seat post",
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 11,
@@ -236,7 +258,10 @@ const PARTLIST: &str = r#"
       10
     ],
     "order": 19,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 12,
@@ -246,7 +271,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 12,
-    "group": "Drive train"
+    "group": "Drive train",
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 13,
@@ -256,7 +284,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 13,
-    "group": "Drive train"
+    "group": "Drive train",
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 14,
@@ -266,7 +297,10 @@ const PARTLIST: &str = r#"
       13
     ],
     "order": 9,
-    "group": "Drive train"
+    "group": "Drive train",
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 15,
@@ -277,7 +311,11 @@ const PARTLIST: &str = r#"
       5
     ],
     "order": 8,
-    "group": "Brakes"
+    "group": "Brakes",
+    "positions": [
+      "front",
+      "rear"
+    ]
   },
   {
     "id": 16,
@@ -287,7 +325,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 16,
-    "group": "Fork"
+    "group": "Fork",
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 17,
@@ -297,7 +338,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 15,
-    "group": "Shock"
+    "group": "Shock",
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 18,
@@ -307,7 +351,10 @@ const PARTLIST: &str = r#"
       13
     ],
     "order": 10,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 19,
@@ -317,7 +364,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 14,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 20,
@@ -327,7 +377,10 @@ const PARTLIST: &str = r#"
       1
     ],
     "order": 17,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 301,
@@ -335,7 +388,10 @@ const PARTLIST: &str = r#"
     "main": 301,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 302,
@@ -343,7 +399,10 @@ const PARTLIST: &str = r#"
     "main": 302,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 303,
@@ -351,7 +410,10 @@ const PARTLIST: &str = r#"
     "main": 303,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 304,
@@ -359,7 +421,10 @@ const PARTLIST: &str = r#"
     "main": 304,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 305,
@@ -367,7 +432,10 @@ const PARTLIST: &str = r#"
     "main": 305,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 306,
@@ -375,7 +443,10 @@ const PARTLIST: &str = r#"
     "main": 306,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 307,
@@ -383,7 +454,10 @@ const PARTLIST: &str = r#"
     "main": 307,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 308,
@@ -391,7 +465,10 @@ const PARTLIST: &str = r#"
     "main": 308,
     "hooks": [],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   },
   {
     "id": 309,
@@ -401,7 +478,10 @@ const PARTLIST: &str = r#"
       302
     ],
     "order": 9999,
-    "group": null
+    "group": null,
+    "positions": [
+      "single"
+    ]
   }
 ]
 "#;

@@ -1,6 +1,6 @@
 use time::OffsetDateTime;
 
-use crate::{Attachment, PartId, PartTypeId, TbResult};
+use crate::{Attachment, PartId, PartTypeId, Position, TbResult};
 
 /// This trait defines methods for storing and retrieving attachments.
 #[async_trait::async_trait]
@@ -42,32 +42,34 @@ pub trait AttachmentStore {
         time: OffsetDateTime,
     ) -> TbResult<Option<Attachment>>;
 
-    /// Get all attachments for a given set of part types, gear, and time.
-    async fn assembly_get_by_types_time_and_gear(
+    /// Get all attachments for a given set of part types, gear, slot, and
+    /// time — the subpart lookup of the assembly at that slot.
+    async fn assembly_get_by_types_gear_position_and_time(
         &mut self,
         types: Vec<crate::PartTypeId>,
         gear: PartId,
+        position: Position,
         time: OffsetDateTime,
     ) -> TbResult<Vec<Attachment>>;
 
-    /// Find an attachment for a given part type, gear, hook, and time.
-    async fn attachment_find_part_of_type_at_hook_and_time(
+    /// Find an attachment for a given part type, gear, slot, and time.
+    async fn attachment_find_part_of_type_at_position_and_time(
         &mut self,
         what: PartTypeId,
         gear: PartId,
-        hook: PartTypeId,
+        position: Position,
         time: OffsetDateTime,
     ) -> TbResult<Option<Attachment>>;
 
     /// Find the attachment that succeeds a given part.
     ///
-    /// The successor: another part, of the same type, at the same hook,
+    /// The successor: another part, of the same type, at the same slot,
     /// attached later — the part's own later rows never count.
     async fn attachment_find_successor(
         &mut self,
         part_id: PartId,
         gear: PartId,
-        hook: PartTypeId,
+        position: Position,
         time: OffsetDateTime,
         what: PartTypeId,
     ) -> TbResult<Option<Attachment>>;
@@ -82,12 +84,12 @@ pub trait AttachmentStore {
     /// Find the attachment that is already attached to a given part just before a given time.
     ///
     /// The adjacent-merge trigger: the row of this part at this gear and
-    /// hook whose detach time is exactly the given time.
+    /// slot whose detach time is exactly the given time.
     async fn attachment_find_part_attached_already(
         &mut self,
         part_id: PartId,
         gear: PartId,
-        hook: PartTypeId,
+        position: Position,
         time: OffsetDateTime,
     ) -> TbResult<Option<Attachment>>;
 }

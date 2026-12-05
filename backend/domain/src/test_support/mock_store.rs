@@ -24,8 +24,8 @@
 use crate::{
     ActTypeId, Activity, ActivityId, ActivityStore, Attachment, AttachmentStore, Notification,
     NotificationId, NotificationKind, NotificationLifecycle, NotificationStore, OnboardingStatus,
-    Part, PartId, PartNote, PartNoteId, PartNoteStore, PartStore, PartTypeId, Service, ServiceId,
-    ServicePlan, ServicePlanId, ServicePlanStore, ServiceStore, Shop, ShopId, ShopStore,
+    Part, PartId, PartNote, PartNoteId, PartNoteStore, PartStore, PartTypeId, Position, Service,
+    ServiceId, ServicePlan, ServicePlanId, ServicePlanStore, ServiceStore, Shop, ShopId, ShopStore,
     ShopSubscription, Store, SubscriptionId, SubscriptionStatus, TbResult, Usage, UsageId,
     UsageStore, User, UserId, UserStore,
 };
@@ -182,24 +182,25 @@ mockall::mock! {
             pid: PartId,
             time: OffsetDateTime,
         ) -> TbResult<Option<Attachment>>;
-        async fn assembly_get_by_types_time_and_gear(
+        async fn assembly_get_by_types_gear_position_and_time(
             &mut self,
             types: Vec<PartTypeId>,
             gear: PartId,
+            position: Position,
             time: OffsetDateTime,
         ) -> TbResult<Vec<Attachment>>;
-        async fn attachment_find_part_of_type_at_hook_and_time(
+        async fn attachment_find_part_of_type_at_position_and_time(
             &mut self,
             what: PartTypeId,
             gear: PartId,
-            hook: PartTypeId,
+            position: Position,
             time: OffsetDateTime,
         ) -> TbResult<Option<Attachment>>;
         async fn attachment_find_successor(
             &mut self,
             part_id: PartId,
             gear: PartId,
-            hook: PartTypeId,
+            position: Position,
             time: OffsetDateTime,
             what: PartTypeId,
         ) -> TbResult<Option<Attachment>>;
@@ -212,7 +213,7 @@ mockall::mock! {
             &mut self,
             part_id: PartId,
             gear: PartId,
-            hook: PartTypeId,
+            position: Position,
             time: OffsetDateTime,
         ) -> TbResult<Option<Attachment>>;
     }

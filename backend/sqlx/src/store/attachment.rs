@@ -3,13 +3,16 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{SqlxConn, into_domain, vec_into};
-use tb_domain::{Attachment, PartId, PartTypeId, TbResult};
+use tb_domain::{Attachment, PartId, PartStore, PartTypeId, Position, TbResult};
 
 #[derive(Clone, Debug, PartialEq, FromRow)]
 struct DbAttachment {
     part_id: i32,
     attached: OffsetDateTime,
     gear: i32,
+    /// Frozen column (a later ticket drops it): the domain never reads it;
+    /// the conversion writes a placeholder, and `attachment_create` binds the
+    /// derived parent type instead.
     hook: i32,
     position: Option<String>,
     detached: OffsetDateTime,
@@ -22,7 +25,6 @@ impl From<Attachment> for DbAttachment {
             part_id,
             attached,
             gear,
-            hook,
             position,
             detached,
             usage,
@@ -31,8 +33,8 @@ impl From<Attachment> for DbAttachment {
             part_id: part_id.into(),
             attached,
             gear: gear.into(),
-            hook: hook.into(),
-            position: position.map(|p| p.to_string()),
+            hook: 0,
+            position: Some(position.to_string()),
             detached,
             usage: usage.into(),
         }
@@ -44,7 +46,7 @@ impl From<DbAttachment> for Attachment {
             part_id,
             attached,
             gear,
-            hook,
+            hook: _,
             position,
             detached,
             usage,
@@ -53,8 +55,10 @@ impl From<DbAttachment> for Attachment {
             part_id: part_id.into(),
             attached,
             gear: gear.into(),
-            hook: hook.into(),
-            position: position.as_deref().and_then(|s| s.parse().ok()),
+            position: position
+                .as_deref()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(Position::Single),
             detached,
             usage: usage.into(),
         }
@@ -64,6 +68,13 @@ impl From<DbAttachment> for Attachment {
 #[async_trait::async_trait]
 impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
     async fn attachment_create(&mut self, att: Attachment) -> TbResult<Attachment> {
+        // The hook column is frozen (a later ticket drops it): it carries the
+        // row's parent type at its slot, derived from the part's type.
+        let hook = self
+            .partid_get_part(att.part_id)
+            .await?
+            .what
+            .parent_at(att.position)?;
         let att: DbAttachment = att.into();
         sqlx::query_as!(
             DbAttachment,
@@ -73,7 +84,7 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
             att.part_id,
             att.attached,
             att.gear,
-            att.hook,
+            i32::from(hook),
             att.position,
             att.detached,
             att.usage
@@ -154,24 +165,30 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
         .map(|a| a.map(Into::into))
     }
 
-    async fn assembly_get_by_types_time_and_gear(
+    async fn assembly_get_by_types_gear_position_and_time(
         &mut self,
         types: Vec<tb_domain::PartTypeId>,
         gear_: PartId,
+        position: Position,
         time: OffsetDateTime,
     ) -> TbResult<Vec<Attachment>> {
         let types_i32: Vec<i32> = vec_into(types);
+        // A single slot on the anchor means the anchor is loose (top-level):
+        // its subparts may sit in any slot. A sided anchor takes its own slot
+        // plus the single-slot subparts (a hub on a wheel).
         sqlx::query_as!(
             DbAttachment,
-            "SELECT * FROM attachments
-             WHERE hook = ANY($1)
-               AND gear = $2
-               AND attached <= $3
-               AND detached > $3
-             ORDER BY hook
+            "SELECT a.* FROM attachments a
+             INNER JOIN parts p ON p.id = a.part_id AND p.what = ANY($1)
+             WHERE a.gear = $2
+               AND ($3 = 'single' OR a.position = $3 OR a.position = 'single')
+               AND a.attached <= $4
+               AND a.detached > $4
+             ORDER BY a.position
              FOR UPDATE",
             &types_i32 as _,
             i32::from(gear_),
+            position.to_string(),
             time
         )
         .fetch_all(&mut **self.inner())
@@ -180,28 +197,28 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
         .map(vec_into)
     }
 
-    async fn attachment_find_part_of_type_at_hook_and_time(
+    async fn attachment_find_part_of_type_at_position_and_time(
         &mut self,
         what_: PartTypeId,
         gear_: PartId,
-        hook_: PartTypeId,
+        position_: Position,
         time_: OffsetDateTime,
     ) -> TbResult<Option<Attachment>> {
         let what_: i32 = what_.into();
         let gear_: i32 = gear_.into();
-        let hook_: i32 = hook_.into();
+        let position_: String = position_.to_string();
 
         sqlx::query_as!(
             DbAttachment,
             "SELECT a.* FROM attachments a
              INNER JOIN parts p ON p.id = a.part_id AND p.what = $1
              WHERE a.gear = $2
-               AND a.hook = $3
+               AND a.position = $3
                AND a.attached <= $4
                AND a.detached > $4",
             what_,
             gear_,
-            hook_,
+            position_,
             time_
         )
         .fetch_optional(&mut **self.inner())
@@ -210,12 +227,12 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
         .map(|a| a.map(Into::into))
     }
 
-    /// Return Attachment if some other part is attached to same hook after the Event
+    /// Return Attachment if some other part is attached to same slot after the Event
     async fn attachment_find_successor(
         &mut self,
         part_id_: PartId,
         gear_: PartId,
-        hook_: PartTypeId,
+        position_: Position,
         time_: OffsetDateTime,
         what: PartTypeId,
     ) -> TbResult<Option<Attachment>> {
@@ -224,7 +241,7 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
             "SELECT a.* FROM attachments a
              INNER JOIN parts p ON p.id = a.part_id AND p.what = $1
              WHERE a.gear = $2
-               AND a.hook = $3
+               AND a.position = $3
                AND a.part_id <> $4
                AND a.attached > $5
              ORDER BY a.attached
@@ -232,7 +249,7 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
              LIMIT 1",
             i32::from(what),
             i32::from(gear_),
-            i32::from(hook_),
+            position_.to_string(),
             i32::from(part_id_),
             time_
         )
@@ -270,7 +287,7 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
         &mut self,
         part_id_: PartId,
         gear_: PartId,
-        hook_: PartTypeId,
+        position_: Position,
         time_: OffsetDateTime,
     ) -> TbResult<Option<Attachment>> {
         sqlx::query_as!(
@@ -278,12 +295,12 @@ impl<'c> tb_domain::AttachmentStore for SqlxConn<'c> {
             "SELECT * FROM attachments
              WHERE part_id = $1
                AND gear = $2
-               AND hook = $3
+               AND position = $3
                AND detached = $4
              FOR UPDATE",
             i32::from(part_id_),
             i32::from(gear_),
-            i32::from(hook_),
+            position_.to_string(),
             time_
         )
         .fetch_optional(&mut **self.inner())
@@ -322,8 +339,7 @@ mod tests {
             part_id: PartId::from(5),
             attached: date(),
             gear: PartId::from(1),
-            hook: PartTypeId::from(2),
-            position: Some(tb_domain::Position::Front),
+            position: tb_domain::Position::Front,
             detached: date(),
             usage: tb_domain::UsageId::from(
                 Uuid::from_str("6ba7b810-9dad-11d1-80b4-00c04fd430c8").unwrap(),
@@ -337,7 +353,6 @@ mod tests {
         let db = DbAttachment::from(att);
         assert_eq!(db.part_id, 5);
         assert_eq!(db.gear, 1);
-        assert_eq!(db.hook, 2);
         assert_eq!(db.position, Some("front".to_string()));
         assert_eq!(db.usage, Uuid::from(att.usage));
     }
@@ -357,11 +372,13 @@ mod tests {
     }
 
     #[test]
-    fn attachment_without_position_maps_to_null() {
-        let mut att = attachment();
-        att.position = None;
-        let db = DbAttachment::from(att);
-        assert_eq!(db.position, None);
-        assert_eq!(Attachment::from(db), att);
+    fn attachment_null_position_maps_to_single() {
+        // Legacy rows carry a NULL position; the domain maps it to single.
+        let db = DbAttachment {
+            position: None,
+            ..DbAttachment::from(attachment())
+        };
+        let att = Attachment::from(db);
+        assert_eq!(att.position, tb_domain::Position::Single);
     }
 }

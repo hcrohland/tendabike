@@ -475,7 +475,6 @@ fn generic_snoozed_plan(snoozes: HashMap<PartId, f64>) -> ServicePlan {
         id: ServicePlanId::new(),
         part: None,
         what: CHAIN,
-        hook: Some(CHAIN),
         position: None,
         name: "Lube chain".to_string(),
         days: Some(30),

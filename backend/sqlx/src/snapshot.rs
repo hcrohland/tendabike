@@ -107,7 +107,7 @@ pub async fn load_snapshot(
 mod tests {
     use super::StoreSnapshot;
     use crate::SNAPSHOT_JSON;
-    use tb_domain::{OnboardingStatus, PartId, PartTypeId, Position};
+    use tb_domain::{OnboardingStatus, PartId, Position};
 
     /// The deserialized canonical fixture (the contract these guards pin is the
     /// fixture's content: what it must contain is the specification).
@@ -157,13 +157,12 @@ mod tests {
 
     /// The fixture carries 25 parts in the canonical workshop shape. The
     /// brake-related parts (18–23) each carry one attachment: Bike A's brakes
-    /// (18/19) sit on the bike at the bike hook with an explicit position;
-    /// Bike A's pads (20/21) are attached to their brake — the flat-row model
-    /// (ADR-0003) stores the mounted part on the top-level bike at the brake
-    /// hook, and the position the attach op inherits from the brake's row is
-    /// materialized on the pad's row; Bike B's pads (22/23) are attached
-    /// directly to their bike at the brake hook with an explicit position (the
-    /// flat-row direct-mount case).
+    /// (18/19) sit on the bike at their slot; Bike A's pads (20/21) are
+    /// attached to their brake — the flat-row model (ADR-0003) stores the
+    /// mounted part on the top-level bike, and the slot the attach op
+    /// inherits from the brake's row is materialized on the pad's row; Bike
+    /// B's pads (22/23) are attached directly to their bike with an explicit
+    /// slot (the flat-row direct-mount case).
     #[test]
     fn snapshot_has_25_parts_with_the_workshop_assembly() {
         let snap = fixture();
@@ -175,62 +174,31 @@ mod tests {
             "the part ids are the canonical 1–25"
         );
 
-        // (part, hook, gear, position) for the six brake-related parts: the
-        // position is explicit on the brakes (18/19) and the direct-mount pads
-        // (22/23), inherited from the brake on Bike A's pads (20/21) — the
-        // flat row carries it, so it is present on the row.
-        let expected: [(PartId, PartTypeId, PartId, Option<Position>); 6] = [
-            (
-                PartId::from(18),
-                PartTypeId::from_id(1),
-                PartId::from(1),
-                Some(Position::Front),
-            ),
-            (
-                PartId::from(19),
-                PartTypeId::from_id(1),
-                PartId::from(1),
-                Some(Position::Rear),
-            ),
-            (
-                PartId::from(20),
-                PartTypeId::from_id(7),
-                PartId::from(1),
-                Some(Position::Front),
-            ),
-            (
-                PartId::from(21),
-                PartTypeId::from_id(7),
-                PartId::from(1),
-                Some(Position::Rear),
-            ),
-            (
-                PartId::from(22),
-                PartTypeId::from_id(7),
-                PartId::from(7),
-                Some(Position::Front),
-            ),
-            (
-                PartId::from(23),
-                PartTypeId::from_id(7),
-                PartId::from(7),
-                Some(Position::Rear),
-            ),
+        // (part, gear, position) for the six brake-related parts: the slot is
+        // explicit on the brakes (18/19) and the direct-mount pads (22/23),
+        // inherited from the brake on Bike A's pads (20/21) — the flat row
+        // carries it, so it is present on the row.
+        let expected: [(PartId, PartId, Position); 6] = [
+            (PartId::from(18), PartId::from(1), Position::Front),
+            (PartId::from(19), PartId::from(1), Position::Rear),
+            (PartId::from(20), PartId::from(1), Position::Front),
+            (PartId::from(21), PartId::from(1), Position::Rear),
+            (PartId::from(22), PartId::from(7), Position::Front),
+            (PartId::from(23), PartId::from(7), Position::Rear),
         ];
-        for (part_id, hook, gear, position) in expected {
+        for (part_id, gear, position) in expected {
             let att = snap
                 .attachments
                 .iter()
                 .find(|a| a.part_id == part_id)
                 .unwrap_or_else(|| panic!("part {part_id} must be attached"));
-            assert_eq!(att.hook, hook, "part {part_id} hook");
             assert_eq!(
                 att.gear, gear,
                 "part {part_id} gear (the flat row's top-level part)"
             );
             assert_eq!(
                 att.position, position,
-                "part {part_id} position (inherited positions are \
+                "part {part_id} slot (inherited slots are \
                  materialized on the flat row)"
             );
         }
@@ -282,16 +250,16 @@ mod tests {
             Some(Position::Front),
             "the front-brake-pad plan targets the front position"
         );
-        // The generic plan (no part): 10 rides on the bike hook.
+        // The generic plan (no part): 10 rides, covering the whole chain
+        // type (no slot).
         let generic = snap
             .plans
             .iter()
             .find(|p| p.part.is_none())
             .expect("the generic plan is present");
-        assert_eq!(
-            generic.hook,
-            Some(PartTypeId::from_id(1)),
-            "the generic plan targets the bike hook"
+        assert!(
+            generic.position.is_none(),
+            "the generic plan covers the whole type (no slot)"
         );
         assert_eq!(generic.rides, Some(10), "the generic plan's rides limit");
         assert!(generic.km.is_none(), "the generic plan is rides-limited");

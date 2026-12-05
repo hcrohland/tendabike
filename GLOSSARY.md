@@ -63,16 +63,13 @@ A part whose type is a category — a bike, a ski.
 **assembly**:
 A part and the parts attached to it at a time, including parts attached to those.
 
-**hook**:
-A mount position that a type can attach to, expressed as the type of the part it attaches onto (a tire hooks onto a wheel). The word is overloaded in the codebase with the Strava event-drain endpoint; in domain discussion it means the mount position.
-
 **attachment**:
-A part being mounted on another part at a hook, over a span of time. It is the part's place in the assembly: directly on the part it hooks onto, and thereby on the gear.
+A part being mounted on another part at a slot, over a span of time. It is the part's place in the assembly: directly on the part it mounts onto, and thereby on the gear. Every attachment carries a slot; a type without a front/rear distinction carries the single slot.
 _Avoid_: file
 
 **position**:
-The front/rear place a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different position. A property of the mounting, not the part: a positioned type declares which positions it can occupy, and its attachments carry one of them.
-_Avoid_: hook (the mount point, expressed as a type), prefix (the client's legacy word for it)
+The slot (front, rear, single) a part occupies in the assembly, recorded on the attachment because a part can be re-mounted at a different slot. A property of the mounting, not the part: every type declares the set of slots it can occupy, and every attachment of it carries one of them.
+_Avoid_: prefix (the client's legacy word for it)
 
 ### Service
 
