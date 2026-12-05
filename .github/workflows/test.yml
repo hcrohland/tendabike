@@ -100,7 +100,10 @@ jobs:
               cargo check -q -p "$crate" --features test-support
             fi
           done
-      # -- --include-ignored runs the ignored store-seam suite the other test binaries
-      # have no ignored tests, so this changes nothing for the in-memory suites.
-      - name: Test
-        run: cargo test -q -- --include-ignored
+      # The offline suites (no database).
+      - name: Test (offline)
+        run: cargo test -q
+      # -- --ignored runs only the #[ignore]d seam suites (the ones that need the
+      # Postgres service); the other test binaries have no ignored tests.
+      - name: Test (seam)
+        run: cargo test -q -- --ignored
