@@ -24,26 +24,22 @@
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
 //! disposable Postgres), so it is `#[ignore]`d (run with
 //! `-- --include-ignored`). It is an integration-test file rather than a test
-//! module in the bin: a bin's own test module cannot use the shared
-//! `tests/common` scratch helpers — which is why the function lives in the
-//! library.
+//! module in the bin: the crate's database-dependent tests all live in
+//! `tests/`, sharing the crate's scratch plumbing (`tb_sqlx::scratch`).
 //!
 //! The suite works on a **suffixed** scratch database
 //! (`<scratch>_db_populate`), not the store-seam suite's: cargo runs test
 //! binaries in parallel, and each suite's one-time setup force-drops the
 //! database its URL names, so two suites on one URL would drop each other's
 //! database out from under the run. The lifecycle is shared through
-//! `common/scratch.rs` (the same canary message, the same one-time setup,
+//! `tb_sqlx::scratch` (the same canary message, the same one-time setup,
 //! the same bound, the same lock).
 
-#[path = "common/scratch.rs"]
-mod scratch;
-use scratch::{
+use tb_domain::{TbResult, UserId, UserStore};
+use tb_sqlx::scratch::{
     LOCK, NO_SCRATCH_URL, build_workshop_store, fresh_fixture, pool, suffixed_scratch_url,
     truncate_all,
 };
-
-use tb_domain::{TbResult, UserId, UserStore};
 use tb_sqlx::snapshot::populate;
 
 /// The suite's scratch database url (suffixed, so the parallel store-seam
@@ -54,8 +50,9 @@ fn suite_url() -> Result<String, String> {
 }
 
 /// Wipe the scratch database (committed): truncate every table to the empty
-/// state `populate` must fill (the shared [`scratch::truncate_all`], which
-/// keeps the migration record table).
+/// state `populate` must fill (the shared
+/// [`tb_sqlx::scratch::truncate_all`], which keeps the migration record
+/// table).
 async fn wipe(pool: &tb_sqlx::DbPool) -> TbResult<()> {
     let mut tx = pool.begin().await?;
     truncate_all(&mut tx).await?;
