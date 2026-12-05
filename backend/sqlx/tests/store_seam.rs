@@ -82,16 +82,16 @@ use tb_domain::{
 use tb_provider::Store;
 use tb_provider::icu::{IcuEvent, IcuId, IcuObjectType, IcuSpec};
 use tb_sqlx::SqlxConn;
+use tb_sqlx::scratch::{
+    LOCK, NO_SCRATCH_URL, SETUP, Setup, build_workshop_store, db_err, fresh_fixture, pool,
+    scratch_url, setup,
+};
 use tb_sqlx::{SNAPSHOT_JSON, StoreSnapshot};
 use time::{OffsetDateTime, macros::datetime};
 use tokio::sync::MutexGuard;
 use uuid::Uuid;
 
 use part_type_ids::{BIKE, CHAIN};
-
-#[path = "common/scratch.rs"]
-mod scratch;
-use scratch::*;
 
 /// A test handle: one transaction on the shared test database. The lock is
 /// held for the whole test so all tests in this suite run serialized; the

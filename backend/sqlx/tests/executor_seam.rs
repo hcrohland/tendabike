@@ -63,18 +63,15 @@
 //! binaries in parallel, and each suite's one-time setup force-drops the
 //! database its URL names, so two suites on one URL would drop each
 //! other's database out from under the run. The lifecycle is otherwise
-//! shared through `common/scratch.rs` (the same canary, the same
+//! shared through `tb_sqlx::scratch` (the same canary, the same
 //! one-time setup, the same lock).
 //!
 //! The per-test reset differs as well, and for a reason: the seam suite
 //! rolls every test back, so a sequence reset is the whole cleanup; the
 //! executor loop **commits** its messages, and a committed row outlives the
 //! test. Each test therefore starts from a truncated-and-re-seeded scratch
-//! database (`scratch::fresh_fixture`), the same state the unit tests see.
-
-#[path = "common/scratch.rs"]
-mod scratch;
-use scratch::*;
+//! database (`tb_sqlx::scratch::fresh_fixture`), the same state the unit
+//! tests see.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -101,6 +98,10 @@ use tb_provider::strava::{
     test_support::{canned_strava, seed_token_cache},
 };
 use tb_provider::{EntityFacadeImpl, ProviderLaneImpl, UnifiedLaneImpl};
+use tb_sqlx::scratch::{
+    LOCK, NO_SCRATCH_URL, SETUP, SETUP_STEP_TIMEOUT, Setup, build_workshop_store, fresh_fixture,
+    pool, setup, suffixed_scratch_url,
+};
 use tb_sqlx::{DbPool, SNAPSHOT_JSON, SqlxConn};
 use time::macros::datetime;
 use tokio::sync::{MutexGuard, Notify, broadcast};
