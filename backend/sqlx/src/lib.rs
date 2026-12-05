@@ -5,6 +5,8 @@ pub use tb_sqlx::{DbPool, SqlxConn};
 
 mod icustore;
 mod prepopulated_data;
+#[cfg(feature = "test-support")]
+pub mod scratch;
 pub mod snapshot;
 mod store;
 mod stravastore;
