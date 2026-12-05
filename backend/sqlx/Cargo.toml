@@ -28,13 +28,7 @@ dotenvy = { workspace = true }
 
 # The `test-support` feature exposes the scratch-database plumbing
 # (`src/scratch.rs`) that the integration suites (`tests/store_seam.rs`,
-# `tests/executor_seam.rs`, `tests/db_populate.rs`) share. It lives in the
-# crate rather than in `tests/common/` because a `#[path]`-included file is
-# compiled per test binary, and under the workspace's `dead_code = "forbid"`
-# each binary would then have to use the file's whole `pub` surface. As a
-# `pub` module of the crate, each suite imports the helpers it uses.
-# `tokio/time` is the one dependency the plumbing needs beyond the
-# production set (the `bounded` setup-step timeout).
+# `tests/executor_seam.rs`, `tests/db_populate.rs`) share. 
 [features]
 test-support = ["tokio/time"]
 
