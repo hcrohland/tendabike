@@ -18,15 +18,6 @@
 //! suite (`executor_seam.rs`), and the db-populate suite
 //! (`db_populate.rs`).
 //!
-//! This module lives in the crate, behind the `test-support` feature
-//! (enabled for the test binaries by the crate's own dev-dependency),
-//! rather than in `tests/common/`: a `#[path]`-included file is compiled
-//! separately into every test binary, so under the workspace's
-//! `dead_code = "forbid"` each suite would have to transitively use every
-//! `pub` item in the file — a constraint a suite that needs only part of
-//! the surface cannot meet. As a `pub` module of the crate, dead code is
-//! computed crate-wide and each suite imports the helpers it uses.
-//!
 //! ## The lifecycle the plumbing implements
 //!
 //! - Every test runs against a **scratch database** named by
