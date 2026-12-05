@@ -29,7 +29,7 @@
 
 ## Tests
 
-To verify your changes: `SQLX_OFFLINE=true cargo test > /tmp/t.log 2>&1` (the offline suites) and `SQLX_OFFLINE=true cargo test -- --ignored > /tmp/t.log 2>&1` (the `#[ignore]`d seam suites), then `grep "test result:" /tmp/t.log` after each run — every line should say `ok` and `0 failed`.
+To verify your changes: run the two gate calls below (the offline suites, then the `#[ignore]`d seam suites), then `grep "test result:" /tmp/t.log` after each run — every line should say `ok` and `0 failed`.
 
 The `#[ignore]`d seam suites in `tb_sqlx` need `SCRATCH_DATABASE_URL` (a real Postgres) to run; if it's set, the two calls together run the full suite locally, as in CI.
 
