@@ -13,11 +13,14 @@
 
   let { part, attachees }: Props = $props();
 
-  // the slot the gear occupies: its live row's slot, else the gear type's
-  // first declared slot for a loose anchor (a part with no row)
+  // the slot the gear occupies: its live row's slot, else the slot of its
+  // latest row (a detached anchor keeps the slot its assembly sat in — the
+  // slot flows from the anchor), else the gear type's first declared slot
+  // for a loose anchor with no row at all
   let gearPosition = $derived.by(
     (): Position | null =>
       part.attachments().find((a) => a.isAttached())?.position ??
+      part.attachments().at(0)?.position ??
       part.type().positions[0] ??
       "single",
   );
