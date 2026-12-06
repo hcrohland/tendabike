@@ -72,16 +72,12 @@
             {att.fmtTime()}
           </span>
           <ServiceBadge due={due_list?.days} />
-        {:else if part}
-          <!-- the slot's latest row is detached: name the part that sat
-               there, with the period it was on the gear -->
-          <span class="font-medium text-sm whitespace-nowrap">
-            {part.name}
-          </span>
-          ·
-          <span class="text-xs tb-text-muted">{att.fmtTime()}</span>
+        {:else}
+          <!-- the slot is free: the history toggle names the past occupants
+               in the expansion, not in the header -->
+          <ShowMore bind:show_more title={m.partcard_history()} />
         {/if}
-        {#if attachments.length > 1 || (part && usages[part.usage].count != usages[att.usage].count)}
+        {#if att.isAttached() && (attachments.length > 1 || (part && usages[part.usage].count != usages[att.usage].count))}
           <ShowMore bind:show_more title={m.partcard_history()} />
         {/if}
       </div>

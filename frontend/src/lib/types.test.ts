@@ -26,7 +26,7 @@ function partTypes(): any[] {
       positions: [],
     },
     {
-      id: 10,
+      id: 50,
       name: "Wheel front",
       main: 1,
       hooks: [],
@@ -35,7 +35,7 @@ function partTypes(): any[] {
       positions: ["front"],
     },
     {
-      id: 20,
+      id: 51,
       name: "Wheel rear",
       main: 1,
       hooks: [],
@@ -44,9 +44,9 @@ function partTypes(): any[] {
       positions: ["rear"],
     },
     {
-      id: 11,
+      id: 52,
       name: "Wheel front disc",
-      main: 10,
+      main: 50,
       hooks: [],
       order: 4,
       group: "wheels",
@@ -103,7 +103,7 @@ function partTypes(): any[] {
 function actTypes(): any[] {
   return [
     { id: 301, name: "Ride", gear_type: 1 },
-    { id: 302, name: "Wheel Ride", gear_type: 10 },
+    { id: 302, name: "Wheel Ride", gear_type: 50 },
   ];
 }
 
@@ -122,8 +122,8 @@ describe("getTypes", () => {
     const t = types as Map<Type>;
     expect(t[1]).toBeInstanceOf(Type);
     expect(t[1].name).toBe("Bike");
-    expect(t[10].name).toBe("Wheel front");
-    expect(t[20].name).toBe("Wheel rear");
+    expect(t[50].name).toBe("Wheel front");
+    expect(t[51].name).toBe("Wheel rear");
   });
 
   it("attaches activity types to the matching part type", async () => {
@@ -131,8 +131,8 @@ describe("getTypes", () => {
     const t = types as Map<Type>;
     expect(t[1].acts).toHaveLength(1);
     expect(t[1].acts[0].id).toBe(301);
-    expect(t[10].acts).toHaveLength(1);
-    expect(t[10].acts[0].id).toBe(302);
+    expect(t[50].acts).toHaveLength(1);
+    expect(t[50].acts[0].id).toBe(302);
   });
 
   it("sets the category to type 1", async () => {
@@ -193,7 +193,7 @@ describe("Type.parts", () => {
     parts.setMap([
       new Part({
         id: 1,
-        what: 10,
+        what: 50,
         last_used: "2024-01-01T00:00:00Z",
         name: "A",
         owner: 1,
@@ -202,7 +202,7 @@ describe("Type.parts", () => {
       }),
       new Part({
         id: 2,
-        what: 10,
+        what: 50,
         last_used: "2024-06-01T00:00:00Z",
         name: "B",
         owner: 1,
@@ -211,7 +211,7 @@ describe("Type.parts", () => {
       }),
       new Part({
         id: 3,
-        what: 20,
+        what: 51,
         last_used: "2024-03-01T00:00:00Z",
         name: "C",
         owner: 1,
@@ -219,7 +219,7 @@ describe("Type.parts", () => {
         usage: "u1",
       }),
     ]);
-    const res = t[10].parts();
+    const res = t[50].parts();
     expect(res.map((p) => p.id)).toEqual([2, 1]);
   });
 });
@@ -236,7 +236,7 @@ describe("Type.human_name", () => {
   it("returns localizedName without a position", async () => {
     await loadTypes();
     const t = types as Map<Type>;
-    expect(t[10].human_name()).toBe(t[10].localizedName());
+    expect(t[50].human_name()).toBe(t[50].localizedName());
   });
 });
 
@@ -296,6 +296,13 @@ describe("Type.labelWithPosition", () => {
     const t = types as Map<Type>;
     expect(t[9999].labelWithPosition("single")).toBe("Mystery Part");
   });
+
+  it("returns the plain name for a single-slot type: the slot is in the name", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[50].labelWithPosition("front")).toBe("Wheel front");
+    expect(t[51].labelWithPosition("rear")).toBe("Wheel rear");
+  });
 });
 
 describe("Type.human_name with a position", () => {
@@ -312,6 +319,13 @@ describe("Type.human_name with a position", () => {
     expect(t[7].human_name()).toBe("brake");
     expect(t[6].human_name()).toBe("brake pad");
   });
+
+  it("does not prefix a single-slot type: the slot is in the name", async () => {
+    await loadTypes();
+    const t = types as Map<Type>;
+    expect(t[50].human_name("front")).toBe("Wheel front");
+    expect(t[51].human_name("rear")).toBe("Wheel rear");
+  });
 });
 
 describe("localizePosition", () => {
@@ -324,8 +338,8 @@ describe("Type.subtypes", () => {
   it("returns types where main == this.id, sorted by order", async () => {
     await loadTypes();
     const t = types as Map<Type>;
-    const subs = t[10].subtypes();
-    expect(subs.map((s) => s.id)).toEqual([11]);
+    const subs = t[50].subtypes();
+    expect(subs.map((s) => s.id)).toEqual([52]);
     expect(subs[0].name).toBe("Wheel front disc");
   });
 });

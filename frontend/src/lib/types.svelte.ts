@@ -90,10 +90,13 @@ export class Type {
 
   /** composed "position + name" label, e.g. "front tire" / "Vorderreifen",
    * used for types attached at a specific slot; the single slot labels
-   * with the plain name */
+   * with the plain name. A single-slot type carries the slot in its name
+   * ("front wheel" declares [front]), so only multi-slot types get the
+   * slot prefix ("front tire" / "rear tire") */
   labelWithPosition(position: string): string {
     const name = this.localizedName();
-    if (!position || position == "single") return name;
+    if (!position || position == "single" || this.positions.length <= 1)
+      return name;
     return m.type_with_position({ position: localizePosition(position), name });
   }
 
