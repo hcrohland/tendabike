@@ -110,8 +110,7 @@ pub enum ApiWrite {
         part: PartId,
         time: OffsetDateTime,
         gear: PartId,
-        /// The slot for the attach (one of the type's declared slots); the
-        /// client resolves it, so the request always carries one.
+        /// The slot for the attach (one of the type's declared slots)
         position: Position,
         all: bool,
     },
