@@ -1,3 +1,6 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding the class constructors.
+ * `any` keeps the builders flexible without forcing every caller to cast. */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   Limits,
@@ -15,7 +18,6 @@ function plan(overrides: Partial<any> = {}): ServicePlan {
     id: "P1",
     part: 100,
     what: 10,
-    hook: null,
     name: "Plan",
     ...overrides,
   });
@@ -215,7 +217,6 @@ describe("ServicePlan CRUD", () => {
         name: "Test Plan",
         what: 10,
         part: 5,
-        hook: null,
         km: 100,
         days: null,
         hours: null,
@@ -242,7 +243,6 @@ describe("ServicePlan CRUD", () => {
         name: "Updated",
         what: 10,
         part: 5,
-        hook: null,
         km: null,
         days: null,
         hours: null,

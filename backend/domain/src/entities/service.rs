@@ -58,7 +58,7 @@ impl ServiceId {
 
 /// Timeline of attachments
 ///
-/// * Every attachment of a part to a specified hook on a gear is an entry
+/// * Every attachment of a part to a gear at a slot is an entry
 /// * Start and end time are noted
 ///
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

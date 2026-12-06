@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT * FROM attachments\n             WHERE hook = ANY($1)\n               AND gear = $2\n               AND attached <= $3\n               AND detached > $3\n             ORDER BY hook\n             FOR UPDATE",
+  "query": "SELECT a.* FROM attachments a\n             INNER JOIN parts p ON p.id = a.part_id AND p.what = $1\n             WHERE a.gear = $2\n               AND a.position = $3\n               AND a.part_id <> $4\n               AND a.attached > $5\n             ORDER BY a.attached\n             FOR UPDATE\n             LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -20,28 +20,25 @@
       },
       {
         "ordinal": 3,
-        "name": "hook",
-        "type_info": "Int4"
-      },
-      {
-        "ordinal": 4,
         "name": "detached",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "usage",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "position",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Int4Array",
+        "Int4",
+        "Int4",
+        "Text",
         "Int4",
         "Timestamptz"
       ]
@@ -52,9 +49,8 @@
       false,
       false,
       false,
-      false,
       true
     ]
   },
-  "hash": "dc3ba454263c57aec87756a928881d122d6e3cc718f7bc2357589fb912dc59cf"
+  "hash": "2c17b9f6a5ec87679b591027965caae8f41d04c3088148eac37679467445f256"
 }

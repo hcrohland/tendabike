@@ -1,9 +1,9 @@
 <script lang="ts">
   import { ButtonGroup, InputAddon, Select } from "flowbite-svelte";
   import DateTime from "../Widgets/DateTime.svelte";
-  import { localizePosition, types, type Position } from "../lib/types.svelte";
+  import { localizePosition, type Position } from "../lib/types.svelte";
   import { Part } from "../lib/part";
-  import { prev_attach_time } from "../lib/attachment";
+  import { prev_attach_time, att_at } from "../lib/attachment";
   import SelectPart from "../Widgets/SelectPart.svelte";
   import { m } from "../../paraglide/messages";
 
@@ -11,49 +11,45 @@
     part,
     time = $bindable(),
     gear = $bindable(),
-    hook = $bindable(),
     position = $bindable(),
   }: {
     part: Part;
     time: Date;
     gear?: number | undefined;
-    hook?: number | undefined;
     position?: Position | undefined;
   } = $props();
 
   let type = $derived(part.type());
 
+  // a single-slot type occupies exactly one slot: set it when the form
+  // opens
   // svelte-ignore state_referenced_locally
-  if (hook === undefined && type.hooks.length === 1) {
-    hook = type.hooks[0];
+  if (position === undefined && type.positions.length === 1) {
+    position = type.positions[0];
   }
+
+  // the gear already carries this type at a slot: prefill the slot from
+  // the gear's live row when the user has not chosen one
+  $effect(() => {
+    // flowbite's Select normalizes an unchosen binding to "" (the
+    // placeholder), so treat "" as unchosen too
+    if (gear == null || position) return;
+    let att = att_at(gear, part.what);
+    if (att) position = att.position;
+  });
 
   // the boundaries of this part's rows and the slot's rows; the walk
   // button disables at the oldest boundary instead of jumping to the
   // part's purchase date (the clock button restores a walkable state)
   function prevdate(time: Date) {
-    return prev_attach_time(time, part.id, gear, hook, part.what);
+    return prev_attach_time(time, part.id, gear, part.what, position);
   }
 </script>
 
 <div>
   <ButtonGroup>
     <InputAddon>{m.attachform_to()}</InputAddon>
-    {#if type.hooks.length > 1}
-      <Select
-        name="hook"
-        required
-        bind:value={hook}
-        placeholder={m.attachform_select_part()}
-        classes={{ select: "rounded-none" }}
-      >
-        {#each type.hooks as h}
-          <option value={h}>{types[h].localizedName()}</option>
-        {/each}
-      </Select>
-      <InputAddon>{m.attachform_of()}</InputAddon>
-    {/if}
-    {#if type.positions.length > 0}
+    {#if type.positions.length > 1}
       <Select
         name="position"
         required
@@ -62,11 +58,7 @@
         classes={{ select: "rounded-none" }}
       >
         {#each type.positions as p}
-          <option value={p}>
-            {hook != null
-              ? types[hook].labelWithPosition(p)
-              : localizePosition(p)}
-          </option>
+          <option value={p}>{localizePosition(p)}</option>
         {/each}
       </Select>
     {/if}

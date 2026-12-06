@@ -5,11 +5,10 @@
 
   interface Result {
     type: Type;
-    hook: number | undefined;
-    position: string | undefined;
+    position: Position | undefined;
   }
   interface Props {
-    onChange: (t: Type, h: number | undefined, p: Position | undefined) => void;
+    onChange: (t: Type, p: Position | undefined) => void;
     with_body?: boolean;
     classes?: Record<string, string>;
   }
@@ -22,33 +21,24 @@
 <Select
   required
   bind:value={result}
-  onchange={() =>
-    onChange(
-      result!.type,
-      result!.hook,
-      result!.position as Position | undefined,
-    )}
+  onchange={() => onChange(result!.type, result!.position)}
   placeholder={m.typeform_choose_part()}
   {...rest}
 >
   {#if with_body}
-    <option value={{ type: getCategory()!, hook: null, position: undefined }}>
+    <option value={{ type: getCategory()!, position: undefined }}>
       {m.typeform_body()}
     </option>
   {/if}
   {#each getCategory()!.subtypes() as type}
-    {#if type.positions.length > 0}
-      {#each type.positions as pos}
-        <option value={{ type, hook: type.hooks[0], position: pos }}>
-          {type.labelWithPosition(pos)}
-        </option>
-      {/each}
+    {#each type.positions as pos}
+      <option value={{ type, position: pos }}>
+        {type.labelWithPosition(pos)}
+      </option>
     {:else}
-      {#each type.hooks as hook}
-        <option value={{ type, hook, position: undefined }}>
-          {type.human_name(hook)}
-        </option>
-      {/each}
-    {/if}
+      <option value={{ type, position: undefined }}>
+        {type.localizedName()}
+      </option>
+    {/each}
   {/each}
 </Select>

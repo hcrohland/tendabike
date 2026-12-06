@@ -31,13 +31,12 @@ describe("PartCard", () => {
     name: string,
     attached = "2024-01-01T00:00:00Z",
     detached = "2999-01-01T00:00:00Z",
-    position?: Position,
+    position: Position = "front",
   ) {
     return new Attachment({
       part_id: partId,
       attached,
       gear,
-      hook: 1,
       position,
       detached,
       what: 10,
@@ -113,6 +112,51 @@ describe("PartCard", () => {
     fireEvent.click(showMore!);
     flushSync();
     expectSurface(container.querySelector(".opacity-70"), "primary");
+  });
+
+  it("shows the free-slot state for a detached latest row (no occupant name in the header)", () => {
+    const part = new Part(partData({ id: 7, name: "Wheel" }));
+    parts.setMap([part]);
+    usages.setMap([standardUsage()]);
+    const { container } = render(PartCard, {
+      attachments: [
+        att(7, 9, "Wheel", "2020-01-01T00:00:00Z", "2023-01-01T00:00:00Z"),
+      ],
+      type: types[10],
+      children: [],
+    });
+    // the header names no occupant: the free slot shows the history toggle
+    const name = container.querySelector("span.font-medium");
+    expect(name).toBeNull();
+    const showMore = container.querySelector("button.rounded-full");
+    expect(showMore).toBeTruthy();
+  });
+
+  it("lists the detached occupant in the free slot's history with period and usage", () => {
+    const part = new Part(partData({ id: 7, name: "Wheel" }));
+    parts.setMap([part]);
+    usages.setMap([standardUsage()]);
+    const { container } = render(PartCard, {
+      attachments: [
+        att(7, 9, "Wheel", "2020-01-01T00:00:00Z", "2023-01-01T00:00:00Z"),
+      ],
+      type: types[10],
+      children: [],
+    });
+    const showMore = container.querySelector("button.rounded-full");
+    expect(showMore).toBeTruthy();
+    fireEvent.click(showMore!);
+    flushSync();
+    const card = container.querySelector(".opacity-70");
+    expect(card).toBeTruthy();
+    const text = card!.textContent ?? "";
+    // the past occupant, with the period it sat on the gear
+    expect(text).toContain("Wheel");
+    expect(text).toContain("2020");
+    expect(text).toContain("2023");
+    // and its usage metrics (the standard usage's hour and energy chips)
+    expect(text).toContain("1:00");
+    expect(text).toContain("100");
   });
 
   it("renders the position in the type label for a positioned attachment", async () => {

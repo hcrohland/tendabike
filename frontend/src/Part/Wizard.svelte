@@ -1,6 +1,11 @@
 <script lang="ts">
   import { Input, ButtonGroup } from "flowbite-svelte";
-  import { types, Type, localizeGroupName } from "../lib/types.svelte";
+  import {
+    types,
+    Type,
+    localizeGroupName,
+    type Position,
+  } from "../lib/types.svelte";
   import { Attachment } from "../lib/attachment";
   import { type Map, filterValues } from "../lib/mapable.svelte";
   import Card from "../Widgets/Card.svelte";
@@ -61,14 +66,14 @@
     }, true);
   });
 
-  async function attachPart(part: Part | void, hook: number) {
+  async function attachPart(part: Part | void, position: Position) {
     if (!part) throw "Wizard: part create failed";
-    await part.attach(part.purchase, true, gear.id!, hook);
+    await part.attach(part.purchase, true, gear.id!, position);
   }
 
-  async function installPart(newpart: Part, hook: number) {
+  async function installPart(newpart: Part, position: Position) {
     disabled = true;
-    await newpart.create().then((p) => attachPart(p, hook));
+    await newpart.create().then((p) => attachPart(p, position));
   }
 
   function setGroup(g: Group) {
@@ -82,8 +87,12 @@
     p.model = g.model;
     g.types.forEach((t) => {
       p.what = t.id;
-      t.hooks.forEach((h) => {
-        installPart(p, h);
+      // every registry type declares its slots; the fallback is the single
+      // slot
+      const slots: Position[] =
+        t.positions.length > 0 ? t.positions : ["single"];
+      slots.forEach((pos) => {
+        installPart(p, pos);
       });
     });
   }

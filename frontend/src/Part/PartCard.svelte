@@ -6,6 +6,7 @@
   import ShowMore from "../Widgets/ShowMore.svelte";
   import UsageChips from "../Usage/UsageChips.svelte";
   import type { Attachment } from "../lib/attachment";
+  import type { TreeNode } from "../lib/assembly";
   import { parts } from "../lib/part";
   import { Type } from "../lib/types.svelte";
   import { usages } from "../lib/usage";
@@ -18,13 +19,6 @@
   import ServiceBadge from "../Widgets/ServiceBadge.svelte";
   import PartCard from "./PartCard.svelte";
   import * as m from "../../paraglide/messages";
-
-  type TreeNode = {
-    attachments: Attachment[];
-    type: Type;
-    position?: string;
-    children: TreeNode[];
-  };
 
   let {
     attachments = $bindable([]),
@@ -62,9 +56,7 @@
     <div class="flex items-center justify-between gap-1 sm:gap-2">
       <div class="flex items-center gap-1 sm:gap-2 p-1 sm:p-2 min-w-0">
         <span class="text-xs uppercase tb-text-muted shrink-0 truncate">
-          {att.position
-            ? type.labelWithPosition(att.position)
-            : type.localizedName()}
+          {type.labelWithPosition(att.position)}
         </span>
         {#if att.isAttached()}
           <span class="font-medium text-sm whitespace-nowrap">
@@ -80,8 +72,12 @@
             {att.fmtTime()}
           </span>
           <ServiceBadge due={due_list?.days} />
+        {:else}
+          <!-- the slot is free: the history toggle names the past occupants
+               in the expansion, not in the header -->
+          <ShowMore bind:show_more title={m.partcard_history()} />
         {/if}
-        {#if attachments.length > 1 || (part && usages[part.usage].count != usages[att.usage].count)}
+        {#if att.isAttached() && (attachments.length > 1 || (part && usages[part.usage].count != usages[att.usage].count))}
           <ShowMore bind:show_more title={m.partcard_history()} />
         {/if}
       </div>

@@ -1,7 +1,11 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
+ * deliberately loose wire-shape objects feeding the class constructors.
+ * `any` keeps the builders flexible without forcing every caller to cast. */
 import { fireEvent, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Part, parts } from "../lib/part";
+import { attachments } from "../lib/attachment";
 import { usages } from "../lib/usage";
 import {
   expectFill,
@@ -16,6 +20,7 @@ describe("SpareType", () => {
   beforeEach(() => {
     parts.setMap([]);
     usages.setMap([]);
+    attachments.setMap([]);
   });
 
   const type = new Type({

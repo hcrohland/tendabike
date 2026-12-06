@@ -17,7 +17,7 @@ use std::collections::HashMap;
 
 use super::*;
 use crate::{
-    ServicePlan,
+    Position, ServicePlan,
     test_support::{MockStore, fixtures, mock_session, only_tombstone, part_type_ids, sole_live},
 };
 
@@ -87,15 +87,13 @@ fn att(
     part: PartId,
     attached: OffsetDateTime,
     gear: PartId,
-    hook: PartTypeId,
     detached: OffsetDateTime,
 ) -> Attachment {
     Attachment {
         part_id: part,
         attached,
         gear,
-        hook,
-        position: None,
+        position: Position::Single,
         detached,
         usage: UsageId::new(),
     }
@@ -127,7 +125,6 @@ fn plan_row(id: ServicePlanId, part: PartId) -> ServicePlan {
         id,
         part: Some(part),
         what: CHAIN,
-        hook: None,
         position: None,
         name: "Plan".to_string(),
         days: None,
@@ -1098,7 +1095,6 @@ async fn service_create_on_subpart_aggregates_prepopulated_activities_during_att
         chain,
         time::macros::datetime!(2023-01-01 00:00 UTC),
         bike,
-        BIKE,
         MAX_TIME,
     );
     let acts = vec![
