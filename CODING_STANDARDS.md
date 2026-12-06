@@ -16,6 +16,10 @@ Comments describe what the code **does**, not what **changed**. The commit messa
 
 Reuse an existing message that already expresses the same text rather than adding a duplicate. The shared `action_*` labels (`action_delete`, `action_close`, …) cover most buttons and are the first place to look; a new message is for genuinely new phrasing, not a rewording of a string the app already has.
 
+## Rendered output
+
+A behaviour-preserving change moves no pixels. When a diff touches a surface the user reads (a label, a row, a card, a page), any rendered difference must trace to an intended change. The test: run the changed composition rule against the data it composes — if the rendered output changes and the ticket does not intend it, flag it. A difference the implementer calls "a data artifact" is a difference.
+
 ## One file per module name
 
 A frontend lib module must not exist in both `<name>.ts` and `<name>.svelte.ts` forms. One file per module name: if a module uses `$state`, it is a single `.svelte.ts` file; if it does not, it is a single `.ts` file.
@@ -35,6 +39,10 @@ A struct field that carries a domain ID is typed as the newtype (`StravaId`, `Us
 ## Test guides
 
 Each crate's test guide (`backend/docs/tests/<crate>.md`) is the navigation surface for its test infrastructure. When a test double, fixture, or seam is added, renamed, or removed, update the guide in the same commit — a guide pointing at a double that no longer exists is a broken pointer.
+
+## Fixture shapes
+
+A hand-built fixture row (an attachment, a part, a plan) is a claim that the domain can produce that shape. When the fixture's shape is load-bearing for the behaviour under test, ground it in the domain's write path — its tests, the store's writes, the ADR — before encoding it. A test that passes on a row the domain can never write encodes a hypothesis as fact, and the next reader takes the comment at face value.
 
 ## Public surface
 
@@ -59,3 +67,7 @@ Flag designs that are more specific than their weakest consumer requires. The se
 - A mock that implements traits the code under test never calls is over-broad; narrow it to what's exercised.
 
 The test: could a second consumer (a new provider, a new test module) use this shape unchanged? If not, the shape is carrying case-specific weight that belongs elsewhere.
+
+## Shared helpers
+
+A change to a helper several surfaces read (a label, a predicate, a formatter) must account for every consumer: a changed gating condition carries a test per branch, and the diff shows the consumers were checked, not just the surface that prompted the change.
