@@ -13,7 +13,7 @@ The unit tests are pure (no database, no network), colocated in each module's `#
 
 `tb_sqlx`'s `store_seam.rs` owns **store I/O and nothing else** (issue #406): the SQL clauses, the adapter mappings, the entity roundtrips, and the scratch canary — the store-level facts, verified on real Postgres. It loads the standard prepopulated fixture — the same snapshot the `tb_domain` in-memory suite runs against — into a real Postgres scratch database it manages itself, and drives representative store paths through the live `SqlxConn` adapter (the Postgres adapter itself is the boundary under test; the domain logic runs for real over it), asserting the store-level outcome (the PK violation → `DatabaseFailure`, the `RowNotFound` → `NotFound`, the `ORDER BY`, the `start >=` / `< end` range boundary, the `Db*` → domain roundtrip). It does **not** re-assert the domain-level results — those are owned by the in-memory `tb_domain` suite (see [`domain.md`](domain.md)). The contract — one store-level fact per path, with the Postgres behavior as the source of truth — is recorded in [`docs/agents/domain-flow.md`](../../../docs/agents/domain-flow.md) ("The store seam").
 
-- **Ignored by default, run explicitly.** Every test carries `#[ignore]`, so a plain workspace run reports the whole suite ignored, executes none of it, and stays green without a database. The suite runs with `--include-ignored` (the `--` matters: it's a libtest flag, not a cargo flag).
+- **Ignored by default, run explicitly.** Every test carries `#[ignore]`, so a plain workspace run reports the whole suite ignored, executes none of it, and stays green without a database. The suite runs with `-- --ignored` (the `--` matters: it's a libtest flag, not a cargo flag).
 - **Fail loud, never skip.** Whenever the suite cannot run it fails instead of skipping: with no `SCRATCH_DATABASE_URL` (after the `.env` fallback) every test fails with the no-URL message, and with the URL set but the scratch database un-preparable (setup, pool, or transaction) every test fails with the one root-cause message naming the step. A test that verified nothing never passes. `database_is_reachable` is the named canary: it additionally bounds the one-time setup with a 10s guard, so a blackholed endpoint fails in seconds.
 - **Scratch lifecycle.** On first use the suite force-drops any database a previous run left behind, creates a fresh one, runs the migrations through the same `DbPool::new` the app uses, and seeds the fixture; it drops nothing at the end of a run, so every run — including a rerun after a failure — starts from the same clean slate. The URL names the scratch database, and its user needs createdb rights on that server.
 - **Determinism.** All tests run serialized against one freshly created scratch database: a one-time seed loads the fixture into it (committed once; the database is empty by construction, so no truncate is needed), then each test opens its own transaction with the sequences reset just past the fixture ids and rolls back (`concurrent_first_logins_produce_exactly_one_admin` is the one exception: it commits), so every test starts from exactly the prepopulated state.
@@ -21,7 +21,7 @@ The unit tests are pure (no database, no network), colocated in each module's `#
 The suite never connects to `DATABASE_URL` or `DB_URL` — those variables point at the developer's working database, and the old `DATABASE_URL`-based design seeded it in place, destroying real data on a local run. It reads the two variables only to refuse a collision: a scratch URL that equals either fails the run instead of dropping real data. Run it locally from the repo root with the explicit flag. It reads `SCRATCH_DATABASE_URL` from the environment (set in the devcontainer, or `backend/sqlx/.env`) and fails with the no-URL message if unset:
 
 ```bash
-cargo test -q -p tb_sqlx --test store_seam -- --include-ignored
+cargo test -q -p tb_sqlx --test store_seam -- --ignored
 ```
 
 ## The executor-seam integration suite (`tests/executor_seam.rs`)
@@ -31,7 +31,7 @@ cargo test -q -p tb_sqlx --test store_seam -- --include-ignored
 - **What it mocks** — the **`Session`** is stubbed (a canned `MockSession`), and **Strava** is stubbed behind the `CANNED_STRAVA` offline seam for the onboarding gear-import path; the store itself is real Postgres.
 - **What it delegates to the seam** — the domain-level results are owned by the in-memory `tb_domain` suite (see [`domain.md`](domain.md)), and the frame-push / orchestration logic is owned by `tb_exec` (see [`exec.md`](exec.md)); this suite asserts only the store-level outcome on the live pool, never re-asserting a domain frame/summary result.
 
-- **Ignored by default, run explicitly.** Like the store-seam suite, every test carries `#[ignore]` and the suite runs with `--include-ignored` + a scratch Postgres URL.
+- **Ignored by default, run explicitly.** Like the store-seam suite, every test carries `#[ignore]` and the suite runs with `-- --ignored` + a scratch Postgres URL.
 - **Suffixed scratch database.** The suite works on a **suffixed** scratch database (`<scratch>_exec`), not the store-seam suite's: cargo runs test binaries in parallel, and each suite's one-time setup force-drops the database its URL names, so two suites on one URL would drop each other's database out from under the run. The lifecycle is otherwise shared through `tb_sqlx::scratch` (the same canary, the same one-time setup, the same lock).
 - **Per-test reset.** The executor loop **commits** its messages, so a committed row outlives the test; each test therefore starts from a truncated-and-re-seeded scratch database (`scratch::fresh_fixture`), the same state the unit tests see — unlike the store-seam suite, which rolls every test back.
 - **Fail loud, never skip.** Without `SCRATCH_DATABASE_URL` every test fails with the no-URL message, and a scratch database that cannot be prepared fails every test with the one root-cause string.
@@ -39,18 +39,18 @@ cargo test -q -p tb_sqlx --test store_seam -- --include-ignored
 - **Row-presence assertions race the loop.** The loop's probe processes and deletes queued rows. A test that asserts a row is present after a write must **barrier** the probe: enqueue a read behind the write on the same channel. The loop's `biased` `select!` polls the API branch first, so it takes the read and defers the probe, holding the row in place for the assertion. Await the read's oneshot before asserting.
 
 ```bash
-cargo test -q -p tb_sqlx --test executor_seam -- --include-ignored
+cargo test -q -p tb_sqlx --test executor_seam -- --ignored
 ```
 
 ## The db-populate integration suite (`tests/db_populate.rs`)
 
 `tb_sqlx`'s `db_populate.rs` owns the **`db-populate` prep step's contract on the live pool**: `snapshot::populate` (the library function the `db-populate` bin wraps) loads the canonical fixture into a wiped (reset) database — the dev workflow resets the database before populating, and a re-run over a populated database fails loudly on the duplicate inserts — leaving the dev user (id 1) readable with the provider row in place. It is an integration-test file rather than a test module in the bin: the crate's database-dependent tests all live in `tests/`, sharing the crate's scratch plumbing (`tb_sqlx::scratch`).
 
-- **Ignored by default, run explicitly.** Like the other suites, the test carries `#[ignore]` and the suite runs with `--include-ignored` + a scratch Postgres URL.
+- **Ignored by default, run explicitly.** Like the other suites, the test carries `#[ignore]` and the suite runs with `-- --ignored` + a scratch Postgres URL.
 - **Suffixed scratch database.** The suite works on a **suffixed** scratch database (`<scratch>_db_populate`): cargo runs test binaries in parallel, and each suite's one-time setup force-drops the database its URL names, so two suites on one URL would drop each other's database out from under the run. The lifecycle is shared through `tb_sqlx::scratch` (the same canary, the same one-time setup, the same lock).
 
 ```bash
-cargo test -q -p tb_sqlx --test db_populate -- --include-ignored
+cargo test -q -p tb_sqlx --test db_populate -- --ignored
 ```
 
 ## Gotchas
