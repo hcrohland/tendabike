@@ -13,11 +13,13 @@
 
   let partlink = $derived(plan?.part ? parts[plan.part].partLink() : "");
 
-  // a gear-level plan targets a subtype slot of the part (the plan's type
-  // differs from the part's own type); a part-specific plan names the part
-  // itself
+  // the label names the plan's type (with slot) when the plan targets a
+  // type, not the part itself: a generic plan (no part) across the gear,
+  // or a gear-level plan whose type differs from the part's own type; a
+  // part-specific plan names the part itself
   let gearLevel = $derived(
-    plan?.part != null && isGearLevel(plan, parts[plan.part]),
+    plan?.what != 0 &&
+      (plan?.part == null || isGearLevel(plan, parts[plan.part])),
   );
 </script>
 
