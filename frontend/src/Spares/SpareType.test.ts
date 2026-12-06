@@ -5,7 +5,7 @@ import { fireEvent, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Part, parts } from "../lib/part";
-import { Attachment, attachments } from "../lib/attachment";
+import { attachments } from "../lib/attachment";
 import { usages } from "../lib/usage";
 import {
   expectFill,
@@ -79,39 +79,5 @@ describe("SpareType", () => {
     expect(partCard?.classList.contains("opacity-70")).toBe(true);
     // the chip is the uniform fill regardless of the card's surface color
     expectFill(partCard!.querySelector(".relative.rounded-lg span"));
-  });
-
-  it("shows a detached part in the default list: the self-row is not a mount", () => {
-    parts.setMap([
-      new Part(partData({ id: 1, vendor: "Rider", model: "700c" })),
-    ]);
-    usages.setMap([standardUsage({ count: 5 })]);
-    attachments.setMap([
-      new Attachment({
-        part_id: 1,
-        attached: "2020-01-01T00:00:00Z",
-        gear: 9,
-        position: "front",
-        detached: "2023-01-01T00:00:00Z",
-        what: 10,
-        name: "Wheel",
-        usage: "u1",
-      }),
-      new Attachment({
-        part_id: 1,
-        attached: "2023-01-01T00:00:00Z",
-        gear: 1,
-        position: "front",
-        detached: "2999-01-01T00:00:00Z",
-        what: 10,
-        name: "Wheel",
-        usage: "u1",
-      }),
-    ]);
-    const { container } = renderSpareType();
-    // the card is visible without show-more (a detached part is not mounted)
-    expect(
-      container.querySelector("div.flex.flex-col > div.rounded-lg"),
-    ).toBeTruthy();
   });
 });

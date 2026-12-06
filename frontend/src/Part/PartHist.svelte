@@ -26,7 +26,7 @@
   <div class="rounded-lg border tb-surface-secondary p-3">
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        {#if parts[att.gear] && att.gear !== id}
+        {#if parts[att.gear]}
           <span class="font-medium text-sm">
             <PartLink part={parts[att.gear]} />
           </span>
@@ -40,7 +40,7 @@
           <span class="text-sm tb-text-muted">{m.parthist_na()}</span>
         {/if}
       </div>
-      {#if parts[att.gear] && att.gear !== id}
+      {#if parts[att.gear]}
         <div class="shrink-0">
           <Menu>
             <DropdownItem onclick={() => deleteAttachment(att)}>
