@@ -11,8 +11,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "name": "Bike",
       "firstname": "Tenda",
       "avatar": null,
-      "is_admin": false,
-      "onboarding_status": "completed"
+      "is_admin": false
     }
   ],
   "parts": [
@@ -26,7 +25,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2022-11-14T22:00:00Z",
       "last_used": "2023-05-19T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9043-7133-912c-44c7ee1ed823",
+      "usage": "01a25254-bf82-71ff-9367-7ed0662aaccd",
       "source": null,
       "shop": null
     },
@@ -40,7 +39,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9044-70d7-85de-e322c0c8c660",
+      "usage": "01a25254-bf83-76bd-850d-6892ed6205b3",
       "source": null,
       "shop": null
     },
@@ -54,7 +53,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9044-70d7-85de-e32343de9994",
+      "usage": "01a25254-bf83-76bd-850d-68932534a0c4",
       "source": null,
       "shop": null
     },
@@ -68,7 +67,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9044-70d7-85de-e324bcf927fb",
+      "usage": "01a25254-bf83-76bd-850d-6894531ad2ad",
       "source": null,
       "shop": null
     },
@@ -82,7 +81,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9044-70d7-85de-e325b8bee0d4",
+      "usage": "01a25254-bf83-76bd-850d-689541d73b9e",
       "source": null,
       "shop": null
     },
@@ -96,7 +95,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9044-70d7-85de-e3267cfb3b57",
+      "usage": "01a25254-bf83-76bd-850d-6896352f10fc",
       "source": null,
       "shop": null
     },
@@ -110,7 +109,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2022-11-14T22:00:00Z",
       "last_used": "2022-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-904f-7122-b009-dcb8b6ae5252",
+      "usage": "01a25254-bf8f-7720-9dfa-1e1160ddd222",
       "source": null,
       "shop": null
     },
@@ -124,7 +123,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-904f-7122-b009-dcb9d2ea2107",
+      "usage": "01a25254-bf8f-7720-9dfa-1e121a1a602f",
       "source": null,
       "shop": null
     },
@@ -138,7 +137,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-904f-7122-b009-dcba27e10ff0",
+      "usage": "01a25254-bf8f-7720-9dfa-1e133cb91eda",
       "source": null,
       "shop": null
     },
@@ -152,7 +151,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9050-75a1-ac23-3bbdc14da567",
+      "usage": "01a25254-bf8f-7720-9dfa-1e149b92947f",
       "source": null,
       "shop": null
     },
@@ -166,7 +165,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9050-75a1-ac23-3bbed5967a6b",
+      "usage": "01a25254-bf8f-7720-9dfa-1e15f91b5a18",
       "source": null,
       "shop": null
     },
@@ -180,7 +179,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-9050-75a1-ac23-3bbf475b26c4",
+      "usage": "01a25254-bf8f-7720-9dfa-1e16ca5d94f5",
       "source": null,
       "shop": null
     },
@@ -194,7 +193,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905a-7408-80b5-55ad9802f16b",
+      "usage": "01a25254-bf9a-7579-8ba3-4a995618d67f",
       "source": null,
       "shop": null
     },
@@ -208,7 +207,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905a-7408-80b5-55ae0bcb91bc",
+      "usage": "01a25254-bf9b-757a-b985-2bc7145c2d8d",
       "source": null,
       "shop": null
     },
@@ -222,7 +221,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905b-7087-b2e0-5dd9b3b41974",
+      "usage": "01a25254-bf9b-757a-b985-2bc83e3b5df9",
       "source": null,
       "shop": null
     },
@@ -236,7 +235,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905b-7087-b2e0-5ddaf4569f03",
+      "usage": "01a25254-bf9b-757a-b985-2bc9b273af60",
       "source": null,
       "shop": null
     },
@@ -250,7 +249,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905b-7087-b2e0-5ddb08229ee3",
+      "usage": "01a25254-bf9b-757a-b985-2bca2a0ee2e8",
       "source": null,
       "shop": null
     },
@@ -264,7 +263,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905d-7548-82e1-a2631ac283ab",
+      "usage": "01a25254-bf9d-7738-ab38-ea652cc099de",
       "source": null,
       "shop": null
     },
@@ -278,7 +277,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905d-7548-82e1-a2649f73f988",
+      "usage": "01a25254-bf9d-7738-ab38-ea66bda45163",
       "source": null,
       "shop": null
     },
@@ -292,7 +291,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905d-7548-82e1-a2653d664612",
+      "usage": "01a25254-bf9d-7738-ab38-ea67816ce5f7",
       "source": null,
       "shop": null
     },
@@ -306,7 +305,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905d-7548-82e1-a266186e836e",
+      "usage": "01a25254-bf9d-7738-ab38-ea68877a881d",
       "source": null,
       "shop": null
     },
@@ -320,7 +319,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905d-7548-82e1-a267e29b3dac",
+      "usage": "01a25254-bf9e-74ef-9a1a-78079ea13522",
       "source": null,
       "shop": null
     },
@@ -334,7 +333,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-01-01T00:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905e-7172-b354-1a693b6d276e",
+      "usage": "01a25254-bf9e-74ef-9a1a-78080045f5d4",
       "source": null,
       "shop": null
     },
@@ -348,7 +347,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905e-7172-b354-1a6a75373656",
+      "usage": "01a25254-bf9e-74ef-9a1a-7809b4d1f3e8",
       "source": null,
       "shop": null
     },
@@ -362,7 +361,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "purchase": "2023-11-14T22:00:00Z",
       "last_used": "2023-11-14T22:00:00Z",
       "disposed_at": null,
-      "usage": "01a2457e-905e-7172-b354-1a6b970a3f55",
+      "usage": "01a25254-bf9e-74ef-9a1a-780ae549dee2",
       "source": null,
       "shop": null
     }
@@ -374,7 +373,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9046-706a-aed3-e50c16dc5ecc"
+      "usage": "01a25254-bf86-7547-ab09-f8ef94d1052b"
     },
     {
       "part_id": 3,
@@ -382,7 +381,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "rear",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-904a-71d5-b9da-36db3b89e02a"
+      "usage": "01a25254-bf89-7047-ac92-bf65d171220e"
     },
     {
       "part_id": 4,
@@ -390,7 +389,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "single",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-904b-77f1-af12-9ffa8f1b836f"
+      "usage": "01a25254-bf8a-758c-b0f4-f69a7083e29f"
     },
     {
       "part_id": 5,
@@ -398,7 +397,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-904d-7380-837c-403a8f2dd3b5"
+      "usage": "01a25254-bf8c-73d3-bbd3-b153dcc53d33"
     },
     {
       "part_id": 6,
@@ -406,7 +405,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "rear",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-904e-767a-b1aa-13fddbaeecd6"
+      "usage": "01a25254-bf8e-77b5-a87b-1c010a2852e7"
     },
     {
       "part_id": 8,
@@ -414,7 +413,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 7,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9051-779a-baca-5f276fa93e92"
+      "usage": "01a25254-bf91-70a0-b3af-ee5c27856044"
     },
     {
       "part_id": 9,
@@ -422,7 +421,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 7,
       "position": "rear",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9053-77f8-a2e1-3161dce4b24d"
+      "usage": "01a25254-bf93-7183-b56a-e48d8c8c97b2"
     },
     {
       "part_id": 10,
@@ -430,7 +429,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 7,
       "position": "single",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9055-77a8-a500-e115b4147e7c"
+      "usage": "01a25254-bf95-7021-9d44-45743b4dcd25"
     },
     {
       "part_id": 11,
@@ -438,7 +437,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 7,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9057-745f-936a-0fce190c153e"
+      "usage": "01a25254-bf97-75ad-9c20-84e4e29b911e"
     },
     {
       "part_id": 12,
@@ -446,7 +445,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 7,
       "position": "rear",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9059-7786-8d20-2160603f9eac"
+      "usage": "01a25254-bf9a-7579-8ba3-4a9889ea4ec5"
     },
     {
       "part_id": 17,
@@ -454,7 +453,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 16,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-905c-774f-83f5-5a8ec5e6e831"
+      "usage": "01a25254-bf9c-7222-93be-88137b176f5f"
     },
     {
       "part_id": 18,
@@ -462,7 +461,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-905f-7282-9a51-b45249f22e23"
+      "usage": "01a25254-bf9f-768a-bf0d-a6bc755888e9"
     },
     {
       "part_id": 19,
@@ -470,7 +469,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "rear",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9061-71e7-88af-5daaa949ad2a"
+      "usage": "01a25254-bfa1-7499-85ab-58db62ca7833"
     },
     {
       "part_id": 20,
@@ -478,7 +477,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9063-722b-a8d6-2e4327bb3f01"
+      "usage": "01a25254-bfa3-7156-bc14-c5f07773d127"
     },
     {
       "part_id": 21,
@@ -486,7 +485,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 1,
       "position": "rear",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9065-7398-ae72-fda8130aa9c0"
+      "usage": "01a25254-bfa5-73bb-935d-e98b5df69562"
     },
     {
       "part_id": 22,
@@ -494,7 +493,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 7,
       "position": "front",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9067-750a-bbcf-5aefb8e8d4d0"
+      "usage": "01a25254-bfa7-7147-806d-48828c75474c"
     },
     {
       "part_id": 23,
@@ -502,12 +501,12 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "gear": 7,
       "position": "rear",
       "detached": "9100-01-01T00:00:00Z",
-      "usage": "01a2457e-9069-7787-a75f-f88e038bc6f5"
+      "usage": "01a25254-bfaa-764d-a1fd-9849029d3765"
     }
   ],
   "usages": [
     {
-      "id": "01a2457e-9043-7133-912c-44c7ee1ed823",
+      "id": "01a25254-bf82-71ff-9367-7ed0662aaccd",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -516,7 +515,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9044-70d7-85de-e322c0c8c660",
+      "id": "01a25254-bf83-76bd-850d-6892ed6205b3",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -525,7 +524,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9044-70d7-85de-e32343de9994",
+      "id": "01a25254-bf83-76bd-850d-68932534a0c4",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -534,7 +533,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9044-70d7-85de-e324bcf927fb",
+      "id": "01a25254-bf83-76bd-850d-6894531ad2ad",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -543,7 +542,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9044-70d7-85de-e325b8bee0d4",
+      "id": "01a25254-bf83-76bd-850d-689541d73b9e",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -552,7 +551,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9044-70d7-85de-e3267cfb3b57",
+      "id": "01a25254-bf83-76bd-850d-6896352f10fc",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -561,7 +560,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9046-706a-aed3-e50c16dc5ecc",
+      "id": "01a25254-bf86-7547-ab09-f8ef94d1052b",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -570,7 +569,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-904a-71d5-b9da-36db3b89e02a",
+      "id": "01a25254-bf89-7047-ac92-bf65d171220e",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -579,7 +578,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-904b-77f1-af12-9ffa8f1b836f",
+      "id": "01a25254-bf8a-758c-b0f4-f69a7083e29f",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -588,7 +587,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-904d-7380-837c-403a8f2dd3b5",
+      "id": "01a25254-bf8c-73d3-bbd3-b153dcc53d33",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -597,7 +596,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-904e-767a-b1aa-13fddbaeecd6",
+      "id": "01a25254-bf8e-77b5-a87b-1c010a2852e7",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -606,7 +605,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-905d-7548-82e1-a2631ac283ab",
+      "id": "01a25254-bf9d-7738-ab38-ea652cc099de",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -615,7 +614,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-905d-7548-82e1-a2649f73f988",
+      "id": "01a25254-bf9d-7738-ab38-ea66bda45163",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -624,7 +623,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-905d-7548-82e1-a2653d664612",
+      "id": "01a25254-bf9d-7738-ab38-ea67816ce5f7",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -633,7 +632,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-905d-7548-82e1-a266186e836e",
+      "id": "01a25254-bf9d-7738-ab38-ea68877a881d",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -642,7 +641,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-905f-7282-9a51-b45249f22e23",
+      "id": "01a25254-bf9f-768a-bf0d-a6bc755888e9",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -651,7 +650,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9061-71e7-88af-5daaa949ad2a",
+      "id": "01a25254-bfa1-7499-85ab-58db62ca7833",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -660,7 +659,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9063-722b-a8d6-2e4327bb3f01",
+      "id": "01a25254-bfa3-7156-bc14-c5f07773d127",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -669,7 +668,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-9065-7398-ae72-fda8130aa9c0",
+      "id": "01a25254-bfa5-73bb-935d-e98b5df69562",
       "time": 8025,
       "distance": 125000,
       "climb": 1100,
@@ -678,7 +677,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 3
     },
     {
-      "id": "01a2457e-908c-7118-a7ae-9dbedc83ce0a",
+      "id": "01a25254-bfce-767b-8630-aa51979269db",
       "time": 0,
       "distance": 0,
       "climb": 0,
@@ -687,7 +686,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "count": 0
     },
     {
-      "id": "01a2457e-908d-775e-924d-1a7f61440c2a",
+      "id": "01a25254-bfcf-74c1-bb4c-a775e05f2598",
       "time": 0,
       "distance": 0,
       "climb": 0,
@@ -748,7 +747,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
   ],
   "plans": [
     {
-      "id": "01a2457e-908b-724b-a59d-686710e0c3e5",
+      "id": "01a25254-bfcd-70cd-b0c3-220617bdfa8c",
       "part": 4,
       "what": 4,
       "position": null,
@@ -764,7 +763,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "snoozes": {}
     },
     {
-      "id": "01a2457e-908c-7118-a7ae-9dba06e7a1b9",
+      "id": "01a25254-bfcd-70cd-b0c3-22075d947e96",
       "part": 5,
       "what": 3,
       "position": null,
@@ -780,7 +779,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "snoozes": {}
     },
     {
-      "id": "01a2457e-908c-7118-a7ae-9dbba0ef454d",
+      "id": "01a25254-bfcd-70cd-b0c3-2208cc59d836",
       "part": 20,
       "what": 6,
       "position": "front",
@@ -796,7 +795,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "snoozes": {}
     },
     {
-      "id": "01a2457e-908c-7118-a7ae-9dbc27ac4964",
+      "id": "01a25254-bfce-767b-8630-aa4f7a3dbdd4",
       "part": null,
       "what": 4,
       "position": null,
@@ -812,7 +811,7 @@ pub const SNAPSHOT_JSON: &str = r#"{
       "snoozes": {}
     },
     {
-      "id": "01a2457e-908c-7118-a7ae-9dbd57b02453",
+      "id": "01a25254-bfce-767b-8630-aa509ec5b14d",
       "part": 6,
       "what": 3,
       "position": null,
@@ -832,29 +831,29 @@ pub const SNAPSHOT_JSON: &str = r#"{
   ],
   "services": [
     {
-      "id": "01a2457e-908d-775e-924d-1a7e43bd3053",
+      "id": "01a25254-bfce-767b-8630-aa525f2d0a81",
       "part_id": 4,
       "time": "2023-04-18T22:13:20Z",
       "redone": "9100-01-01T00:00:00Z",
       "name": "Chain Service",
       "notes": "Replaced the chain",
-      "usage": "01a2457e-908c-7118-a7ae-9dbedc83ce0a",
+      "usage": "01a25254-bfce-767b-8630-aa51979269db",
       "successor": null,
       "plans": [
-        "01a2457e-908b-724b-a59d-686710e0c3e5"
+        "01a25254-bfcd-70cd-b0c3-220617bdfa8c"
       ]
     },
     {
-      "id": "01a2457e-908d-775e-924d-1a803fc42323",
+      "id": "01a25254-bfcf-74c1-bb4c-a776c076e280",
       "part_id": 4,
       "time": "2023-03-19T22:13:20Z",
       "redone": "9100-01-01T00:00:00Z",
       "name": "Chain Service",
       "notes": "Replaced the chain",
-      "usage": "01a2457e-908d-775e-924d-1a7f61440c2a",
-      "successor": "01a2457e-908d-775e-924d-1a7e43bd3053",
+      "usage": "01a25254-bfcf-74c1-bb4c-a775e05f2598",
+      "successor": "01a25254-bfce-767b-8630-aa525f2d0a81",
       "plans": [
-        "01a2457e-908b-724b-a59d-686710e0c3e5"
+        "01a25254-bfcd-70cd-b0c3-220617bdfa8c"
       ]
     }
   ],

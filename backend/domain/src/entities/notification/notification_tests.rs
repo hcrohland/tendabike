@@ -361,7 +361,6 @@ async fn get_summary_includes_notifications() -> crate::TbResult<()> {
             firstname: "Test".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: crate::OnboardingStatus::Completed,
         })
     });
     store.expect_activity_get_all().returning(|_| Ok(vec![]));

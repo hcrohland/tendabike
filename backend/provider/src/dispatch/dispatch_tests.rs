@@ -1086,7 +1086,6 @@ async fn all_stats_lists_users_of_both_providers() -> TbResult<()> {
             firstname: "f".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: crate::facade::OnboardingStatus::default(),
         }))
     });
 
@@ -1140,7 +1139,6 @@ async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
             firstname: "f".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: crate::facade::OnboardingStatus::default(),
         }))
     });
 

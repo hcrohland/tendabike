@@ -14,7 +14,7 @@ use oauth2::AccessToken;
 use super::{IcuId, IcuUser};
 use time::OffsetDateTime;
 
-use crate::facade::{OnboardingStatus, Part, PartId, PartTypeId, UsageId, User, UserId};
+use crate::facade::{Part, PartId, PartTypeId, UsageId, User, UserId};
 
 /// Builds an [`IcuUser`] for tests.
 pub fn icu_user(tbid: UserId, icuathlete: &str, enabled: bool) -> IcuUser {
@@ -35,7 +35,6 @@ pub fn user(id: UserId) -> User {
         firstname: "Test".to_string(),
         avatar: None,
         is_admin: false,
-        onboarding_status: OnboardingStatus::Completed,
     }
 }
 

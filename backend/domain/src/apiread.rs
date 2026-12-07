@@ -53,8 +53,8 @@
 
 use crate::{
     Activity, ActivityId, Part, PartId, PartNote, PartNoteId, PartTypeId, Session, Shop, ShopId,
-    ShopSubscription, ShopSubscriptionWithDetails, Store, SubscriptionId, TbResult, User,
-    UserPublic, UserState,
+    ShopSubscription, ShopSubscriptionWithDetails, Store, SubscriptionId, TbResult, UserPublic,
+    UserState,
 };
 use std::collections::HashSet;
 
@@ -75,12 +75,6 @@ pub enum ApiRead {
     /// routes project `User`, `Summary`, and the export composite from the
     /// one message.
     User,
-
-    /// The light user-record read: just the [`User`] row, no `Summary`
-    /// computation. Used by the onboarding read-backs (the webhook's
-    /// `trigger_initial_sync` / `postpone_initial_sync`) which need only
-    /// the updated record in their 200 body.
-    UserRecord,
 
     // --- activity (`/api/activ`) ---
     /// `GET /activ/{id}`.
@@ -129,8 +123,6 @@ pub enum ReadOutcome {
     /// carries a full `Summary` (nine id-keyed maps), and the enum is an
     /// owned channel message — one allocation keeps the other payloads small.
     User(Box<UserState>),
-    /// `ApiRead::UserRecord`: the bare user row (no `Summary`).
-    UserRecord(User),
     /// `ApiRead::Activity`.
     Activity(Activity),
     /// `ApiRead::Part`.
@@ -188,12 +180,6 @@ pub async fn read(
             let state = session.user_id().read(session.shop(), store).await?;
             Ok(ReadOutcome::User(Box::new(state)))
         }
-        // The light record-only read: just the `User` row, no `Summary`.
-        ApiRead::UserRecord => {
-            let user = session.user_id().record(store).await?;
-            Ok(ReadOutcome::UserRecord(user))
-        }
-
         // --- activity ---
         // The op checks authorization (the handler's `read` call).
         ApiRead::Activity(id) => Ok(ReadOutcome::Activity(id.read(session, store).await?)),

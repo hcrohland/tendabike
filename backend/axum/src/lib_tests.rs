@@ -29,11 +29,10 @@ use http_body_util::BodyExt;
 use tower_sessions::{MemoryStore, Session, SessionManagerLayer};
 
 use tb_domain::{
-    ActTypeId, Activity, ActivityId, ApiRead, DescendReport, Error, OnboardingStatus, Part, PartId,
-    PartNote, PartNoteId, PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession,
-    Shop, ShopId, ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId,
-    SubscriptionStatus, Summary, TbResult, UsageId, User, UserId, UserPublic, UserState,
-    WriteOutcome,
+    ActTypeId, Activity, ActivityId, ApiRead, DescendReport, Error, Part, PartId, PartNote,
+    PartNoteId, PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession, Shop, ShopId,
+    ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId, SubscriptionStatus, Summary,
+    TbResult, UsageId, User, UserId, UserPublic, UserState, WriteOutcome,
 };
 use tb_exec::{ExecutorStatus, MockServiceApi, ServiceApi};
 use tb_provider::{MockProviderService, Provider, ProviderService};
@@ -282,7 +281,6 @@ fn user() -> User {
         firstname: "Test".to_string(),
         avatar: None,
         is_admin: false,
-        onboarding_status: OnboardingStatus::Pending,
     }
 }
 
@@ -1014,7 +1012,7 @@ async fn get_user_returns_200_and_userstate_body() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         String::from_utf8_lossy(&body),
-        r#"{"user":{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"onboarding_status":"pending","provider":"strava"},"summary":{"activities":{},"parts":{},"attachments":{},"usages":{},"services":{},"plans":{},"part_notes":{},"shops":{},"users":{},"notifications":{}}}"#
+        r#"{"user":{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"provider":"strava"},"summary":{"activities":{},"parts":{},"attachments":{},"usages":{},"services":{},"plans":{},"part_notes":{},"shops":{},"users":{},"notifications":{}}}"#
     );
 }
 
@@ -1068,7 +1066,7 @@ async fn get_user_export_returns_200_and_export_body() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         String::from_utf8_lossy(&body),
-        r#"{"user":{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"onboarding_status":"pending"},"parts":[],"attachments":[],"services":[],"plans":[],"usages":[],"activities":[],"shops":[]}"#
+        r#"{"user":{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false},"parts":[],"attachments":[],"services":[],"plans":[],"usages":[],"activities":[],"shops":[]}"#
     );
 }
 
@@ -1092,7 +1090,7 @@ async fn summary_returns_200_and_summary_body() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         String::from_utf8_lossy(&body),
-        r#"{"user":{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"onboarding_status":"pending","provider":"strava"},"summary":{"activities":{},"parts":{},"attachments":{},"usages":{},"services":{},"plans":{},"part_notes":{},"shops":{},"users":{},"notifications":{}}}"#
+        r#"{"user":{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"provider":"strava"},"summary":{"activities":{},"parts":{},"attachments":{},"usages":{},"services":{},"plans":{},"part_notes":{},"shops":{},"users":{},"notifications":{}}}"#
     );
 }
 

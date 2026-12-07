@@ -30,8 +30,8 @@
 //!
 //! The **unified lane** ([`UnifiedLane`], ADR-0014) is the seam's single
 //! impl: it wraps the two per-provider lanes (one per provider marker) and
-//! implements `probe`/`process`/`import_gear`/`queue_sync` by
-//! doing the [`provider_of`](crate::provider_of) lookup + a typed switch on
+//! implements `probe`/`process` by doing the
+//! [`provider_of`](crate::provider_of) lookup + a typed switch on
 //! the [`Provider`](crate::Provider) enum, delegating to the appropriate
 //! per-provider lane. Its event type is the [`UnifiedEvent`] enum (one
 //! variant per provider), consumed opaquely by the loop. A third provider
@@ -47,7 +47,7 @@
 
 use crate::ProviderSpec;
 use crate::driver::Provider;
-use crate::facade::{Error, PartId, Summary, TbResult, UserId};
+use crate::facade::{Error, Summary, UserId};
 use crate::store::Store;
 
 use crate::EntityFacade;
@@ -84,8 +84,7 @@ pub enum UnifiedEvent {
 
 /// The unified provider lane (ADR-0014): the [`ProviderLane`] impl the
 /// executor loop runs in production. It wraps the two per-provider lanes
-/// (one per provider marker) and implements `probe`/`process`/
-/// `import_gear`/`queue_sync` by doing the
+/// (one per provider marker) and implements `probe`/`process` by doing the
 /// [`provider_of`](crate::provider_of) lookup + a typed switch on the
 /// [`Provider`](crate::Provider) enum, delegating to the appropriate
 /// per-provider lane. It is the seam's single impl (ADR-0014); a third
@@ -192,28 +191,6 @@ where
             crate::Provider::Icu => self.icu_lane.process(user_id, store).await,
         }
     }
-
-    /// Import the user's gear (bikes + shoes) from the provider (the
-    /// onboarding's first step, spec #829): resolve the user's provider and
-    /// delegate to the user's own per-provider lane.
-    async fn import_gear(&self, user_id: UserId, store: &mut S) -> TbResult<Vec<PartId>> {
-        let provider = crate::provider_of(store, user_id).await?;
-        match provider {
-            crate::Provider::Strava => self.strava_lane.import_gear(user_id, store).await,
-            crate::Provider::Icu => self.icu_lane.import_gear(user_id, store).await,
-        }
-    }
-
-    /// Queue the activity sync on the provider's event queue (the
-    /// onboarding's second step, spec #829): resolve the user's provider and
-    /// delegate to the user's own per-provider lane.
-    async fn queue_sync(&self, user_id: UserId, time: i64, store: &mut S) -> TbResult<()> {
-        let provider = crate::provider_of(store, user_id).await?;
-        match provider {
-            crate::Provider::Strava => self.strava_lane.queue_sync(user_id, time, store).await,
-            crate::Provider::Icu => self.icu_lane.queue_sync(user_id, time, store).await,
-        }
-    }
 }
 
 /// The production alias for the unified lane: concrete over the concrete
@@ -264,20 +241,5 @@ where
             return None;
         }
         P::Driver::process(user_id, &self.facade, store).await.ok()
-    }
-
-    /// The onboarding's first step (spec #829): import the user's gear
-    /// (bikes + shoes) from the provider, returning the created part ids.
-    /// Drives the marker's [`Driver`](ProviderSpec::Driver) driver's
-    /// `import_gear` method.
-    async fn import_gear(&self, user_id: UserId, store: &mut S) -> TbResult<Vec<PartId>> {
-        P::Driver::import_gear(user_id, &self.facade, store).await
-    }
-
-    /// The onboarding's second step (spec #829): queue the activity sync on
-    /// the user's provider queue. Drives the marker's
-    /// [`Driver`](ProviderSpec::Driver) driver's `insert_sync` method.
-    async fn queue_sync(&self, user_id: UserId, time: i64, store: &mut S) -> TbResult<()> {
-        P::Driver::insert_sync(user_id, time, store).await
     }
 }

@@ -17,8 +17,8 @@ use std::time::Duration;
 use std::collections::HashMap;
 
 use tb_domain::{
-    ActTypeId, Activity, ActivityId, ActivityStore, AttachmentStore, MAX_TIME, OnboardingStatus,
-    Part, PartId, PartStore, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId,
+    ActTypeId, Activity, ActivityId, ActivityStore, AttachmentStore, MAX_TIME, Part, PartId,
+    PartStore, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId,
     ServicePlanStore, ServiceStore, Session, Usage, UsageId, UsageStore, UserId, UserStore,
     attach_assembly,
 };
@@ -186,13 +186,17 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // empty-table seam test (`first_user_in_empty_table_is_admin`).
     UserStore::user_setadmin(&mut store, &UserId::from(1), false).await?;
 
-    // Complete the fixture user's onboarding through the existing
-    // onboarding-status update (status: completed): the fixture is a
-    // post-onboarding workshop, and the pending-to-completed transition keeps
-    // its dedicated seam coverage (the onboarding tests mint their own fresh
-    // user).
-    UserStore::update_onboarding_status(&mut store, &UserId::from(1), OnboardingStatus::Completed)
-        .await?;
+    // Complete the fixture user's onboarding through the provider-owned
+    // status seam (status: completed, spec #1131): the fixture is a
+    // post-onboarding workshop, and the status transitions keep their
+    // dedicated provider-level coverage (the onboarding tests mint their own
+    // fresh user).
+    tb_provider::ProviderStore::user_set_onboarding_status(
+        &mut store,
+        UserId::from(1),
+        tb_provider::OnboardingStatus::Completed,
+    )
+    .await?;
 
     // The dev user's provider row: created through the Strava store's
     // `user_create`, like `load_snapshot` creates it, so the read-back below

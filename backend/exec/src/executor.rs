@@ -40,8 +40,7 @@ use tb_provider::{Probe, ProviderLane};
 use tokio::sync::{broadcast, oneshot};
 
 use crate::facade::{
-    ApiRead, ApiWrite, Error, GearItem, ReadOutcome, Session, ShopId, Summary, TbResult, UserId,
-    WriteOutcome,
+    ApiRead, ApiWrite, Error, ReadOutcome, Session, ShopId, Summary, TbResult, UserId, WriteOutcome,
 };
 use crate::message::{Request, RequestReceiver};
 use crate::{DeliveryContext, DomainFacade, FramePusher, Txn, TxnSource};
@@ -813,13 +812,12 @@ where
 /// outcome either way, and a successful `Summary` is delivered through the
 /// pusher (an empty one pushes nothing — the pusher's guard).
 ///
-/// The onboarding's provider side (spec #558 §5.1, #829): one message = one
-/// loop-owned transaction containing the message's entire work. The onboarding
-/// is two steps, each its own write: `UserOnboardingGear` runs the domain half
-/// (`exec`) and the lane's `import_gear` (the gear import) in the same
-/// transaction, and `UserOnboardingSync` runs the domain half and the lane's
-/// `queue_sync` (the queued activity sync) in the same transaction — each
-/// commits with its domain half (a failed write leaves nothing behind).
+/// The write path is a uniform execute-commit-frame forwarder (spec
+/// #1131, ADR-0022): it carries no feature vocabulary — the onboarding
+/// machinery (status, guards, transitions) is provider-owned, and its
+/// routes are provider direct ops owning their own transactions, like the
+/// admin rescan. A write with provider obligations composes provider-side;
+/// the loop does not change.
 ///
 /// Fail fast (spec §6.2, §4.6): the oneshot always resolves, the message is
 /// consumed, and the loop continues — the client is the retry layer. A
@@ -840,16 +838,6 @@ where
     D: DomainFacade<T::Conn> + Send + Sync + 'static,
 {
     debug!("user {}: Processing {write:?}", session.user_id());
-    // The onboarding's provider side (spec #558 §5.1, #829): extracted before
-    // `exec` consumes the write, added to the same transaction. The gear step
-    // imports the gear (no queue); the sync step queues the activity sync (no
-    // gear import).
-    let onboarding_gear = matches!(&write, ApiWrite::UserOnboardingGear);
-    let onboarding_time = match &write {
-        ApiWrite::UserOnboardingSync { time } => Some(*time),
-        _ => None,
-    };
-    let user_id = session.user_id();
     let shop = session.shop();
     run_message(
         ctx,
@@ -861,38 +849,9 @@ where
         // The frame is the write's `Summary` (the descend's report is the
         // response body, not state — it never rides the frame).
         |outcome| Some(outcome.summary()),
-        |mut conn, facade, lane| {
+        |mut conn, facade, _lane| {
             Box::pin(async move {
-                let outcome = async {
-                    let outcome = facade.exec(write, &*session, &mut conn).await?;
-                    if onboarding_gear {
-                        // The onboarding gear import (spec #829, the first
-                        // step): the lane imports the gear (bikes + shoes),
-                        // returning the created part ids. The frame is the
-                        // created parts' union (read back), and the outcome
-                        // carries the discovered gear items.
-                        let gear_ids = lane.import_gear(user_id, &mut conn).await?;
-                        let mut summary = outcome.summary().clone();
-                        let mut gear = Vec::new();
-                        for id in gear_ids {
-                            let part = facade.part(id, &*session, &mut conn).await?;
-                            gear.push(GearItem {
-                                name: part.name.clone(),
-                                what: part.what,
-                            });
-                            summary.parts.upsert(part);
-                        }
-                        return Ok(WriteOutcome::OnboardingGear { summary, gear });
-                    }
-                    if let Some(time) = onboarding_time {
-                        // The onboarding activity sync (spec #829, the second
-                        // step): the lane queues the activity sync. No gear
-                        // import — that was the first step.
-                        lane.queue_sync(user_id, time, &mut conn).await?;
-                    }
-                    Ok(outcome)
-                }
-                .await;
+                let outcome = facade.exec(write, &*session, &mut conn).await;
                 // In a shop context, resolve the part owner for the delivery
                 // context (the rare case: only shop operations need it). The
                 // lookup runs in the same transaction (before commit), so it

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, firstname, is_admin, avatar, onboarding_status FROM users WHERE id = $1",
+  "query": "WITH first AS (SELECT pg_advisory_xact_lock(9050001))\n             INSERT INTO users (firstname, name, is_admin, avatar, onboarding_status)\n             SELECT $1, $2, NOT EXISTS (SELECT 1 FROM users), $3, 0\n             FROM first\n             RETURNING id, name, firstname, is_admin, avatar",
   "describe": {
     "columns": [
       {
@@ -27,16 +27,13 @@
         "ordinal": 4,
         "name": "avatar",
         "type_info": "Text"
-      },
-      {
-        "ordinal": 5,
-        "name": "onboarding_status",
-        "type_info": "Int4"
       }
     ],
     "parameters": {
       "Left": [
-        "Int4"
+        "Text",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -44,9 +41,8 @@
       false,
       false,
       false,
-      true,
-      false
+      true
     ]
   },
-  "hash": "512d9fc4ef27118491218e1d91fc77ae55cb607e142a7acc792f821c0ea31c7d"
+  "hash": "7352def6f02afb81ba4e4a1d86a1df53b0ced04d4a0be84be9d937d0104474c0"
 }

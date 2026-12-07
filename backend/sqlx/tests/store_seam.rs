@@ -79,8 +79,8 @@ use tb_domain::{
     NotificationStore, Part, PartId, PartStore, PartTypeId, ServicePlan, ServicePlanId,
     ServicePlanStore, UsageId, UsageStore, UserId, UserStore,
 };
-use tb_provider::Store;
 use tb_provider::icu::{IcuEvent, IcuId, IcuObjectType, IcuSpec};
+use tb_provider::{ProviderStore, Store};
 use tb_sqlx::SqlxConn;
 use tb_sqlx::scratch::{
     LOCK, NO_SCRATCH_URL, SETUP, Setup, build_workshop_store, db_err, fresh_fixture, pool,
@@ -291,7 +291,6 @@ async fn fixture_roundtrip() -> tb_domain::TbResult<()> {
         assert_eq!(user.firstname, snap.users[0].firstname);
         assert_eq!(user.is_admin, snap.users[0].is_admin);
         assert_eq!(user.avatar, snap.users[0].avatar);
-        assert_eq!(user.onboarding_status, snap.users[0].onboarding_status);
 
         // parts
         for part in &snap.parts {
@@ -375,6 +374,61 @@ async fn first_user_in_empty_table_is_admin() -> tb_domain::TbResult<()> {
         let second = UserStore::user_create(&mut store, "Bob", "Bike", &None).await?;
         assert!(!second.is_admin, "the second user is not the admin");
 
+        Ok(())
+    })
+    .await
+}
+
+/// User creation starts the provider lifecycle at pending (spec #1131,
+/// ADR-0022): the created row's onboarding status reads as `Pending`
+/// through the provider store seam — the domain's `User` carries no
+/// onboarding field, and the insert states the initial value explicitly
+/// (the column's migration default is the pre-feature backfill value, and
+/// this change carries no migration).
+#[tokio::test]
+#[ignore]
+async fn user_create_starts_onboarding_pending() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let created = UserStore::user_create(&mut store, "Cy", "Rider", &None).await?;
+        let status = ProviderStore::user_get_onboarding_status(&mut store, created.id).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::Pending,
+            "a created user starts the provider lifecycle at pending"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// The provider-owned status seam round-trips on real Postgres (spec
+/// #1131): the fixture user reads as `Completed` (the fixture load
+/// completes it through the seam), and a transition written through the
+/// seam reads back — the users table's integer encoding, unchanged.
+#[tokio::test]
+#[ignore]
+async fn onboarding_status_seam_reads_and_writes() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let uid = UserId::from(1);
+        let status = ProviderStore::user_get_onboarding_status(&mut store, uid).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::Completed,
+            "the fixture user is past first-run"
+        );
+
+        ProviderStore::user_set_onboarding_status(
+            &mut store,
+            uid,
+            tb_provider::OnboardingStatus::InitialSyncPostponed,
+        )
+        .await?;
+        let status = ProviderStore::user_get_onboarding_status(&mut store, uid).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::InitialSyncPostponed,
+            "the written transition reads back"
+        );
         Ok(())
     })
     .await

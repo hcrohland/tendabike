@@ -91,11 +91,11 @@ pub use unified::*;
 /// The onboarding machinery (spec #1131, ADR-0022): the provider-owned
 /// first-run lifecycle — the [`OnboardingStatus`] state, its guards, and the
 /// three transitions (the gear import, the sync queueing, the postponement)
-/// the onboarding routes drive. Re-exported explicitly (not by glob) while
-/// the domain still carries its own `OnboardingStatus`: the `facade` glob
-/// re-export (the test-support seam) would otherwise make the root name
-/// ambiguous. The names are specific (`onboard_gear`, `onboard_sync`,
-/// `onboard_postpone`, `onboarding_status`).
+/// the onboarding routes drive, plus the status read the client's gating
+/// uses. Re-exported explicitly (not by glob): the names are specific
+/// (`onboard_gear`, `onboard_sync`, `onboard_postpone`, `onboarding_status`)
+/// and the status type is the crate's own (the domain's `User` carries no
+/// onboarding field).
 mod onboarding;
 pub use onboarding::{
     OnboardingStatus, onboard_gear, onboard_postpone, onboard_sync, onboarding_status,

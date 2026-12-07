@@ -266,3 +266,31 @@ mod ops {
 
 #[cfg(all(feature = "strava", feature = "icu"))]
 pub use ops::*;
+
+#[cfg(test)]
+mod tests {
+    use super::OnboardingStatus;
+    use crate::facade::Error;
+
+    /// The column's integer encoding round-trips (the encoding is unchanged
+    /// by the move — spec #1131): every status survives the i32 conversion,
+    /// and an unknown encoding is a bad request (the same contract the
+    /// domain's status type carried).
+    #[test]
+    fn onboarding_status_roundtrips_through_i32() {
+        for status in [
+            OnboardingStatus::Pending,
+            OnboardingStatus::InitialSyncPostponed,
+            OnboardingStatus::Completed,
+        ] {
+            assert_eq!(
+                OnboardingStatus::try_from(i32::from(status)).unwrap(),
+                status
+            );
+        }
+        assert!(matches!(
+            OnboardingStatus::try_from(1),
+            Err(Error::BadRequest(msg)) if msg == "Invalid onboarding status: 1"
+        ));
+    }
+}

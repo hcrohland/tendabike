@@ -53,9 +53,10 @@ pub struct StoreSnapshot {
 }
 
 /// Load a [`StoreSnapshot`] into the database: users through the user store
-/// (the create, then the fixture's admin flag and onboarding status — the
-/// create hands the first user of an empty database the admin seat and the
-/// pending status), parts through raw inserts (the parts sequence starts at
+/// (the create, then the fixture's admin flag, then the completed onboarding
+/// status through the provider seam — the create hands the first user of an
+/// empty database the admin seat and the pending status; the fixture is a
+/// post-onboarding workshop, spec #1131), parts through raw inserts (the parts sequence starts at
 /// 300 for real data, so the store cannot mint the fixture's reserved ids
 /// 1–25), everything else through the store traits. The parts inserts run on
 /// the caller's open transaction (`conn` is already the `PgTransaction` —
@@ -69,11 +70,19 @@ pub async fn load_snapshot(
     for user in &snap.users {
         // The first user of an empty database takes the admin seat (spec
         // #905) and starts with the pending onboarding status; set the
-        // fixture's values on the created row.
+        // fixture's values on the created row. The onboarding status is
+        // provider-owned state (spec #1131, ADR-0022): the fixture is a
+        // post-onboarding workshop, so the load completes it through the
+        // provider seam.
         let created =
             UserStore::user_create(conn, &user.firstname, &user.name, &user.avatar).await?;
         UserStore::user_setadmin(conn, &created.id, user.is_admin).await?;
-        UserStore::update_onboarding_status(conn, &created.id, user.onboarding_status).await?;
+        tb_provider::ProviderStore::user_set_onboarding_status(
+            conn,
+            created.id,
+            tb_provider::OnboardingStatus::Completed,
+        )
+        .await?;
     }
 
     // The provider rows, after the users they belong to.
@@ -153,7 +162,7 @@ pub async fn populate(pool: &DbPool) -> tb_domain::TbResult<()> {
 mod tests {
     use super::StoreSnapshot;
     use crate::SNAPSHOT_JSON;
-    use tb_domain::{OnboardingStatus, PartId, Position, UserId};
+    use tb_domain::{PartId, Position, UserId};
 
     /// The deserialized canonical fixture (the contract these guards pin is the
     /// fixture's content: what it must contain is the specification).
@@ -182,22 +191,19 @@ mod tests {
         }
     }
 
-    /// The fixture user is onboarded (past first-run) and a plain, non-admin
-    /// rider: the suites exercise the realistic post-onboarding state, and the
-    /// first-user-is-admin behavior keeps its dedicated empty-table seam test.
+    /// The fixture user is a plain, non-admin rider: the suites exercise the
+    /// realistic state, and the first-user-is-admin behavior keeps its
+    /// dedicated empty-table seam test. (The fixture's onboarding status is
+    /// no longer fixture data: `load_snapshot` completes it through the
+    /// provider seam, spec #1131.)
     #[test]
-    fn snapshot_user_is_onboarded_and_non_admin() {
+    fn snapshot_user_is_non_admin() {
         let snap = fixture();
         assert_eq!(snap.users.len(), 1, "the fixture carries exactly one user");
         let user = &snap.users[0];
         assert!(
             !user.is_admin,
             "the fixture user is a plain rider, not the admin"
-        );
-        assert_eq!(
-            user.onboarding_status,
-            OnboardingStatus::Completed,
-            "the fixture user is past first-run (onboarding completed)"
         );
     }
 
