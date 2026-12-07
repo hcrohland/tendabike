@@ -95,9 +95,6 @@ impl Store<StravaSpec> for DispatchStore {
     async fn event_set_time(&mut self, event_id: Option<i32>, time: i64) -> TbResult<()> {
         self.strava.event_set_time(event_id, time).await
     }
-    async fn event_delete_sync(&mut self, owner: &StravaId) -> TbResult<usize> {
-        self.strava.event_delete_sync(owner).await
-    }
     async fn event_create(&mut self, e: Event) -> TbResult<()> {
         self.strava.event_create(e).await
     }
@@ -150,9 +147,6 @@ impl Store<IcuSpec> for DispatchStore {
     }
     async fn event_set_time(&mut self, event_id: Option<i32>, time: i64) -> TbResult<()> {
         self.icu.event_set_time(event_id, time).await
-    }
-    async fn event_delete_sync(&mut self, owner: &IcuId) -> TbResult<usize> {
-        self.icu.event_delete_sync(owner).await
     }
     async fn event_create(&mut self, e: IcuEvent) -> TbResult<()> {
         self.icu.event_create(e).await
@@ -849,17 +843,15 @@ async fn sync_users_queues_icu_users() -> TbResult<()> {
         .strava
         .expect_user_get_by_tbid()
         .returning(|_| Err(Error::NotFound("no strava user".into())));
-    // The provider lookup, the lane read, and the `insert_sync`'s
-    // `get_icu_id` all resolve the icu user.
+    // The provider lookup and the lane's user read resolve the icu user; the
+    // kit sync-enqueue op's owner lookup reads the same row.
     let icu = icu_user(UserId::from(9), "a1", true);
     let icu_read = icu.clone();
     store
         .icu
         .expect_user_get_by_tbid()
         .returning(move |_| Ok(icu_read.clone()));
-    // The `insert_sync`'s REPLACE: no existing `SYNC` row to drop, then the
-    // fresh `SYNC` row is queued.
-    store.icu.expect_event_delete_sync().returning(|_id| Ok(0));
+    // The kit sync-enqueue op queues the fresh `SYNC` row.
     let created = Arc::new(Mutex::new(Vec::new()));
     let created_rec = created.clone();
     store.icu.expect_event_create().returning(move |e| {
@@ -909,7 +901,7 @@ async fn sync_users_queues_strava_users() -> TbResult<()> {
         .expect_user_get_all()
         .returning(|| Ok(vec![strava_user(UserId::from(7), 42, true)]));
     store.icu.expect_user_get_all().returning(|| Ok(Vec::new()));
-    // The `insert_sync`'s `get_owner_id` read + the queue insert.
+    // The kit sync-enqueue op's owner lookup + the queue insert.
     let strava = strava_user(UserId::from(7), 42, true);
     store
         .strava

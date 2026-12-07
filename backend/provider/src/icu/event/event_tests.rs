@@ -278,7 +278,7 @@ async fn process_routes_sync_row_to_its_walk() {
     );
 }
 
-// ─── insert_sync: the durable backfill cursor ───────────────────────────────
+// ─── the SYNC fixtures (shared with the process_sync suite below) ───────────
 
 /// A queued `SYNC` event: the `oldest` bound and the `newest` cursor
 /// (`event_time`).
@@ -305,7 +305,7 @@ fn sync_uri(oldest: i64, newest: i64) -> String {
 }
 
 /// The store fixture for the `SYNC` tests: the user lookup resolves the
-/// athlete id (the `insert_sync`'s `get_icu_id`).
+/// athlete id.
 fn sync_user_fixture(store: &mut MockIcuStore) {
     store
         .expect_user_get_by_tbid()
@@ -314,68 +314,6 @@ fn sync_user_fixture(store: &mut MockIcuStore) {
 }
 
 type MockIcuStore = crate::test_support::MockStore<crate::icu::IcuSpec>;
-
-/// `insert_sync` enqueues a `SYNC` event with the `oldest` bound and the `0`
-/// newest sentinel.
-#[tokio::test]
-async fn insert_sync_enqueues_sync_event() {
-    let (mut store, _facade) = setup();
-    sync_user_fixture(&mut store);
-    store.expect_event_delete_sync().returning(|_id| Ok(0));
-    let created: std::sync::Arc<std::sync::Mutex<Vec<IcuEvent>>> =
-        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let rec = created.clone();
-    store.expect_event_create().returning(move |e| {
-        rec.lock().unwrap().push(e);
-        Ok(())
-    });
-
-    super::insert_sync(UserId::from(1), 1_700_000_000, &mut store)
-        .await
-        .unwrap();
-
-    let events = created.lock().unwrap().clone();
-    assert_eq!(events.len(), 1, "one SYNC event is queued");
-    assert_eq!(events[0].object_type, IcuObjectType::Sync);
-    assert_eq!(
-        events[0].oldest,
-        Some(1_700_000_000),
-        "the lower bound is the trigger time"
-    );
-    assert_eq!(events[0].event_time, 0, "the newest sentinel is 0");
-    assert_eq!(events[0].activity_id, "sync", "the activity_id sentinel");
-}
-
-/// `insert_sync` is REPLACE: it drops the user's existing `SYNC` row before
-/// queueing the fresh one (at most one `SYNC` per user).
-#[tokio::test]
-async fn insert_sync_replaces_existing_sync() {
-    let (mut store, _facade) = setup();
-    sync_user_fixture(&mut store);
-    // The REPLACE: the existing `SYNC` row is deleted (1 row) before the fresh
-    // one is queued.
-    let deletes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let del = deletes.clone();
-    store.expect_event_delete_sync().returning(move |_id| {
-        del.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Ok(1)
-    });
-    store.expect_event_create().returning(|_e| Ok(()));
-
-    // Two enqueues: each replaces the prior `SYNC` row.
-    super::insert_sync(UserId::from(1), 0, &mut store)
-        .await
-        .unwrap();
-    super::insert_sync(UserId::from(1), 1_700_000_000, &mut store)
-        .await
-        .unwrap();
-
-    assert_eq!(
-        deletes.load(std::sync::atomic::Ordering::SeqCst),
-        2,
-        "each enqueue drops the prior SYNC row"
-    );
-}
 
 // ─── process_sync: the durable backfill cursor walk ─────────────────────────
 

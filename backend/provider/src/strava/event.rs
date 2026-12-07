@@ -7,7 +7,7 @@ use super::ActivityId;
 use super::activity::StravaActivity;
 use super::http::request_json;
 use super::session::get_owner_id;
-use super::{Error, StravaId, StravaSpec, Summary, TbResult, UserId, activity, get_time};
+use super::{Error, StravaId, StravaSpec, Summary, TbResult, UserId, activity};
 use crate::EntityFacade;
 use crate::store::Store;
 
@@ -350,44 +350,6 @@ impl Event {
 
         Ok(())
     }
-}
-
-/// Inserts a new sync event into the database.
-///
-/// # Arguments
-///
-/// * `owner_id` - The ID of the Strava user associated with the sync event.
-/// * `event_time` - The time of the sync event in Unix timestamp format.
-/// * `store` - A mutable reference to the database connection.
-///
-/// # Returns
-///
-/// Returns a `Result` containing `()` if the operation was successful, or an `anyhow::Error` if an error occurred.
-///
-/// # Errors
-///
-/// This function may return an error if the `event_time` is greater than the current time.
-///
-/// # Examples
-///
-///
-pub async fn insert_sync(
-    user_id: UserId,
-    event_time: i64,
-    store: &mut impl Store<StravaSpec>,
-) -> TbResult<()> {
-    if event_time > get_time() {
-        return Err(Error::BadRequest(format!("eventtime {event_time} > now!")));
-    }
-    let owner_id = get_owner_id(user_id, store).await?;
-    let event = Event {
-        owner_id,
-        object_id: 0,
-        event_time,
-        object_type: ObjectType::Sync,
-        ..Default::default()
-    };
-    store.event_create(event).await
 }
 
 /// Whether `event` is the admin sync for `user_id` at `event_time` (spec

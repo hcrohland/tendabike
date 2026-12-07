@@ -232,7 +232,7 @@ impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
             DbEvent,
             r#"SELECT id, object_type as "object_type!", object_id, aspect_type as "aspect_type!", updates as "updates!", owner_id, subscription_id, event_time FROM strava_events
              WHERE owner_id = ANY($1)
-             ORDER BY event_time ASC
+             ORDER BY event_time ASC, id ASC
              LIMIT 1"#,
             &vec![0, owner.into()] as _
         )
@@ -247,7 +247,7 @@ impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
             DbEvent,
             r#"SELECT id, object_type as "object_type!", object_id, aspect_type as "aspect_type!", updates as "updates!", owner_id, subscription_id, event_time FROM strava_events
              WHERE object_id = $1 AND owner_id = $2
-             ORDER BY event_time ASC"#,
+             ORDER BY event_time ASC, id ASC"#,
             key,
             i64::from(owner)
         )
@@ -283,17 +283,6 @@ impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
         .await
         .map_err(into_domain)?;
         Ok(())
-    }
-
-    async fn event_delete_sync(&mut self, owner: &StravaId) -> TbResult<usize> {
-        // The Strava syncs are the owner's `object_id` 0 events.
-        let syncs =
-            tb_provider::Store::<tb_provider::strava::StravaSpec>::event_get_later(self, 0, *owner)
-                .await?;
-        let ids = syncs.iter().map(|e| e.id).collect();
-        tb_provider::Store::<tb_provider::strava::StravaSpec>::event_delete_batch(self, ids)
-            .await?;
-        Ok(syncs.len())
     }
 
     async fn event_create(&mut self, e: Event) -> TbResult<()> {

@@ -122,3 +122,7 @@ _Avoid_: provider layer (the whole crate, not just the shared scaffolding)
 **provider activity id**:
 The provider layer's typed activity id: the cross-provider form the opaque `ActivityId` converts to and from, and the single home for the `strava:` / `icu:` prefix knowledge. The domain's `ActivityId` stays an opaque string — the prefix is a provider concern (ADR-0013).
 _Avoid_: activity id (the domain's opaque `ActivityId`)
+
+**sync event**:
+A queued row that requests a durable backfill of a user's activities from their provider — the durable backfill cursor. At most one is live per user: duplicates may pile up in the queue, but the queue's dedup keeps the latest-inserted one (the read tie-breaks equal event times by row id), so the walk the rider requested last is the walk that runs. The backfill direction (oldest→newest vs newest→oldest) is encoded in the provider marker's event shape, never in the enqueue op.
+_Avoid_: webhook event (a push-shaped activity event), REPLACE enqueue (the old write-time-delete semantics, removed)
