@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, icu_athlete_id, activity_id as \"activity_id!\", event_time, object_type as \"object_type!\", event_type as \"event_type!\", oldest FROM icu_events\n               WHERE activity_id = $1 AND icu_athlete_id = $2\n               ORDER BY event_time ASC",
+  "query": "SELECT id, icu_athlete_id, activity_id as \"activity_id!\", event_time, object_type as \"object_type!\", event_type as \"event_type!\", oldest FROM icu_events\n               WHERE activity_id = $1 AND icu_athlete_id = $2\n               ORDER BY event_time ASC, id ASC",
   "describe": {
     "columns": [
       {
@@ -55,5 +55,5 @@
       true
     ]
   },
-  "hash": "83d2f3b29350c6f2572d1519adb077524fb9e71ad52d78fa7bd79d31effd00ea"
+  "hash": "97d92428b1cf3712001cc2add5d6df9bc4bc53ab233ab4e33963ecaff858ff13"
 }

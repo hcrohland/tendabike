@@ -323,23 +323,6 @@ pub(crate) async fn get_icu_id(
     Ok(user.id)
 }
 
-/// Enqueue (or replace) the user's `SYNC` event: the durable
-/// backfill cursor. The `oldest` bound is fixed, and the `newest` sentinel is
-/// `0` (resolved to now at first processing). **REPLACE** semantics — at most
-/// one `SYNC` per user: a new enqueue drops the user's existing `SYNC` row (a
-/// mid-walk cursor is discarded) before queueing the fresh one.
-pub(crate) async fn insert_sync(
-    user_id: UserId,
-    oldest: i64,
-    store: &mut impl Store<IcuSpec>,
-) -> TbResult<()> {
-    let icu_id = get_icu_id(user_id, store).await?;
-    store.event_delete_sync(&icu_id).await?;
-    let event = IcuEvent::new_sync(icu_id, oldest);
-    store.event_create(event).await?;
-    Ok(())
-}
-
 /// Dispatches one queued event to its domain op: an
 /// `ACTIVITY_DELETED` event deletes the activity; every other subscribed event
 /// imports it. Returns `Ok(None)` for a skipped stub (the import path only — a

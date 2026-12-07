@@ -222,7 +222,7 @@ impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
             DbIcuEvent,
             r#"SELECT id, icu_athlete_id, activity_id as "activity_id!", event_time, object_type as "object_type!", event_type as "event_type!", oldest FROM icu_events
              WHERE icu_athlete_id = $1
-             ORDER BY event_time ASC
+             ORDER BY event_time ASC, id ASC
              LIMIT 1"#,
             owner.to_string()
         )
@@ -237,7 +237,7 @@ impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
             DbIcuEvent,
             r#"SELECT id, icu_athlete_id, activity_id as "activity_id!", event_time, object_type as "object_type!", event_type as "event_type!", oldest FROM icu_events
                WHERE activity_id = $1 AND icu_athlete_id = $2
-               ORDER BY event_time ASC"#,
+               ORDER BY event_time ASC, id ASC"#,
             key,
             owner.to_string()
         )
@@ -273,18 +273,6 @@ impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
         .await
         .map_err(into_domain)?;
         Ok(())
-    }
-
-    async fn event_delete_sync(&mut self, owner: &IcuId) -> TbResult<usize> {
-        let result = sqlx::query!(
-            "DELETE FROM icu_events WHERE icu_athlete_id = $1 AND object_type = 'SYNC'",
-            owner.to_string()
-        )
-        .execute(&mut **self.inner())
-        .await
-        .map_err(into_domain)?;
-
-        Ok(result.rows_affected() as usize)
     }
 
     async fn event_create(&mut self, e: IcuEvent) -> TbResult<()> {
