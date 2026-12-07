@@ -12,8 +12,8 @@
 //! The three generic ops: [`get_event`] (the read-side rules — the rate-limit
 //! gate, then the latest-per-key dedup, ADR-0005 / spec #446 §4.3),
 //! [`fail_event`] (the four-arm failure policy, spec #446 §4.6), and
-//! [`insert_sync`] (the one sync-enqueue implementation, issue #1127 — the
-//! owner lookup, the future-time guard, and the marker's
+//! [`insert_sync`] (the one sync-enqueue implementation: the owner lookup,
+//! the future-time guard, and the marker's
 //! [`make_sync`](crate::ProviderSpec::make_sync) composed with the store's
 //! `event_create`; the backfill direction is the only provider difference and
 //! stays encoded in the marker's event shape).
@@ -124,15 +124,15 @@ where
     }
 }
 
-/// Enqueue the user's durable activity-sync event (issue #1127): the one
-/// sync-enqueue implementation, generic over the provider marker. The three
-/// steps — the owner lookup, the future-time guard, and the create:
+/// Enqueue the user's durable activity-sync event: the one sync-enqueue
+/// implementation, generic over the provider marker. The three steps — the
+/// owner lookup, the future-time guard, and the create:
 ///
+/// - the owner is read from the provider's user row
+///   ([`Store::user_get_by_tbid`]);
 /// - a sync time in the future is rejected (`BadRequest`), for **both**
 ///   providers, through **both** doors (the admin trigger and the
 ///   onboarding — the driver's `insert_sync` default delegates here);
-/// - the owner is read from the provider's user row
-///   ([`Store::user_get_by_tbid`]);
 /// - the event is the marker's [`make_sync`](ProviderSpec::make_sync) — the
 ///   backfill direction (the only legitimate provider difference) is encoded
 ///   in the marker's event shape and in the provider-side processing, never
@@ -146,10 +146,10 @@ where
     P: ProviderSpec,
     S: Store<P>,
 {
+    let user = store.user_get_by_tbid(user_id).await?;
     if time > time::OffsetDateTime::now_utc().unix_timestamp() {
         return Err(Error::BadRequest(format!("eventtime {time} > now!")));
     }
-    let user = store.user_get_by_tbid(user_id).await?;
     let owner = P::user_owner(&user).clone();
     store.event_create(P::make_sync(owner, time)).await
 }

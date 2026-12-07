@@ -161,11 +161,10 @@ where
 /// provider's lane, without re-importing gear (gear import is an
 /// onboarding-only concern). A Strava user gets a Strava `Sync` event; an icu
 /// user gets the bare `SYNC` event — both through the marker's driver's
-/// [`insert_sync`](Driver::insert_sync), the kit's one sync-enqueue op
-/// (issue #1127). `user_id` narrows
-/// the trigger to one user, regardless of provider (a user with no row in
-/// either table is a `NotFound`). Returns the tbids of the users a sync was
-/// queued for — the caller's per-user wake list.
+/// [`insert_sync`](Driver::insert_sync), the kit's one sync-enqueue op.
+/// `user_id` narrows the trigger to one user, regardless of provider (a user
+/// with no row in either table is a `NotFound`). Returns the tbids of the
+/// users a sync was queued for — the caller's per-user wake list.
 pub async fn sync_users<S>(
     session: &mut dyn Session,
     user_id: Option<UserId>,
@@ -202,7 +201,7 @@ where
     Ok(queued)
 }
 
-/// One provider's lane of the `trigger_processing` fan-out (issue #1127): a
+/// One provider's lane of the `trigger_processing` fan-out: a
 /// sync per non-disabled user of this marker's provider — the enabled gate
 /// ([`enabled_providers`](crate::enabled_providers), ADR-0016), the user
 /// fetch (all users, or the one `user_id` names), the disabled-user skip, and

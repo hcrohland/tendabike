@@ -63,8 +63,8 @@ pub use crate::token::RefreshedToken;
 /// methods: `upsert`, `user_deauthorize`, `user_delete`, `all_stats`,
 /// `onboard`, `insert_sync` (the kit's sync-enqueue op — the owner lookup,
 /// the future-time guard, and the marker's `make_sync` composed with the
-/// store's `event_create`, issue #1127), and `refresh` (the kit's refresh
-/// exchange over the provider's shared client — a provider whose tokens are
+/// store's `event_create`), and `refresh` (the kit's refresh exchange over
+/// the provider's shared client — a provider whose tokens are
 /// durable omits the override entirely; its token path never reaches the
 /// exchange).
 #[async_trait::async_trait]
@@ -307,8 +307,7 @@ pub trait Provider<P: ProviderSpec>: Send + Sync {
     /// owner lookup, the future-time guard (both providers, both doors), and
     /// the marker's [`make_sync`](ProviderSpec::make_sync) composed with the
     /// store's [`event_create`](Store::event_create). The onboarding path
-    /// (`onboard`) and the admin trigger converge here: the per-provider
-    /// free functions are gone (issue #1127).
+    /// (`onboard`) and the admin trigger converge here.
     async fn insert_sync<S: Store<P>>(user_id: UserId, time: i64, store: &mut S) -> TbResult<()> {
         crate::queue::insert_sync::<P, _>(user_id, time, store).await
     }

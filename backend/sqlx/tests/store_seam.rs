@@ -1702,13 +1702,16 @@ async fn icu_event_get_later_groups_by_activity() -> tb_domain::TbResult<()> {
     .await
 }
 
-/// The dedup tie-break pin (issue #1127): two pending `SYNC` rows with equal
-/// event time (the `0` newest sentinel — two admin syncs queued before the
-/// first is processed) collapse deterministically: the latest-inserted row
-/// (the highest row id) is the dedup's survivor — the read orders the
-/// event-time tie by row id, and the dedup keeps the last row. The rows are
-/// shaped so the physical insertion order is the reverse of the row-id order:
-/// the tie breaks by row id, not by query-plan accident.
+/// The dedup tie-break pin: two pending `SYNC` rows with equal event time
+/// (the `0` newest sentinel — two admin syncs queued before the first is
+/// processed) collapse deterministically. This suite pins the store-side
+/// half of that fact: the dedup read orders the event-time tie by row id,
+/// so the latest-inserted row (the highest row id) sits last in the dedup's
+/// input list — the queue kernel's dedup keeps the list's last row (pinned
+/// by the provider kit's queue suite), so the latest-inserted sync is the
+/// survivor. The rows are shaped so the physical insertion order is the
+/// reverse of the row-id order: the tie breaks by row id, not by query-plan
+/// accident.
 #[tokio::test]
 #[ignore]
 async fn icu_event_dedup_tie_break_latest_inserted_wins() -> tb_domain::TbResult<()> {
@@ -1730,9 +1733,8 @@ async fn icu_event_dedup_tie_break_latest_inserted_wins() -> tb_domain::TbResult
             .map_err(db_err)?;
         }
 
-        // The dedup read: the equal-event-time tie is ordered by row id — the
-        // latest-inserted row (id 902) is last, so the dedup's `pop()` keeps
-        // it: the walk the rider requested last is the walk that runs.
+        // The dedup read: the equal-event-time tie is ordered by row id —
+        // the latest-inserted row (id 902) is last in the dedup's input.
         let later =
             <SqlxConn as Store<IcuSpec>>::event_get_later(&mut store, "sync".into(), icu_id)
                 .await?;
@@ -1741,12 +1743,12 @@ async fn icu_event_dedup_tie_break_latest_inserted_wins() -> tb_domain::TbResult
         assert_eq!(
             later[1].id,
             Some(902),
-            "the latest-inserted row is last — the dedup survivor"
+            "the latest-inserted row is last in the list"
         );
         assert_eq!(
             later[1].oldest,
             Some(200),
-            "the survivor carries the latest request's bound"
+            "the last row carries the latest request's bound"
         );
 
         Ok(())

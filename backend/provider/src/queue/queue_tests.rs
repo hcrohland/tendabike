@@ -346,19 +346,15 @@ async fn fail_event_drop_event_deletes() {
     );
 }
 
-// ─── insert_sync (the kit's sync-enqueue op, issue #1127) ───────────────────
+// ─── insert_sync (the kit's sync-enqueue op) ────────────────────────────────
 //
-// The one sync-enqueue implementation, through both real markers: the owner
-// lookup, the future-time guard, and the marker's `make_sync` composed with
-// the store's `event_create` — no write-time delete (the at-most-one-live
-// SYNC invariant holds at read time: the dedup tie-break keeps the
-// latest-inserted row). The direction — the only legitimate provider
+// The one sync-enqueue implementation, through both real markers (the op's
+// doc carries the rationale). The direction — the only legitimate provider
 // difference — is the marker's event shape, asserted per marker.
 
-/// The test's `now` (the future-time guard's boundary).
-fn now_ts() -> i64 {
-    time::OffsetDateTime::now_utc().unix_timestamp()
-}
+/// A sync time far enough in the future that the guard rejects it, fixed
+/// because the suite has no wall clock.
+const FUTURE_TIME: i64 = 4_000_000_000;
 
 /// The Strava marker: the sync event carries the walk-start time — the
 /// oldest→newest direction (the `event_time` is where the walk starts).
@@ -396,7 +392,8 @@ async fn insert_sync_enqueues_the_strava_sync_event() {
 }
 
 /// The Strava marker rejects a future sync time (the guard — both providers,
-/// both doors): a `BadRequest` before any store work.
+/// both doors): the owner lookup runs first, then the `BadRequest`; nothing
+/// is queued.
 #[cfg(feature = "strava")]
 #[tokio::test]
 async fn insert_sync_rejects_a_future_time_strava() {
@@ -406,10 +403,11 @@ async fn insert_sync_rejects_a_future_time_strava() {
     let mut store = MockStore::<StravaSpec>::new();
     store
         .expect_user_get_by_tbid()
+        .times(1)
         .returning(|_| Ok(strava_user(UserId::from(1), 42, true)));
     store.expect_event_create().times(0);
 
-    let res = insert_sync::<StravaSpec, _>(UserId::from(1), now_ts() + 1000, &mut store).await;
+    let res = insert_sync::<StravaSpec, _>(UserId::from(1), FUTURE_TIME, &mut store).await;
     assert!(matches!(res, Err(Error::BadRequest(_))));
 }
 
@@ -454,9 +452,9 @@ async fn insert_sync_enqueues_the_icu_sync_event() {
     assert_eq!(events[0].event_time, 0, "the newest sentinel is 0");
 }
 
-/// The icu marker rejects a future sync time too (the guard is the kit's —
-/// the bug fix: intervals.icu admin syncs and both providers' onboarding
-/// previously accepted it).
+/// The icu marker rejects a future sync time too — the guard is the kit's,
+/// so every marker inherits it identically: the owner lookup runs first,
+/// then the `BadRequest`; nothing is queued.
 #[cfg(feature = "icu")]
 #[tokio::test]
 async fn insert_sync_rejects_a_future_time_icu() {
@@ -466,9 +464,10 @@ async fn insert_sync_rejects_a_future_time_icu() {
     let mut store = MockStore::<IcuSpec>::new();
     store
         .expect_user_get_by_tbid()
+        .times(1)
         .returning(|_| Ok(icu_user(UserId::from(1), "a1", true)));
     store.expect_event_create().times(0);
 
-    let res = insert_sync::<IcuSpec, _>(UserId::from(1), now_ts() + 1000, &mut store).await;
+    let res = insert_sync::<IcuSpec, _>(UserId::from(1), FUTURE_TIME, &mut store).await;
     assert!(matches!(res, Err(Error::BadRequest(_))));
 }
