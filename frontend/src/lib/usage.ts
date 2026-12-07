@@ -33,6 +33,13 @@ export class Usage {
     }
   }
 
+  /// Accumulates an activity or usage, applying the reading rules
+  /// (descend→climb, time⇄duration, missing→0) at accumulation time, in
+  /// storage units. `displayMetrics` is the display-side pair: the same
+  /// rules in display units. The two stay separate on purpose —
+  /// accumulating through the door would round-trip the integers through
+  /// float conversions and risk precision (the reason spec #1129 rejected
+  /// the coercing door).
   add(a: Usage | Activity) {
     this.count += a.count || 1;
     this.climb += a.climb || 0;
@@ -75,14 +82,19 @@ export interface Metrics {
  * place. It applies the reading rules — descend falls back to climb, time
  * falls back to duration, a missing value reads as 0, and an activity counts
  * as one ride — and the unit conversions (s→h, m→km). Pure: no state read,
- * no side effects. The activity card and the usage chips render from it and
- * the plan rule floors its output, so display and due-ness cannot diverge on
- * a rule or a unit.
+ * no side effects. The activity card renders from it and the plan rule
+ * floors its hours/km, so display and due-ness cannot diverge on a rule or
+ * a unit. Accumulated-Usage surfaces — the usage chips, TotalsCard, the
+ * statistics — are exempt: their values already carry the rules, applied at
+ * accumulation (the backend's `Activity::usage` for wire usages, `add()` for
+ * frontend totals), so re-applying them would rewrite a stored value (a
+ * recorded zero descend reads as its climb) and they read stored values
+ * as-is.
  */
 export function displayMetrics(a: Activity | Usage): Metrics {
   const climb = a.climb || 0;
   return {
-    rides: a instanceof Activity ? a.count || 1 : a.count,
+    rides: a instanceof Activity ? 1 : a.count,
     hours: (a.time || a.duration || 0) / 3600,
     km: (a.distance || 0) / 1000,
     climb,

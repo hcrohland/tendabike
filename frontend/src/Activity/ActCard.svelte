@@ -40,8 +40,6 @@
 
   let provider = $derived(providerOfActivityId(activity.id));
 
-  // The metric chips render from the Usage module's metrics door: the
-  // fallback rules and unit conversions live there, the views only format.
   let metrics = $derived(displayMetrics(activity));
 </script>
 

@@ -60,7 +60,10 @@ describe("UsageChips", () => {
     expect(screen.getByText("250")).toBeTruthy();
   });
 
-  it("shows the climb value as descend for a usage without descend", () => {
+  it("reads the stored descend as-is when it is zero", () => {
+    // a reachable stored state: an all-uphill ride records descend = 0,
+    // and the reading rules are pre-applied at accumulation — the chips
+    // must not re-apply the door's descend→climb fallback over it.
     const usage = new Usage({
       id: "1",
       count: 1,
@@ -72,10 +75,8 @@ describe("UsageChips", () => {
       energy: 0,
     });
     render(UsageChips, { usage, ref: 1 });
-    // the chip the ↓m label sits on reads the climb value — the same rule
-    // the activity card renders through the metrics door
     const value = screen.getByText("↓m").previousElementSibling;
-    expect(value?.textContent?.trim()).toBe("150");
+    expect(value?.textContent?.trim()).toBe("0");
   });
 
   it("renders the collection entry for id and re-renders when the collection changes", () => {

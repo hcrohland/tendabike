@@ -20,7 +20,7 @@ import {
 import { Part, parts } from "./part";
 import { Attachment, attachments } from "./attachment";
 import { Service, services } from "./service";
-import { usages } from "./usage";
+import { Usage, usages } from "./usage";
 import { getTypes } from "./types.svelte";
 import { maxDate } from "./utils";
 import { att as attBase, resp, usage } from "../test/helpers";
@@ -298,6 +298,56 @@ describe("duesForPlans", () => {
       duesForPlans(p, [plan({ what: 10, km: "100", snoozes: { 99: 0.5 } })])
         .km!,
     ).toEqual({ due: -10, plan: 100, severity: "alert" });
+  });
+});
+
+// Due-ness reads wire usages: the backend's Usage struct carries no
+// duration field, so the JSON has none either and the period delta (sub)
+// keeps the duration falsy — the metrics door's time→duration fallback can
+// never fire on this path, and flooring its hours/km equals flooring the
+// raw values. Pinned here so the conversion site cannot shift a due-ness
+// value (ADR-0002; the due_for doc records the same reasoning).
+describe("due_for on wire-shaped usage", () => {
+  const p = part({ id: 5, what: 10, usage: "u_now" });
+
+  beforeEach(() => {
+    services.setMap([]);
+    usages.setMap([]);
+  });
+
+  // The wire shape of a usage: no duration field — it reads as undefined.
+  function wireUsage(id: string, o: Partial<any> = {}) {
+    return new Usage({
+      id,
+      count: 0,
+      climb: 0,
+      descend: 0,
+      distance: 0,
+      time: 0,
+      energy: 0,
+      ...o,
+    });
+  }
+
+  it("floors the raw hours and km for a usage with time", () => {
+    usages.setMap([wireUsage("u_now", { time: 5400, distance: 2500 })]);
+    expect(
+      duesForPlans(p, [plan({ what: 10, hours: "10", km: "10" })]),
+    ).toEqual({
+      // floor(5400/3600) = 1 hour, floor(2500/1000) = 2 km used
+      hours: { due: 9, plan: 10, severity: "ok" },
+      km: { due: 8, plan: 10, severity: "ok" },
+    });
+  });
+
+  it("keeps the full limit for a zero-time usage (no duration to fall back to)", () => {
+    usages.setMap([wireUsage("u_now")]);
+    expect(
+      duesForPlans(p, [plan({ what: 10, hours: "10", km: "10" })]),
+    ).toEqual({
+      hours: { due: 10, plan: 10, severity: "ok" },
+      km: { due: 10, plan: 10, severity: "ok" },
+    });
   });
 });
 

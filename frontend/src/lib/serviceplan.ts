@@ -214,10 +214,13 @@ function effective_limit(
 }
 
 /** Remaining limits after the part's usage since its latest service.
- * A limit of zero or unset means the key is inactive; hours and km floor the
- * metrics door's display-unit output; the usage delta is taken from the
- * latest service. A snoozed part's limits are extended by its accumulated
- * snooze fraction.
+ * A limit of zero or unset means the key is inactive; hours and km floor
+ * the metrics door's display-unit output — equal to flooring the raw
+ * seconds/meters, because the usage read here is a wire usage (the
+ * backend's Usage carries no duration field) or a delta of those, whose
+ * duration stays falsy, so the door's time→duration fallback can never
+ * fire; the usage delta is taken from the latest service. A snoozed part's
+ * limits are extended by its accumulated snooze fraction.
  */
 function due_for(
   plan: ServicePlan,
