@@ -10,6 +10,7 @@ import { Part, parts } from "./part";
 import { Service, services } from "./service";
 import { handleError, myfetch } from "./utils";
 import { Type, types, type Position } from "./types.svelte";
+import { displayMetrics } from "./usage";
 import { m } from "../../paraglide/messages";
 
 export type limit_keys =
@@ -213,9 +214,10 @@ function effective_limit(
 }
 
 /** Remaining limits after the part's usage since its latest service.
- * A limit of zero or unset means the key is inactive; hours and km use
- * floor semantics; the usage delta is taken from the latest service. A
- * snoozed part's limits are extended by its accumulated snooze fraction.
+ * A limit of zero or unset means the key is inactive; hours and km floor the
+ * metrics door's display-unit output; the usage delta is taken from the
+ * latest service. A snoozed part's limits are extended by its accumulated
+ * snooze fraction.
  */
 function due_for(
   plan: ServicePlan,
@@ -225,13 +227,13 @@ function due_for(
   let res = new Limits({});
   if (part == null || part.what != plan.what) return res;
   let { usage, days } = Service.period(service, part, null);
+  let metrics = displayMetrics(usage);
   if (plan.days) res.days = effective_limit(plan, "days", part) - days;
   if (plan.hours)
     res.hours =
-      effective_limit(plan, "hours", part) - Math.floor(usage.time / 3600);
+      effective_limit(plan, "hours", part) - Math.floor(metrics.hours);
   if (plan.km)
-    res.km =
-      effective_limit(plan, "km", part) - Math.floor(usage.distance / 1000);
+    res.km = effective_limit(plan, "km", part) - Math.floor(metrics.km);
   if (plan.climb)
     res.climb = effective_limit(plan, "climb", part) - usage.climb;
   if (plan.descend)

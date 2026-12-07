@@ -40,6 +40,17 @@ export function fmtSeconds(sec_num = 0) {
   return (sec_num < 0 ? "-" : "") + hours + ":" + minutes;
 }
 
+/**
+ * The "H:MM" format of a metric-door hours value (a float): the multiplication
+ * recovers the whole seconds the hours were converted from — its error is far
+ * below the 0.5 rounding threshold — so fmtSeconds truncates exactly as it
+ * does on raw seconds. A naive `fmtSeconds(hours * 3600)` would flip the
+ * truncation on values like 3900 s.
+ */
+export function fmtHours(hours = 0) {
+  return fmtSeconds(Math.round(hours * 3600));
+}
+
 export function fmtNumber(number: number | undefined) {
   return (number || 0).toLocaleString(navigator.language);
 }

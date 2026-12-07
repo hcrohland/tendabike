@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Usage } from "./usage";
+import { displayMetrics, Usage } from "./usage";
 import { Activity } from "./activity";
 import { usage } from "../test/helpers";
 
@@ -277,5 +277,132 @@ describe("Usage.sub", () => {
     expect(diff.distance).toBe(-15000);
     expect(diff.climb).toBe(-300);
     expect(diff.count).toBe(-2);
+  });
+});
+
+describe("displayMetrics", () => {
+  it("reads a full activity as the six display metrics", () => {
+    const m = displayMetrics(new Activity(actData()));
+    expect(m).toEqual({
+      rides: 1,
+      hours: 1,
+      km: 25,
+      climb: 100,
+      descend: 80,
+      energy: 2000,
+    });
+  });
+
+  it("reads a usage as the six display metrics with its own ride count", () => {
+    const m = displayMetrics(
+      usage("u1", {
+        count: 3,
+        climb: 400,
+        descend: 280,
+        distance: 20000,
+        time: 7200,
+        duration: 7200,
+        energy: 2000,
+      }),
+    );
+    expect(m).toEqual({
+      rides: 3,
+      hours: 2,
+      km: 20,
+      climb: 400,
+      descend: 280,
+      energy: 2000,
+    });
+  });
+
+  it("reads an empty usage as all-zero metrics", () => {
+    const m = displayMetrics(new Usage());
+    expect(m).toEqual({
+      rides: 0,
+      hours: 0,
+      km: 0,
+      climb: 0,
+      descend: 0,
+      energy: 0,
+    });
+  });
+
+  it("falls back to climb when the activity has no descend", () => {
+    const m = displayMetrics(new Activity(actData({ descend: null })));
+    expect(m.descend).toBe(100);
+  });
+
+  it("falls back to climb when the usage has no descend", () => {
+    const m = displayMetrics(usage("u1", { climb: 100, descend: 0 }));
+    expect(m.descend).toBe(100);
+  });
+
+  it("falls back to duration when the activity's time is missing", () => {
+    const m = displayMetrics(
+      new Activity(actData({ time: 0, duration: 5400 })),
+    );
+    expect(m.hours).toBe(1.5);
+  });
+
+  it("reads the time when the activity's duration is missing", () => {
+    const m = displayMetrics(
+      new Activity(actData({ time: 5400, duration: 0 })),
+    );
+    expect(m.hours).toBe(1.5);
+  });
+
+  it("falls back to duration when the usage's time is missing", () => {
+    const m = displayMetrics(usage("u1", { time: 0, duration: 5400 }));
+    expect(m.hours).toBe(1.5);
+  });
+
+  it("reads a missing time and duration as zero hours", () => {
+    const m = displayMetrics(
+      new Activity(actData({ time: null, duration: null })),
+    );
+    expect(m.hours).toBe(0);
+  });
+
+  it("converts meters to km and seconds to hours", () => {
+    const m = displayMetrics(
+      new Activity(actData({ distance: 12345, time: 90, duration: 90 })),
+    );
+    expect(m.km).toBe(12.345);
+    expect(m.hours).toBe(0.025);
+  });
+
+  it("degrades a partial activity to zeros for the missing fields", () => {
+    const m = displayMetrics(
+      new Activity(
+        actData({
+          climb: null,
+          descend: null,
+          distance: null,
+          time: null,
+          duration: null,
+          energy: null,
+        }),
+      ),
+    );
+    expect(m).toEqual({
+      rides: 1,
+      hours: 0,
+      km: 0,
+      climb: 0,
+      descend: 0,
+      energy: 0,
+    });
+  });
+
+  it("degrades a partial usage to zeros for the missing fields", () => {
+    const m = displayMetrics(usage("u1", { count: 2, climb: 50 }));
+    expect(m).toEqual({
+      rides: 2,
+      hours: 0,
+      km: 0,
+      climb: 50,
+      descend: 50,
+      energy: 0,
+    });
   });
 });

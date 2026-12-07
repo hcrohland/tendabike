@@ -26,7 +26,8 @@
   import ProviderMark from "../Widgets/ProviderMark.svelte";
   import { DropdownItem } from "flowbite-svelte";
   import { changeActivity } from "./ChangeActivity.svelte";
-  import { fmtDateTime, fmtNumber, fmtSeconds } from "../lib/utils";
+  import { fmtDateTime, fmtHours, fmtNumber } from "../lib/utils";
+  import { displayMetrics } from "../lib/usage";
   import { providerOfActivityId, providerMeta } from "../lib/provider.svelte";
   import * as m from "../../paraglide/messages";
 
@@ -38,6 +39,10 @@
   );
 
   let provider = $derived(providerOfActivityId(activity.id));
+
+  // The metric chips render from the Usage module's metrics door: the
+  // fallback rules and unit conversions live there, the views only format.
+  let metrics = $derived(displayMetrics(activity));
 </script>
 
 <div class="rounded-lg border tb-surface-primary p-2 sm:p-3">
@@ -95,25 +100,16 @@
     <!-- Gear Chip (link) -->
     <Chip value={gearPart?.name ?? "-"} label="" href={gearPart?.link()} />
     <!-- Time -->
-    <Chip
-      value={fmtSeconds(activity.time || activity.duration || 0)}
-      label="h"
-    />
+    <Chip value={fmtHours(metrics.hours)} label="h" />
     <!-- Distance -->
-    <Chip
-      value={fmtNumber(Math.round((activity.distance || 0) / 1000))}
-      label="km"
-    />
+    <Chip value={fmtNumber(Math.round(metrics.km))} label="km" />
     <!-- Climb -->
-    <Chip value={fmtNumber(activity.climb || 0)} label="↑m" />
+    <Chip value={fmtNumber(metrics.climb)} label="↑m" />
     <!-- Descend -->
-    <Chip
-      value={fmtNumber(activity.descend || activity.climb || 0)}
-      label="↓m"
-    />
+    <Chip value={fmtNumber(metrics.descend)} label="↓m" />
     <!-- Energy (only if > 0) -->
-    {#if (activity.energy || 0) > 0}
-      <Chip value={fmtNumber(activity.energy || 0)} label="kJ" />
+    {#if metrics.energy > 0}
+      <Chip value={fmtNumber(metrics.energy)} label="kJ" />
     {/if}
   </div>
 </div>

@@ -58,3 +58,35 @@ export class Usage {
 }
 
 export const usages = mapableState("id", (u) => new Usage(u));
+
+/** The six display metrics an activity or usage reads as: rides, hours, km,
+ * climb, descend, and energy — in display units, fallback-applied. */
+export interface Metrics {
+  rides: number;
+  hours: number;
+  km: number;
+  climb: number;
+  descend: number;
+  energy: number;
+}
+
+/**
+ * The metrics door: how an activity or a usage is read as metrics, in one
+ * place. It applies the reading rules — descend falls back to climb, time
+ * falls back to duration, a missing value reads as 0, and an activity counts
+ * as one ride — and the unit conversions (s→h, m→km). Pure: no state read,
+ * no side effects. The activity card and the usage chips render from it and
+ * the plan rule floors its output, so display and due-ness cannot diverge on
+ * a rule or a unit.
+ */
+export function displayMetrics(a: Activity | Usage): Metrics {
+  const climb = a.climb || 0;
+  return {
+    rides: a instanceof Activity ? a.count || 1 : a.count,
+    hours: (a.time || a.duration || 0) / 3600,
+    km: (a.distance || 0) / 1000,
+    climb,
+    descend: a.descend || climb,
+    energy: a.energy || 0,
+  };
+}

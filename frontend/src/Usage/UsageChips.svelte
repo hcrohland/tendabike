@@ -1,8 +1,8 @@
 <script lang="ts">
   import { m } from "../../paraglide/messages";
   import type { Due, limit_keys } from "../lib/serviceplan";
-  import { fmtNumber, fmtSeconds } from "../lib/utils";
-  import { Usage, usages } from "../lib/usage";
+  import { fmtHours, fmtNumber } from "../lib/utils";
+  import { displayMetrics, Usage, usages } from "../lib/usage";
   import Chip from "../Widgets/Chip.svelte";
 
   let {
@@ -25,37 +25,29 @@
     return new Usage();
   });
 
+  // The chips render from the Usage module's metrics door: the fallback
+  // rules and unit conversions live there, the views only format.
+  let metrics = $derived(displayMetrics(currentUsage));
+
   let ridesHref = $derived.by(() => (ref ? "/activities/" + ref : undefined));
 </script>
 
 <div class={"grid gap-2 m-2 " + gridclass}>
   <Chip
-    value={fmtNumber(currentUsage.count)}
+    value={fmtNumber(metrics.rides)}
     label={m.usage_rides()}
     href={ridesHref}
     due={due_list?.rides}
   />
-  <Chip value={fmtSeconds(currentUsage.time)} label="h" due={due_list?.hours} />
+  <Chip value={fmtHours(metrics.hours)} label="h" due={due_list?.hours} />
   <Chip
-    value={fmtNumber(Math.round((currentUsage.distance || 0) / 1000))}
+    value={fmtNumber(Math.round(metrics.km))}
     label="km"
     due={due_list?.km}
   />
-  <Chip
-    value={fmtNumber(currentUsage.climb)}
-    label="↑m"
-    due={due_list?.climb}
-  />
-  <Chip
-    value={fmtNumber(currentUsage.descend)}
-    label="↓m"
-    due={due_list?.descend}
-  />
-  {#if currentUsage.energy > 0}
-    <Chip
-      value={fmtNumber(currentUsage.energy)}
-      label="kJ"
-      due={due_list?.kJ}
-    />
+  <Chip value={fmtNumber(metrics.climb)} label="↑m" due={due_list?.climb} />
+  <Chip value={fmtNumber(metrics.descend)} label="↓m" due={due_list?.descend} />
+  {#if metrics.energy > 0}
+    <Chip value={fmtNumber(metrics.energy)} label="kJ" due={due_list?.kJ} />
   {/if}
 </div>

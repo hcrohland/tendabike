@@ -60,6 +60,24 @@ describe("UsageChips", () => {
     expect(screen.getByText("250")).toBeTruthy();
   });
 
+  it("shows the climb value as descend for a usage without descend", () => {
+    const usage = new Usage({
+      id: "1",
+      count: 1,
+      climb: 150,
+      descend: 0,
+      distance: 1000,
+      time: 60,
+      duration: 60,
+      energy: 0,
+    });
+    render(UsageChips, { usage, ref: 1 });
+    // the chip the ↓m label sits on reads the climb value — the same rule
+    // the activity card renders through the metrics door
+    const value = screen.getByText("↓m").previousElementSibling;
+    expect(value?.textContent?.trim()).toBe("150");
+  });
+
   it("renders the collection entry for id and re-renders when the collection changes", () => {
     const { unmount } = render(UsageChips, { id: "u1", ref: 1 });
     expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(3);
