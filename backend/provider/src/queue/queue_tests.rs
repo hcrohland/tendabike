@@ -1,4 +1,6 @@
-use super::{fail_event, get_event};
+use std::sync::{Arc, Mutex};
+
+use super::{fail_event, get_event, insert_sync};
 use crate::Provider;
 use crate::ProviderSpec;
 use crate::driver::Provider as Driver;
@@ -342,4 +344,131 @@ async fn fail_event_drop_event_deletes() {
         Some(&Some(5)),
         "the poison event is deleted"
     );
+}
+
+// ─── insert_sync (the kit's sync-enqueue op, issue #1127) ───────────────────
+//
+// The one sync-enqueue implementation, through both real markers: the owner
+// lookup, the future-time guard, and the marker's `make_sync` composed with
+// the store's `event_create` — no write-time delete (the at-most-one-live
+// SYNC invariant holds at read time: the dedup tie-break keeps the
+// latest-inserted row). The direction — the only legitimate provider
+// difference — is the marker's event shape, asserted per marker.
+
+/// The test's `now` (the future-time guard's boundary).
+fn now_ts() -> i64 {
+    time::OffsetDateTime::now_utc().unix_timestamp()
+}
+
+/// The Strava marker: the sync event carries the walk-start time — the
+/// oldest→newest direction (the `event_time` is where the walk starts).
+#[cfg(feature = "strava")]
+#[tokio::test]
+async fn insert_sync_enqueues_the_strava_sync_event() {
+    use crate::strava::event::ObjectType;
+    use crate::strava::test_support::strava_user;
+    use crate::strava::{StravaId, StravaSpec};
+
+    let mut store = MockStore::<StravaSpec>::new();
+    store
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(1), 42, true)));
+    let created: Arc<Mutex<Vec<crate::strava::event::Event>>> = Arc::new(Mutex::new(Vec::new()));
+    let rec = created.clone();
+    store.expect_event_create().times(1).returning(move |e| {
+        rec.lock().unwrap().push(e);
+        Ok(())
+    });
+
+    insert_sync::<StravaSpec, _>(UserId::from(1), 100, &mut store)
+        .await
+        .unwrap();
+
+    let events = created.lock().unwrap().clone();
+    assert_eq!(events.len(), 1, "one sync event is queued");
+    assert_eq!(events[0].object_type, ObjectType::Sync);
+    assert_eq!(events[0].object_id, 0, "the sync's object_id sentinel");
+    assert_eq!(events[0].owner_id, StravaId::from(42), "the owner lookup");
+    assert_eq!(
+        events[0].event_time, 100,
+        "the direction: the event_time is the walk-start time"
+    );
+}
+
+/// The Strava marker rejects a future sync time (the guard — both providers,
+/// both doors): a `BadRequest` before any store work.
+#[cfg(feature = "strava")]
+#[tokio::test]
+async fn insert_sync_rejects_a_future_time_strava() {
+    use crate::strava::StravaSpec;
+    use crate::strava::test_support::strava_user;
+
+    let mut store = MockStore::<StravaSpec>::new();
+    store
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(1), 42, true)));
+    store.expect_event_create().times(0);
+
+    let res = insert_sync::<StravaSpec, _>(UserId::from(1), now_ts() + 1000, &mut store).await;
+    assert!(matches!(res, Err(Error::BadRequest(_))));
+}
+
+/// The icu marker: the sync event carries the `oldest` bound with the `0`
+/// newest sentinel — the newest→oldest direction (the bound is resolved to a
+/// walk at processing time).
+#[cfg(feature = "icu")]
+#[tokio::test]
+async fn insert_sync_enqueues_the_icu_sync_event() {
+    use crate::icu::test_support::icu_user;
+    use crate::icu::{IcuId, IcuObjectType, IcuSpec};
+
+    let mut store = MockStore::<IcuSpec>::new();
+    store
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(icu_user(UserId::from(1), "a1", true)));
+    let created: Arc<Mutex<Vec<crate::icu::IcuEvent>>> = Arc::new(Mutex::new(Vec::new()));
+    let rec = created.clone();
+    store.expect_event_create().times(1).returning(move |e| {
+        rec.lock().unwrap().push(e);
+        Ok(())
+    });
+
+    insert_sync::<IcuSpec, _>(UserId::from(1), 1_700_000_000, &mut store)
+        .await
+        .unwrap();
+
+    let events = created.lock().unwrap().clone();
+    assert_eq!(events.len(), 1, "one SYNC event is queued");
+    assert_eq!(events[0].object_type, IcuObjectType::Sync);
+    assert_eq!(events[0].activity_id, "sync", "the activity_id sentinel");
+    assert_eq!(
+        events[0].icu_athlete_id,
+        IcuId::from("a1"),
+        "the owner lookup"
+    );
+    assert_eq!(
+        events[0].oldest,
+        Some(1_700_000_000),
+        "the direction: the time is the `oldest` bound"
+    );
+    assert_eq!(events[0].event_time, 0, "the newest sentinel is 0");
+}
+
+/// The icu marker rejects a future sync time too (the guard is the kit's —
+/// the bug fix: intervals.icu admin syncs and both providers' onboarding
+/// previously accepted it).
+#[cfg(feature = "icu")]
+#[tokio::test]
+async fn insert_sync_rejects_a_future_time_icu() {
+    use crate::icu::IcuSpec;
+    use crate::icu::test_support::icu_user;
+
+    let mut store = MockStore::<IcuSpec>::new();
+    store
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(icu_user(UserId::from(1), "a1", true)));
+    store.expect_event_create().times(0);
+
+    let res = insert_sync::<IcuSpec, _>(UserId::from(1), now_ts() + 1000, &mut store).await;
+    assert!(matches!(res, Err(Error::BadRequest(_))));
 }

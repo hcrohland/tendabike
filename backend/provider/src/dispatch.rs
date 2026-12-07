@@ -159,8 +159,10 @@ where
 /// The provider-agnostic `trigger_processing` dispatch (spec #855): a pure
 /// activity re-sync — queue a sync for every non-disabled user on their own
 /// provider's lane, without re-importing gear (gear import is an
-/// onboarding-only concern). A Strava user gets a Strava `Sync` event via
-/// `insert_sync`; an icu user gets the bare `SYNC` event. `user_id` narrows
+/// onboarding-only concern). A Strava user gets a Strava `Sync` event; an icu
+/// user gets the bare `SYNC` event — both through the marker's driver's
+/// [`insert_sync`](Driver::insert_sync), the kit's one sync-enqueue op
+/// (issue #1127). `user_id` narrows
 /// the trigger to one user, regardless of provider (a user with no row in
 /// either table is a `NotFound`). Returns the tbids of the users a sync was
 /// queued for — the caller's per-user wake list.
@@ -188,52 +190,52 @@ where
 
     let mut queued = Vec::new();
 
-    // The Strava lane: a `Sync` event per non-disabled Strava user. A
-    // disabled provider's lane is skipped (ADR-0016: the admin sync skips
+    // A disabled provider's lane is skipped (ADR-0016: the admin sync skips
     // its users — their syncs would fail with the clear error anyway).
-    if (provider.is_none() || provider == Some(Provider::Strava))
-        && crate::enabled_providers().contains(&Provider::Strava)
-    {
-        let users = match user_id {
-            Some(id) => vec![Store::<StravaSpec>::user_get_by_tbid(store, id).await?],
-            None => Store::<StravaSpec>::user_get_all(store).await?,
-        };
-        for user in users {
-            if StravaDriver::disabled(&user) {
-                warn!("user {} disabled, skipping", StravaSpec::user_owner(&user));
-                continue;
-            }
-            info!(
-                "Adding sync for {:?} at {time}",
-                StravaSpec::user_tbid(&user)
-            );
-            crate::strava::event::insert_sync(*StravaSpec::user_tbid(&user), time, store).await?;
-            queued.push(*StravaSpec::user_tbid(&user));
-        }
+    if provider.is_none() || provider == Some(Provider::Strava) {
+        queued.extend(sync_users_lane::<StravaSpec, _>(user_id, time, store).await?);
+    }
+    if provider.is_none() || provider == Some(Provider::Icu) {
+        queued.extend(sync_users_lane::<IcuSpec, _>(user_id, time, store).await?);
     }
 
-    // The icu lane: a `SYNC` event (the durable backfill cursor) per
-    // non-disabled icu user — a pure activity re-sync, no gear import (gear
-    // import is an onboarding-only concern). A disabled provider's lane is
-    // skipped (ADR-0016).
-    if (provider.is_none() || provider == Some(Provider::Icu))
-        && crate::enabled_providers().contains(&Provider::Icu)
-    {
-        let users = match user_id {
-            Some(id) => vec![Store::<IcuSpec>::user_get_by_tbid(store, id).await?],
-            None => Store::<IcuSpec>::user_get_all(store).await?,
-        };
-        for user in users {
-            if IcuDriver::disabled(&user) {
-                warn!("user {} disabled, skipping", IcuSpec::user_tbid(&user));
-                continue;
-            }
-            info!("Adding sync for {:?} at {time}", IcuSpec::user_tbid(&user));
-            crate::icu::event::insert_sync(*IcuSpec::user_tbid(&user), time, store).await?;
-            queued.push(*IcuSpec::user_tbid(&user));
-        }
-    }
+    Ok(queued)
+}
 
+/// One provider's lane of the `trigger_processing` fan-out (issue #1127): a
+/// sync per non-disabled user of this marker's provider — the enabled gate
+/// ([`enabled_providers`](crate::enabled_providers), ADR-0016), the user
+/// fetch (all users, or the one `user_id` names), the disabled-user skip, and
+/// the enqueue through the marker's driver's
+/// [`insert_sync`](Driver::insert_sync) — the kit's one sync-enqueue op.
+/// Returns the tbids of the users a sync was queued for — the caller's
+/// per-user wake list.
+async fn sync_users_lane<P, S>(
+    user_id: Option<UserId>,
+    time: i64,
+    store: &mut S,
+) -> TbResult<Vec<UserId>>
+where
+    P: ProviderSpec,
+    S: Store<P>,
+{
+    if !crate::enabled_providers().contains(&P::PROVIDER) {
+        return Ok(Vec::new());
+    }
+    let users = match user_id {
+        Some(id) => vec![Store::<P>::user_get_by_tbid(store, id).await?],
+        None => Store::<P>::user_get_all(store).await?,
+    };
+    let mut queued = Vec::new();
+    for user in users {
+        if P::Driver::disabled(&user) {
+            warn!("user {} disabled, skipping", P::user_owner(&user));
+            continue;
+        }
+        info!("Adding sync for {:?} at {time}", P::user_tbid(&user));
+        P::Driver::insert_sync(*P::user_tbid(&user), time, store).await?;
+        queued.push(*P::user_tbid(&user));
+    }
     Ok(queued)
 }
 

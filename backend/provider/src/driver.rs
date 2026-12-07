@@ -61,10 +61,12 @@ pub use crate::token::RefreshedToken;
 ///
 /// The author gets the shared user-lifecycle skeleton free as default
 /// methods: `upsert`, `user_deauthorize`, `user_delete`, `all_stats`,
-/// `onboard`, `insert_sync` (the marker's `make_sync` composed with the
-/// store's `event_create`), and `refresh` (the kit's refresh exchange over
-/// the provider's shared client — a provider whose tokens are durable
-/// omits the override entirely; its token path never reaches the exchange).
+/// `onboard`, `insert_sync` (the kit's sync-enqueue op — the owner lookup,
+/// the future-time guard, and the marker's `make_sync` composed with the
+/// store's `event_create`, issue #1127), and `refresh` (the kit's refresh
+/// exchange over the provider's shared client — a provider whose tokens are
+/// durable omits the override entirely; its token path never reaches the
+/// exchange).
 #[async_trait::async_trait]
 pub trait Provider<P: ProviderSpec>: Send + Sync {
     // ── the author writes: the token hooks ──────────────────────────────────
@@ -300,13 +302,15 @@ pub trait Provider<P: ProviderSpec>: Send + Sync {
         Ok(gear)
     }
 
-    /// Enqueue the user's durable activity-sync event: the marker's
-    /// [`make_sync`](ProviderSpec::make_sync) composed with the store's
-    /// [`event_create`](Store::event_create).
+    /// Enqueue the user's durable activity-sync event: the kit's
+    /// [`insert_sync`](crate::queue::insert_sync) sync-enqueue op — the
+    /// owner lookup, the future-time guard (both providers, both doors), and
+    /// the marker's [`make_sync`](ProviderSpec::make_sync) composed with the
+    /// store's [`event_create`](Store::event_create). The onboarding path
+    /// (`onboard`) and the admin trigger converge here: the per-provider
+    /// free functions are gone (issue #1127).
     async fn insert_sync<S: Store<P>>(user_id: UserId, time: i64, store: &mut S) -> TbResult<()> {
-        let user = store.user_get_by_tbid(user_id).await?;
-        let owner = P::user_owner(&user).clone();
-        store.event_create(P::make_sync(owner, time)).await
+        crate::queue::insert_sync::<P, _>(user_id, time, store).await
     }
 }
 

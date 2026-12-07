@@ -289,10 +289,12 @@ async fn onboard_imports_gear_and_queues_sync() -> TbResult<()> {
     Ok(())
 }
 
-/// Insert-sync: the marker's `make_sync` composed with the store's
-/// `event_create` — the queued row is the durable sync for the user's owner.
+/// Insert-sync: the driver's default delegates to the kit's sync-enqueue op
+/// (issue #1127) — the marker's `make_sync` composed with the store's
+/// `event_create`. No write-time delete: "at most one live SYNC per user"
+/// holds at read time (the dedup tie-break keeps the latest-inserted row).
 #[tokio::test]
-async fn insert_sync_composes_make_sync_and_event_create() -> TbResult<()> {
+async fn insert_sync_delegates_to_the_kit_op() -> TbResult<()> {
     let mut store = MockStore::<StravaSpec>::new();
     store
         .expect_user_get_by_tbid()
@@ -304,4 +306,17 @@ async fn insert_sync_composes_make_sync_and_event_create() -> TbResult<()> {
 
     TestDriver::insert_sync(UserId::from(10), 1_700_000_000, &mut store).await?;
     Ok(())
+}
+
+/// The driver's default inherits the kit op's future-time guard (issue #1127
+/// — the onboarding path previously accepted a future sync time the admin
+/// path rejected): a `BadRequest`, nothing queued.
+#[tokio::test]
+async fn insert_sync_rejects_a_future_time() {
+    let mut store = MockStore::<StravaSpec>::new();
+    store.expect_event_create().times(0);
+
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let res = TestDriver::insert_sync(UserId::from(10), now + 1000, &mut store).await;
+    assert!(matches!(res, Err(crate::facade::Error::BadRequest(_))));
 }

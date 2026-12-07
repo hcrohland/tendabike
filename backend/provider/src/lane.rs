@@ -140,6 +140,24 @@ impl<E> QueueRead<E> {
     }
 }
 
+impl<E> Probe<E> {
+    /// The probe outcome this rewraps, rewrapping the carried event with
+    /// `into` (the unified lane's per-provider variant constructor) and
+    /// passing the other four outcomes through. Total over the five probe
+    /// outcomes; the sibling of
+    /// [`QueueRead::into_probe`](QueueRead::into_probe) — the probe concept
+    /// and its translation live together in the kit, not per lane arm.
+    pub(crate) fn map_event<W>(self, into: impl FnOnce(E) -> W) -> Probe<W> {
+        match self {
+            Probe::Event(event) => Probe::Event(into(event)),
+            Probe::Limited(until) => Probe::Limited(until),
+            Probe::Empty => Probe::Empty,
+            Probe::UserGone => Probe::UserGone,
+            Probe::Error => Probe::Error,
+        }
+    }
+}
+
 /// The narrow provider seam the executor loop calls through: `probe` reads
 /// the provider's event queue (one transaction's housekeeping), and
 /// `process` handles a queued event (the work transaction). The loop is
@@ -231,5 +249,25 @@ mod tests {
             Probe::Limited(123)
         );
         assert_eq!(QueueRead::<i32>::Empty.into_probe(|e| e), Probe::Empty);
+    }
+
+    /// The probe-rewrapping mapping is total over the five probe outcomes:
+    /// the carried event is rewrapped (the unified lane's variant
+    /// constructor), and the other four outcomes pass through unchanged.
+    /// Pure — no store, no mocks. Sibling of
+    /// [`QueueRead::into_probe`](super::QueueRead::into_probe).
+    #[test]
+    fn map_event_maps_all_five_outcomes() {
+        assert_eq!(
+            Probe::<i32>::Event(42).map_event(|e| e * 2),
+            Probe::Event(84)
+        );
+        assert_eq!(
+            Probe::<i32>::Limited(123).map_event(|e| e),
+            Probe::Limited(123)
+        );
+        assert_eq!(Probe::<i32>::Empty.map_event(|e| e), Probe::Empty);
+        assert_eq!(Probe::<i32>::UserGone.map_event(|e| e), Probe::UserGone);
+        assert_eq!(Probe::<i32>::Error.map_event(|e| e), Probe::Error);
     }
 }

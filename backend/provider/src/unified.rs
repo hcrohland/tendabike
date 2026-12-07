@@ -150,10 +150,13 @@ where
 
     /// Probe the user's provider event queue: resolve the user's provider
     /// (the [`provider_of`](crate::provider_of) lookup) and delegate to the
-    /// user's own per-provider lane, wrapping the event in the
-    /// [`UnifiedEvent`] enum. The queue's read-side rules (the rate-limit
-    /// gate, the latest-per-key dedup) are the per-provider lane's — the
-    /// unified lane only selects the lane.
+    /// user's own per-provider lane, rewrapping the event in the
+    /// [`UnifiedEvent`] enum (the kit's
+    /// [`map_event`](crate::Probe::map_event) combinator — a new
+    /// [`UnifiedEvent`] variant is one arm here, no per-arm rewrap). The
+    /// queue's read-side rules (the rate-limit gate, the latest-per-key
+    /// dedup) are the per-provider lane's — the unified lane only selects the
+    /// lane.
     async fn probe(&self, user_id: UserId, store: &mut S) -> Probe<UnifiedEvent> {
         let provider = match crate::provider_of(store, user_id).await {
             Ok(provider) => provider,
@@ -161,20 +164,16 @@ where
             Err(_) => return Probe::Error,
         };
         match provider {
-            crate::Provider::Strava => match self.strava_lane.probe(user_id, store).await {
-                Probe::Event(e) => Probe::Event(UnifiedEvent::Strava(e)),
-                Probe::Limited(until) => Probe::Limited(until),
-                Probe::Empty => Probe::Empty,
-                Probe::UserGone => Probe::UserGone,
-                Probe::Error => Probe::Error,
-            },
-            crate::Provider::Icu => match self.icu_lane.probe(user_id, store).await {
-                Probe::Event(e) => Probe::Event(UnifiedEvent::Icu(e)),
-                Probe::Limited(until) => Probe::Limited(until),
-                Probe::Empty => Probe::Empty,
-                Probe::UserGone => Probe::UserGone,
-                Probe::Error => Probe::Error,
-            },
+            crate::Provider::Strava => self
+                .strava_lane
+                .probe(user_id, store)
+                .await
+                .map_event(UnifiedEvent::Strava),
+            crate::Provider::Icu => self
+                .icu_lane
+                .probe(user_id, store)
+                .await
+                .map_event(UnifiedEvent::Icu),
         }
     }
 

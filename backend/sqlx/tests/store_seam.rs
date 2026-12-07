@@ -1620,52 +1620,6 @@ async fn icu_event_activity_has_no_oldest() -> tb_domain::TbResult<()> {
     .await
 }
 
-/// The REPLACE enqueue: `icu_events_delete_sync_for_user` drops the user's
-/// `SYNC` row (and only the `SYNC` row), so a re-enqueue leaves at most one
-/// `SYNC` per user.
-#[tokio::test]
-#[ignore]
-async fn icu_event_sync_replace_keeps_one() -> tb_domain::TbResult<()> {
-    with_seam(|mut store| async move {
-        let icu_id = IcuId::from("seam-athlete");
-        // An `ACTIVITY` row and a `SYNC` row for the user.
-        <SqlxConn as Store<IcuSpec>>::event_create(
-            &mut store,
-            IcuEvent::new(icu_id.clone(), "act-1", 1_700_000_000, "ACTIVITY_UPLOADED"),
-        )
-        .await?;
-        <SqlxConn as Store<IcuSpec>>::event_create(
-            &mut store,
-            IcuEvent::new_sync(icu_id.clone(), 0),
-        )
-        .await?;
-
-        // The REPLACE drops only the `SYNC` row.
-        let deleted = <SqlxConn as Store<IcuSpec>>::event_delete_sync(&mut store, &icu_id).await?;
-        assert_eq!(deleted, 1, "the SYNC row is dropped");
-
-        // The `ACTIVITY` row survives; re-enqueue the `SYNC`.
-        <SqlxConn as Store<IcuSpec>>::event_create(
-            &mut store,
-            IcuEvent::new_sync(icu_id.clone(), 1_700_000_000),
-        )
-        .await?;
-
-        let count = <SqlxConn as Store<IcuSpec>>::user_event_count(&mut store, &icu_id).await?;
-        assert_eq!(count, 2, "the ACTIVITY row plus one SYNC row");
-        // Exactly one `SYNC` row remains (the re-enqueued one). The `SYNC`
-        // row's cursor is `0` (the sentinel), so it is the oldest queued row.
-        let next = <SqlxConn as Store<IcuSpec>>::event_get_next(&mut store, icu_id).await?;
-        assert!(
-            next.is_some() && next.as_ref().unwrap().object_type == IcuObjectType::Sync,
-            "the re-enqueued SYNC row is queued"
-        );
-
-        Ok(())
-    })
-    .await
-}
-
 /// The cursor advance: `icu_event_set_time` moves the `SYNC` row's
 /// `event_time` (the `newest` cursor) to the advanced value.
 #[tokio::test]
@@ -1741,6 +1695,58 @@ async fn icu_event_get_later_groups_by_activity() -> tb_domain::TbResult<()> {
         assert!(
             later.iter().all(|e| e.activity_id == "act-1"),
             "every row is the requested activity"
+        );
+
+        Ok(())
+    })
+    .await
+}
+
+/// The dedup tie-break pin (issue #1127): two pending `SYNC` rows with equal
+/// event time (the `0` newest sentinel — two admin syncs queued before the
+/// first is processed) collapse deterministically: the latest-inserted row
+/// (the highest row id) is the dedup's survivor — the read orders the
+/// event-time tie by row id, and the dedup keeps the last row. The rows are
+/// shaped so the physical insertion order is the reverse of the row-id order:
+/// the tie breaks by row id, not by query-plan accident.
+#[tokio::test]
+#[ignore]
+async fn icu_event_dedup_tie_break_latest_inserted_wins() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let icu_id = IcuId::from("seam-athlete");
+        // Two pending SYNC rows, equal event time (the `0` newest sentinel),
+        // distinct `oldest` bounds (the two requested walks): inserted so the
+        // higher row id (the latest-inserted) is physically first.
+        for (id, oldest) in [(902_i32, 200_i64), (901_i32, 100_i64)] {
+            sqlx::query(
+                "INSERT INTO icu_events (id, icu_athlete_id, activity_id, event_time, object_type, event_type, oldest)
+                 VALUES ($1, $2, 'sync', 0, 'SYNC', '', $3)",
+            )
+            .bind(id)
+            .bind(icu_id.to_string())
+            .bind(oldest)
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        }
+
+        // The dedup read: the equal-event-time tie is ordered by row id — the
+        // latest-inserted row (id 902) is last, so the dedup's `pop()` keeps
+        // it: the walk the rider requested last is the walk that runs.
+        let later =
+            <SqlxConn as Store<IcuSpec>>::event_get_later(&mut store, "sync".into(), icu_id)
+                .await?;
+        assert_eq!(later.len(), 2, "both pending syncs are the dedup's input");
+        assert_eq!(later[0].id, Some(901), "the tie breaks by row id");
+        assert_eq!(
+            later[1].id,
+            Some(902),
+            "the latest-inserted row is last — the dedup survivor"
+        );
+        assert_eq!(
+            later[1].oldest,
+            Some(200),
+            "the survivor carries the latest request's bound"
         );
 
         Ok(())

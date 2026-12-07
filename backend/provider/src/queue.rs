@@ -1,20 +1,27 @@
 //! The provider-agnostic event-queue kernel (spec #1029, ticket #1031): the
-//! queue's read-side rules and the failure policy, written once and generic
-//! over the [`ProviderSpec`](crate::ProviderSpec) marker.
+//! queue's read-side rules, the failure policy, and the sync-enqueue op,
+//! written once and generic over the [`ProviderSpec`](crate::ProviderSpec)
+//! marker.
 //!
 //! The event identity (id, owner, key) is carried by the marker's type-level
 //! accessors; the queue operations (get-next, get-later, delete-batch,
-//! delete, disable, the rate-limit gate) are driven through the single
-//! [`Store`](crate::store::Store) interface (spec #1029, ticket #1031).
+//! delete, disable, the rate-limit gate, the sync enqueue) are driven through
+//! the single [`Store`](crate::store::Store) interface (spec #1029, ticket
+//! #1031).
 //!
-//! The two generic ops: [`get_event`] (the read-side rules — the rate-limit
-//! gate, then the latest-per-key dedup, ADR-0005 / spec #446 §4.3) and
-//! [`fail_event`] (the four-arm failure policy, spec #446 §4.6).
+//! The three generic ops: [`get_event`] (the read-side rules — the rate-limit
+//! gate, then the latest-per-key dedup, ADR-0005 / spec #446 §4.3),
+//! [`fail_event`] (the four-arm failure policy, spec #446 §4.6), and
+//! [`insert_sync`] (the one sync-enqueue implementation, issue #1127 — the
+//! owner lookup, the future-time guard, and the marker's
+//! [`make_sync`](crate::ProviderSpec::make_sync) composed with the store's
+//! `event_create`; the backfill direction is the only provider difference and
+//! stays encoded in the marker's event shape).
 
 use log::{debug, warn};
 
 use crate::ProviderSpec;
-use crate::facade::{Error, Summary, TbResult};
+use crate::facade::{Error, Summary, TbResult, UserId};
 use crate::lane::QueueRead;
 use crate::store::Store;
 
@@ -115,6 +122,36 @@ where
             Ok(Summary::default())
         }
     }
+}
+
+/// Enqueue the user's durable activity-sync event (issue #1127): the one
+/// sync-enqueue implementation, generic over the provider marker. The three
+/// steps — the owner lookup, the future-time guard, and the create:
+///
+/// - a sync time in the future is rejected (`BadRequest`), for **both**
+///   providers, through **both** doors (the admin trigger and the
+///   onboarding — the driver's `insert_sync` default delegates here);
+/// - the owner is read from the provider's user row
+///   ([`Store::user_get_by_tbid`]);
+/// - the event is the marker's [`make_sync`](ProviderSpec::make_sync) — the
+///   backfill direction (the only legitimate provider difference) is encoded
+///   in the marker's event shape and in the provider-side processing, never
+///   here.
+///
+/// There is no write-time delete: "at most one live SYNC per user" holds at
+/// read time — the dedup queries tie-break by row id, so the latest-inserted
+/// sync deterministically wins.
+pub(crate) async fn insert_sync<P, S>(user_id: UserId, time: i64, store: &mut S) -> TbResult<()>
+where
+    P: ProviderSpec,
+    S: Store<P>,
+{
+    if time > time::OffsetDateTime::now_utc().unix_timestamp() {
+        return Err(Error::BadRequest(format!("eventtime {time} > now!")));
+    }
+    let user = store.user_get_by_tbid(user_id).await?;
+    let owner = P::user_owner(&user).clone();
+    store.event_create(P::make_sync(owner, time)).await
 }
 
 #[cfg(test)]

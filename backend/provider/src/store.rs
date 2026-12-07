@@ -79,11 +79,6 @@ pub trait Store<P: ProviderSpec>: Send + Sync {
     /// advance — the durable backfill position).
     async fn event_set_time(&mut self, event_id: Option<i32>, time: i64) -> TbResult<()>;
 
-    /// Delete the queued sync events for `owner` (the durable backfill
-    /// cursor's REPLACE enqueue: at most one sync per user); returns the
-    /// number of rows deleted.
-    async fn event_delete_sync(&mut self, owner: &P::Owner) -> TbResult<usize>;
-
     /// Queue a provider event (a webhook/sync row).
     async fn event_create(&mut self, e: P::Event) -> TbResult<()>;
 

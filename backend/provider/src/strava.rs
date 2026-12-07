@@ -50,7 +50,3 @@ pub use driver::StravaDriver;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
-
-fn get_time() -> i64 {
-    time::OffsetDateTime::now_utc().unix_timestamp()
-}

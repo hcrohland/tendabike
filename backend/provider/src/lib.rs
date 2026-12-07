@@ -39,10 +39,10 @@
 //! provider.
 //!
 //! [`queue`] — the provider-agnostic event-queue kernel: the queue's
-//! read-side rules (the rate-limit gate, the latest-per-key dedup) and the
-//! four-arm failure policy, written once and generic over the
-//! [`ProviderSpec`](crate::ProviderSpec) marker, driven through the
-//! [`Store`](crate::store::Store) interface (spec #1029).
+//! read-side rules (the rate-limit gate, the latest-per-key dedup), the
+//! four-arm failure policy, and the one sync-enqueue op, written once and
+//! generic over the [`ProviderSpec`](crate::ProviderSpec) marker, driven
+//! through the [`Store`](crate::store::Store) interface (spec #1029).
 //!
 //! [`driver`] — [`Provider`](crate::driver::Provider), the provider driver:
 //! the single driver interface, generic over the marker — the
