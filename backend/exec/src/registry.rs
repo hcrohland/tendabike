@@ -47,6 +47,7 @@ use std::time::Duration;
 
 use tokio::sync::{broadcast, oneshot, watch};
 
+use tb_provider::OnboardingStatus;
 use tb_provider::Provider;
 use tb_provider::ProviderLane;
 use tb_provider::ProviderService;
@@ -467,13 +468,14 @@ where
 }
 
 /// The provider-agnostic provider service's impl for the registry (ADR-0014):
-/// the nine direct ops are a thin forward — each opens the transaction, hands
-/// the connection (and the concrete entity-op facade) to the provider
-/// layer's dispatch free function (the single `match provider`), and commits.
-/// No provider dispatch and no driver naming in this crate. The registry owns
-/// the store (the transaction boundary, ADR-0012); the impl bounds on the
-/// [`ProviderStore`] supertrait (the "all provider stores" bound) and takes
-/// the facade as a parameter.
+/// the thirteen direct ops are a thin forward — each opens the transaction,
+/// hands the connection (and the concrete entity-op facade, where the op
+/// drives the domain) to the provider layer's free function (the dispatch
+/// module's single `match provider`, or the onboarding module's op), and
+/// commits. No provider dispatch and no driver naming in this crate. The
+/// registry owns the store (the transaction boundary, ADR-0012); the impl
+/// bounds on the [`ProviderStore`] supertrait (the "all provider stores"
+/// bound) and takes the facade as a parameter.
 #[async_trait::async_trait]
 impl<S, P, D> ProviderService for Registry<S, P, D>
 where
@@ -603,6 +605,69 @@ where
         let provider = tb_provider::provider_of(&mut store, id).await?;
         store.commit().await?;
         Ok(provider)
+    }
+
+    /// The onboarding gear import (spec #1131): one transaction — the
+    /// provider layer's onboarding op guards, resolves the provider
+    /// in-transaction, runs the driver's gear import, and reads the created
+    /// parts back as the `Summary`; the frame rides the delivery machinery
+    /// after the commit (the route answers 204 — the chips arrive by
+    /// frame).
+    async fn onboard_gear(&self, session: Box<dyn Session>) -> TbResult<Summary> {
+        // The acting rider's identity: the op acts on the session's user,
+        // and the delivery context routes the frame.
+        let user_id = session.user_id();
+        let shop = session.shop();
+        let mut store = self.source.begin().await?;
+        let summary = tb_provider::onboard_gear(user_id, self.lane.facade(), &mut store).await?;
+        store.commit().await?;
+        // The onboarding parts are the rider's own gear by construction:
+        // the delivery context's part owner is the acting user (no owner
+        // lookup).
+        self.core
+            .deliver(
+                DeliveryContext {
+                    user_id,
+                    shop,
+                    part_owner: shop.map(|_| user_id),
+                },
+                summary.clone(),
+            )
+            .await;
+        Ok(summary)
+    }
+
+    /// The onboarding activity sync (spec #1131): one transaction — the
+    /// provider layer's onboarding op guards, transitions the status to
+    /// completed, and queues the sync through the kit's sync-enqueue op
+    /// (both halves commit together: no stuck state).
+    async fn onboard_sync(&self, session: Box<dyn Session>, time: i64) -> TbResult<()> {
+        let user_id = session.user_id();
+        let mut store = self.source.begin().await?;
+        tb_provider::onboard_sync(user_id, time, &mut store).await?;
+        store.commit().await?;
+        Ok(())
+    }
+
+    /// The onboarding postponement (spec #1131): one transaction — the
+    /// provider layer's onboarding op guards and transitions the status to
+    /// initial-sync-postponed. Pure state: no provider work.
+    async fn onboard_postpone(&self, session: Box<dyn Session>) -> TbResult<()> {
+        let user_id = session.user_id();
+        let mut store = self.source.begin().await?;
+        tb_provider::onboard_postpone(user_id, &mut store).await?;
+        store.commit().await?;
+        Ok(())
+    }
+
+    /// The onboarding status (spec #1131): one transaction — the provider
+    /// layer's status read (the `user_provider` precedent): the client's
+    /// gating source for the dialog and the header.
+    async fn onboarding_status(&self, user_id: UserId) -> TbResult<OnboardingStatus> {
+        let mut store = self.source.begin().await?;
+        let status = tb_provider::onboarding_status(user_id, &mut store).await?;
+        store.commit().await?;
+        Ok(status)
     }
 
     /// The enabled providers (ADR-0016): the provider layer's config-derived

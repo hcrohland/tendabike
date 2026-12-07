@@ -19,10 +19,11 @@
 */
 
 //! The provider-agnostic provider service (ADR-0014): the direct ops a
-//! presentation layer drives the provider's user lifecycle and redirect URLs
-//! through. The executor's `Registry` implements it as a thin forward — each
-//! op opens the transaction, hands the connection to the provider layer's
-//! dispatch free function (the single `match provider`), and commits.
+//! presentation layer drives the provider's user lifecycle, the rider's
+//! onboarding, and redirect URLs through. The executor's `Registry` implements
+//! it as a thin forward — each op opens the transaction, hands the connection to
+//! the provider layer's dispatch free function (the single `match provider`), and
+//! commits.
 //!
 //! The in-transaction ops. The target-keyed ops (`sync`, `deauthorize`,
 //! `delete_user`, `gear_url`, `user_url`) dispatch on the target's real
@@ -30,7 +31,11 @@
 //! route-keyed ops (`login`, `accept_event`) take the typed [`Provider`] as a
 //! parameter (the route knows it from the URL) plus opaque string input (the
 //! authorization code, scope, and PKCE code verifier, the raw webhook body) —
-//! no driver wire type crosses the seam.
+//! no driver wire type crosses the seam. The onboarding ops (`onboard_gear`,
+//! `onboard_sync`, `onboard_postpone`, `onboarding_status`, spec #1131) act
+//! on the session's rider — each a provider direct op owning its transaction
+//! (the provider layer's onboarding module resolves the provider and drives
+//! the drivers).
 //! The redirect-URL ops: `activity_url` is keyed by the provider parsed from
 //! the activity id's prefix; `user_url` (total, `TbResult<String>`) and
 //! `gear_url` (the one non-total op, `TbResult<Option<String>>` — icu gear
@@ -44,8 +49,9 @@
 //! executor's `Registry` impls it over the
 //! [`ProviderStore`](crate::ProviderStore) supertrait).
 
+use crate::OnboardingStatus;
 use crate::Provider;
-use crate::facade::{ActivityId, PartId, Session, TbResult, UserId};
+use crate::facade::{ActivityId, PartId, Session, Summary, TbResult, UserId};
 
 /// The provider-agnostic provider service (ADR-0014): the direct ops a
 /// presentation layer drives the provider through. The target-keyed ops
@@ -53,7 +59,9 @@ use crate::facade::{ActivityId, PartId, Session, TbResult, UserId};
 /// the target's real provider, derived in-transaction from the
 /// provider-internal data; the route-keyed ops (`login`, `accept_event`) take
 /// the typed [`Provider`] as a parameter, and `activity_url` is keyed by the
-/// provider parsed from the activity id's prefix. The executor's `Registry`
+/// provider parsed from the activity id's prefix. The onboarding ops
+/// (`onboard_gear`, `onboard_sync`, `onboard_postpone`, `onboarding_status`,
+/// spec #1131) act on the session's rider. The executor's `Registry`
 /// implements it as a thin forward (each op opens the transaction, calls the
 /// provider layer's dispatch free function, and commits — no provider
 /// dispatch in the executor crate).
@@ -134,6 +142,40 @@ pub trait ProviderService: Send + Sync {
     /// layer's `GET /user` response calls it to populate the client's
     /// `user.provider` field.
     async fn user_provider(&self, id: UserId) -> TbResult<Provider>;
+
+    /// The onboarding gear import (spec #1131): the rider's first-run gear
+    /// import, one transaction the registry owns — the provider layer's
+    /// onboarding op guards (pending only), resolves the provider
+    /// in-transaction, runs the driver's gear import, and reports the
+    /// created parts as the [`Summary`] (the frame the registry delivers —
+    /// the route answers 204; the dialog's chips derive from the parts
+    /// state). The session carries the rider's identity (the op acts on the
+    /// session's user).
+    async fn onboard_gear(&self, session: Box<dyn Session>) -> TbResult<Summary>;
+
+    /// The onboarding activity sync (spec #1131): the rider's initial sync
+    /// trigger, one provider-owned transaction — the op guards (the initial
+    /// sync not yet completed), transitions the status to completed, and
+    /// queues the sync through the kit's sync-enqueue op (the same kit op
+    /// the admin trigger converges on); both halves commit together, so the
+    /// stuck-state trap cannot arise. The session carries the rider's
+    /// identity; `time` is the sync's lower bound (the kit op's
+    /// future-time guard applies).
+    async fn onboard_sync(&self, session: Box<dyn Session>, time: i64) -> TbResult<()>;
+
+    /// The onboarding postponement (spec #1131): one transaction — the op
+    /// guards (pending only) and transitions the status to
+    /// initial-sync-postponed. Pure state: no provider resolution, no
+    /// credential gate (a rider whose provider is disabled can still
+    /// dismiss the dialog). The session carries the rider's identity.
+    async fn onboard_postpone(&self, session: Box<dyn Session>) -> TbResult<()>;
+
+    /// The onboarding status (spec #1131): the rider's current onboarding
+    /// status — the client's gating source (the dialog and the header read
+    /// it from here, not from the user record). One transaction (the
+    /// `user_provider` precedent); the route extracts the rider's id from
+    /// the session.
+    async fn onboarding_status(&self, user_id: UserId) -> TbResult<OnboardingStatus>;
 
     /// The enabled providers (ADR-0016): the runtime, ordered subset of
     /// [`Provider`] (the enum's definition order) the server was
