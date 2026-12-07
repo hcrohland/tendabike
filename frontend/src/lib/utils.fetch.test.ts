@@ -148,7 +148,6 @@ describe("checkStatus 401", () => {
       name: "B",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "pending",
       provider: "strava",
     });
     await expect(

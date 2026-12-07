@@ -10,6 +10,7 @@ import { notifications, type Notification } from "./notification.svelte";
 import { myfetch } from "./utils";
 import { mapableState, type StateMap } from "./mapable.svelte";
 import type { Provider } from "./provider.svelte";
+import { loadOnboardingStatus } from "./onboarding.svelte";
 
 export async function initData() {
   let state = await myfetch("/api/user");
@@ -20,6 +21,10 @@ export async function initData() {
     // hydration is not behind the SSE handshake. Frames that race it are
     // buffered in the stream until it lands (`markHydrated`).
     setSummary(state.summary);
+    // The onboarding gate source (spec #1131): the dedicated status
+    // endpoint — the user record no longer carries the status. Awaited so
+    // the layout's load settles with the dialog's gate decided.
+    await loadOnboardingStatus();
   }
   // Anonymous: no summary — the 401 redirect to the About page is in
   // flight, and no stream is opened for an unauthenticated session.
@@ -43,12 +48,8 @@ export type UserPublic = {
   avatar: string | undefined;
 };
 
-export type OnboardingStatus =
-  "pending" | "completed" | "initial_sync_postponed";
-
 export type User = UserPublic & {
   is_admin: boolean;
-  onboarding_status: OnboardingStatus;
   /// The activity provider the user connected with (`'strava'` | `'icu'`),
   /// set at signup, immutable — one provider per user (spec #760).
   provider: Provider;

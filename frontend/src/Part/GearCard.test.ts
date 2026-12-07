@@ -31,7 +31,6 @@ describe("GearCard", () => {
       name: "Test User",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "completed",
       provider: "strava",
     });
     users.setMap([]);
@@ -95,7 +94,6 @@ describe("GearCard", () => {
       name: "Mustermann",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "completed",
       provider: "strava",
     });
     flushSync();

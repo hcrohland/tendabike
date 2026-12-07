@@ -20,7 +20,13 @@
 <script lang="ts">
   import { Modal, P, Heading, Button } from "flowbite-svelte";
   import { myfetch, handleError, icons } from "../lib/utils";
-  import { getUser, setUser } from "../lib/user.svelte";
+  import { getUser } from "../lib/user.svelte";
+  import {
+    getOnboardingStatus,
+    setOnboardingStatus,
+  } from "../lib/onboarding.svelte";
+  import { parts } from "../lib/part";
+  import { stateValues } from "../lib/mapable.svelte";
   import {
     providerMeta,
     onboardingGearUrl,
@@ -32,16 +38,7 @@
   import NeutralButton from "./NeutralButton.svelte";
   import { m } from "../../paraglide/messages";
 
-  /// A gear item the onboarding gear import discovered (spec #829): the
-  /// display name and the part type (the category — a bike, a shoe). The
-  /// onboarding gear import's response lists them; the dialog presents them
-  /// as chips.
-  interface GearItem {
-    name: string;
-    what: number;
-  }
-
-  let open = $state(getUser()?.onboarding_status === "pending");
+  let open = $state(getOnboardingStatus() === "pending");
 
   /// The dialog is only open for a known user in pending status, so the
   /// provider (and with it the branding) is derived from the current user.
@@ -50,16 +47,26 @@
 
   let loading = $state(false);
 
-  /// The gear the onboarding import discovered, rendered as chips once the
-  /// gear import's response lands.
-  let gear = $state<GearItem[]>([]);
-  let gearLoaded = $state(false);
+  /// The gear chips derive from the rider's live parts state (spec #1131):
+  /// the imported parts arrive as the op's `Summary` frame (the route
+  /// answers 204 — no response body), and a pending rider's parts map is
+  /// effectively just the imported gear — all gear in state, no diffing.
+  let gear = $derived(
+    stateValues(parts)
+      .filter((p) => !p.disposed_at)
+      .map((p) => ({ name: p.name, what: p.what })),
+  );
 
-  /// Step 1 (spec #829): on dialog open, import the gear from the provider
-  /// and show the discovered items. No activity sync is queued — the user
-  /// decides on that with the CTA.
+  /// The import-once guard (spec #829): the gear import fires on dialog
+  /// open, at most once per mount — a re-render must not re-trigger it.
+  let gearImported = $state(false);
+
+  /// Step 1 (spec #829): on dialog open, import the gear from the
+  /// provider. No activity sync is queued — the user decides on that with
+  /// the CTA. The route answers 204: the chips arrive by frame.
   $effect(() => {
-    if (open && !gearLoaded) {
+    if (open && !gearImported) {
+      gearImported = true;
       importGear();
     }
   });
@@ -67,9 +74,7 @@
   async function importGear() {
     loading = true;
     try {
-      const res = await myfetch(onboardingGearUrl, "POST");
-      gear = res.gear ?? [];
-      gearLoaded = true;
+      await myfetch(onboardingGearUrl, "POST");
     } catch (e) {
       handleError(e as Error);
     } finally {
@@ -78,11 +83,13 @@
   }
 
   /// Step 2 (spec #829): queue the activity sync and close the dialog.
+  /// The route answers 204 (spec #1131): the status transition is the
+  /// client's to record.
   async function importActivities() {
     loading = true;
     try {
-      const updatedUser = await myfetch(onboardingSyncUrl, "POST");
-      setUser(updatedUser);
+      await myfetch(onboardingSyncUrl, "POST");
+      setOnboardingStatus("completed");
       open = false;
     } catch (e) {
       handleError(e as Error);
@@ -94,7 +101,7 @@
   /// ESC on the welcome dialog (spec #974): the same effect as Skip for
   /// Now — record the postponement. The dialog stays open until the write
   /// lands (it closes on success), so a failed postponement cannot leave
-  /// the dialog closed on a still-`pending` user (it would reopen on the
+  /// the dialog closed on a still-`pending` rider (it would reopen on the
   /// next load).
   function onEscape(ev: Event) {
     if (loading) return;
@@ -106,12 +113,13 @@
   /// becomes `initial_sync_postponed` — the import is postponed, not
   /// cancelled, and the provider-agnostic entry points (the top-bar
   /// Import Activities button, the user menu's Sync → Import Historic
-  /// Activities) serve the user later.
+  /// Activities) serve the user later. The route answers 204 (spec
+  /// #1131): the status transition is the client's to record.
   async function skipSync() {
     loading = true;
     try {
-      const updatedUser = await myfetch(onboardingPostponeUrl, "POST");
-      setUser(updatedUser);
+      await myfetch(onboardingPostponeUrl, "POST");
+      setOnboardingStatus("initial_sync_postponed");
       open = false;
     } catch (e) {
       handleError(e as Error);

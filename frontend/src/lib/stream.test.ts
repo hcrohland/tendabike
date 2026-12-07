@@ -215,7 +215,6 @@ describe("stream", () => {
       name: "Mustermann",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "completed",
       provider: "strava",
     });
     fetchMock.mockResolvedValue(resp("Unauthorized", 401, false, ""));
@@ -264,7 +263,6 @@ describe("stream: reactive to shop state", () => {
       name: "Mustermann",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "completed" as const,
       provider: "strava" as const,
     };
   }
