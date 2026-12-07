@@ -171,6 +171,47 @@ impl<'c> tb_domain::UserStore for SqlxConn<'c> {
     }
 }
 
+/// The provider-owned onboarding status seam (spec #1131, ADR-0022): the
+/// `users.onboarding_status` row — provider-agnostic SQL on the users table
+/// (the lifecycle is provider-owned; the column is not). The status type is
+/// the provider crate's (the domain's `User` loses the field); the encoding
+/// is the column's integer encoding, unchanged — no migration.
+#[async_trait::async_trait]
+impl<'c> tb_provider::ProviderStore for SqlxConn<'c> {
+    async fn user_get_onboarding_status(
+        &mut self,
+        user: UserId,
+    ) -> TbResult<tb_provider::OnboardingStatus> {
+        let status: i32 = sqlx::query_scalar!(
+            "SELECT onboarding_status FROM users WHERE id = $1",
+            i32::from(user)
+        )
+        .fetch_one(&mut **self.inner())
+        .await
+        .map_err(into_domain)?;
+        // An unknown encoding is a bad request (the same contract the
+        // domain's status type carried); a missing user is a `NotFound`
+        // (the `into_domain` mapping above).
+        tb_provider::OnboardingStatus::try_from(status)
+    }
+
+    async fn user_set_onboarding_status(
+        &mut self,
+        user: UserId,
+        status: tb_provider::OnboardingStatus,
+    ) -> TbResult<()> {
+        sqlx::query!(
+            "UPDATE users SET onboarding_status = $2 WHERE id = $1",
+            i32::from(user),
+            i32::from(status)
+        )
+        .execute(&mut **self.inner())
+        .await
+        .map_err(into_domain)?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -14,6 +14,7 @@
 
 use crate::ProviderSpec;
 use crate::facade::{TbResult, UserId};
+use crate::onboarding::OnboardingStatus;
 
 /// The provider-agnostic store (spec #1029): the single uniform store
 /// interface, generic over the [`ProviderSpec`](crate::ProviderSpec) marker.
@@ -94,14 +95,36 @@ pub trait Store<P: ProviderSpec>: Send + Sync {
 /// `ProviderService` impl all bound on this one stable trait; a new provider
 /// is a marker added here, in this layer only.
 ///
+/// It also carries the onboarding status seam (spec #1131, ADR-0022): the
+/// `users.onboarding_status` row is provider-agnostic (one SQL surface on the
+/// users table, not a per-provider table), but the lifecycle that reads and
+/// writes it is provider-owned — the status methods live here so the
+/// onboarding ops (bounded on this supertrait like every direct op) reach
+/// them through the one stable bound. The names follow the trait's
+/// `user_<op>` convention (the row is the users table's).
+///
 /// A supertrait: any type carrying the per-provider [`Store`] markers and the
-/// `Send + Sync` liveness implements it with an empty body (the composite
-/// test doubles already do — the executor's `ProviderService` impl is testable
-/// with such a mock store).
+/// `Send + Sync` liveness implements it (the composite test doubles already
+/// do — the executor's `ProviderService` impl is testable with such a mock
+/// store); the two status methods are the crate's SQL (the database crate's
+/// `SqlxConn` implements them once).
 #[cfg(all(feature = "strava", feature = "icu"))]
+#[async_trait::async_trait]
 pub trait ProviderStore:
     Store<crate::strava::StravaSpec> + Store<crate::icu::IcuSpec> + Send + Sync
 {
+    /// The user's onboarding status (the provider-owned lifecycle state,
+    /// spec #1131): the `users.onboarding_status` row, read through the
+    /// provider store seam.
+    async fn user_get_onboarding_status(&mut self, user: UserId) -> TbResult<OnboardingStatus>;
+
+    /// Set the user's onboarding status (the transitions: completed on the
+    /// sync, initial-sync-postponed on the dialog's Skip).
+    async fn user_set_onboarding_status(
+        &mut self,
+        user: UserId,
+        status: OnboardingStatus,
+    ) -> TbResult<()>;
 }
 
 #[cfg(test)]

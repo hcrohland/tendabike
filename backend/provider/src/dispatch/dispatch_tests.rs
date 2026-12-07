@@ -16,18 +16,20 @@ use std::sync::{Arc, Mutex};
 use crate::Provider;
 use crate::ProviderStore;
 use crate::facade::{
-    Error, OnboardingStatus, PartId, PartTypeId, Stat, TbResult, User, UserId, mock_session,
-    mock_session_admin,
+    Error, PartId, PartTypeId, Stat, TbResult, User, UserId, mock_session, mock_session_admin,
 };
 use crate::icu::test_support::{gear_json, icu_user, part};
 use crate::icu::{IcuEvent, IcuId, IcuObjectType, IcuSpec, IcuUser};
+use crate::onboarding::OnboardingStatus;
 use crate::store::Store;
-use crate::strava::event::Event;
+use crate::strava::event::{Event, ObjectType};
 use crate::strava::test_support::strava_user;
 use crate::strava::{StravaId, StravaSpec, StravaUser};
 use crate::test_support::{
     MockEntityFacade, MockStore, begin_test, icu_webhook_secret, init_test_config_once, queue,
+    requests,
 };
+use crate::{onboard_gear, onboard_postpone, onboard_sync};
 
 use super::{
     accept_event, all_stats, deauthorize, delete_user, gear_url, login, sync_users, user_url,
@@ -44,10 +46,15 @@ use super::{
 /// `Store<StravaSpec> + Store<IcuSpec>` bound the dispatch functions carry.
 /// The single [`MockStore`](crate::test_support::MockStore) double stands in
 /// for the per-provider data-store mocks (spec #1029, ticket #1034).
+///
+/// The [`ProviderStore`] status seam (spec #1131) rides a one-row cell: the
+/// `users.onboarding_status` row the guards read and the transitions write —
+/// pending by default (the onboarding precondition), scripted per test.
 #[derive(Default)]
 struct DispatchStore {
     strava: MockStore<StravaSpec>,
     icu: MockStore<IcuSpec>,
+    status: Mutex<OnboardingStatus>,
 }
 
 #[async_trait::async_trait]
@@ -157,10 +164,26 @@ impl Store<IcuSpec> for DispatchStore {
 }
 
 /// The composite double satisfies the [`ProviderStore`] supertrait (the
-/// "all provider stores" bound the dispatch fns and `provider_of` carry) with
-/// an empty body — the per-provider [`MockStore`] halves already carry the
-/// `Store` markers and the `Send + Sync` liveness.
-impl ProviderStore for DispatchStore {}
+/// "all provider stores" bound the dispatch fns and `provider_of` carry):
+/// the per-provider [`MockStore`] halves carry the `Store` markers and the
+/// `Send + Sync` liveness, and the status seam is the one-row cell (the
+/// scripted `users.onboarding_status` row — the guards read it, the
+/// transitions write it).
+#[async_trait::async_trait]
+impl ProviderStore for DispatchStore {
+    async fn user_get_onboarding_status(&mut self, _user: UserId) -> TbResult<OnboardingStatus> {
+        Ok(*self.status.lock().expect("the status cell is not poisoned"))
+    }
+
+    async fn user_set_onboarding_status(
+        &mut self,
+        _user: UserId,
+        status: OnboardingStatus,
+    ) -> TbResult<()> {
+        *self.status.lock().expect("the status cell is not poisoned") = status;
+        Ok(())
+    }
+}
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 
@@ -1063,7 +1086,7 @@ async fn all_stats_lists_users_of_both_providers() -> TbResult<()> {
             firstname: "f".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: OnboardingStatus::default(),
+            onboarding_status: crate::facade::OnboardingStatus::default(),
         }))
     });
 
@@ -1117,7 +1140,7 @@ async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
             firstname: "f".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: OnboardingStatus::default(),
+            onboarding_status: crate::facade::OnboardingStatus::default(),
         }))
     });
 
@@ -1126,4 +1149,303 @@ async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
     assert_eq!(stats.len(), 1, "the disabled user appears");
     assert!(stats[0].disabled, "the disabled flag is set");
     Ok(())
+}
+
+// ─── The onboarding ops (spec #1131, ADR-0022) ──────────────────────────────
+//
+// The provider-owned first-run lifecycle at the dispatch level: the guards,
+// the status transitions, the gear import's parts (the op's Summary frame),
+// and the sync's queueing — against the store double's status cell and the
+// canned-HTTP kit.
+//
+// The freeze path (a disabled provider's decline, ADR-0016) has no
+// dispatch-level test here: the provider config is process-wide (every suite
+// enables both providers), so `require_enabled` cannot be exercised per
+// test — the same gap the eight dispatch functions carry. The freeze is
+// covered at its own seams: the config-level enabled-set and error tests,
+// and the axum layer's disabled-provider login test.
+
+/// The gear import (the Strava arm): the guard passes (pending), the provider
+/// resolves (the Strava user row), the driver's import runs over the canned
+/// HTTP, and the created parts ride the op's [`Summary`] — read back through
+/// the facade and upserted (the frame the registry pushes; the dialog's chips
+/// derive from the parts state). The status does not change (the rider
+/// decides on the sync next, or postpones).
+#[tokio::test]
+async fn onboard_gear_imports_and_reports_the_parts() -> TbResult<()> {
+    init_test_config_once();
+    begin_test();
+    // The Strava HTTP seam's token path: a warm token for the importing user
+    // (the process-wide cache — a miss would force a real refresh).
+    crate::strava::test_support::seed_token_cache(
+        UserId::from(7),
+        StravaId::from(42),
+        "test-access-token",
+    );
+    // The Strava gear list, then the gear detail (the import's HTTP calls).
+    queue("/athlete", r#"{"bikes":[{"id":"b-seam"}],"shoes":[]}"#);
+    queue(
+        "/gear/b-seam",
+        &crate::strava::test_support::gear_json("b-seam", Some(0)),
+    );
+    let mut store = DispatchStore::default();
+    let mut facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    // The provider resolution reads the Strava user row.
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
+    // The part is not yet imported (before and after the gear fetch), so the
+    // import creates it; the read-back returns the part the op reports.
+    facade
+        .expect_part_by_source()
+        .returning(|_s, _store| Ok(None));
+    facade
+        .expect_create_part()
+        .returning(|_n, _v, _m, _w, _s, _p, _u, _store| {
+            Ok(part(
+                PartId::from(11),
+                UserId::from(7),
+                1.into(),
+                Some("b-seam".to_string()),
+            ))
+        });
+    let readback = part(
+        PartId::from(11),
+        UserId::from(7),
+        1.into(),
+        Some("b-seam".to_string()),
+    );
+    let readback_rec = readback.clone();
+    facade
+        .expect_part()
+        .returning(move |_id, _session, _store| Ok(readback_rec.clone()));
+
+    let summary = onboard_gear(UserId::from(7), &facade, &mut store).await?;
+
+    // The frame: the created part, read back and upserted under its id.
+    assert_eq!(summary.parts.len(), 1, "one part rides the frame");
+    assert_eq!(
+        summary.parts.get(&PartId::from(11)),
+        Some(&readback),
+        "the frame carries the read-back part"
+    );
+    assert_eq!(
+        requests(),
+        vec!["/athlete".to_string(), "/gear/b-seam".to_string()],
+        "the import ran over the provider HTTP"
+    );
+    // The gear import does not change the status (the sync decision is next).
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::Pending,
+        "the gear import leaves the status pending"
+    );
+    Ok(())
+}
+
+/// The gear import (the icu arm): the provider resolution falls through the
+/// absent Strava row to the icu row, and the icu import runs (the gear list
+/// over the canned HTTP).
+#[tokio::test]
+async fn onboard_gear_resolves_the_icu_provider() -> TbResult<()> {
+    init_test_config_once();
+    begin_test();
+    queue(
+        "/athlete/a1/gear",
+        &format!("[{}]", gear_json("g1", "Bike")),
+    );
+    let mut store = DispatchStore::default();
+    let mut facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    // No Strava row → the `provider_of` lookup resolves icu; the icu import's
+    // athlete-id read resolves the same row.
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Err(Error::NotFound("no strava user".into())));
+    store
+        .icu
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(icu_user(UserId::from(9), "a1", true)));
+    facade
+        .expect_part_by_source()
+        .returning(|_s, _store| Ok(None));
+    facade
+        .expect_create_part()
+        .returning(|_n, _v, _m, _w, _s, _p, _u, _store| {
+            Ok(part(
+                PartId::from(12),
+                UserId::from(9),
+                1.into(),
+                Some("icu:g1".to_string()),
+            ))
+        });
+    let readback = part(
+        PartId::from(12),
+        UserId::from(9),
+        1.into(),
+        Some("icu:g1".to_string()),
+    );
+    let readback_rec = readback.clone();
+    facade
+        .expect_part()
+        .returning(move |_id, _session, _store| Ok(readback_rec.clone()));
+
+    let summary = onboard_gear(UserId::from(9), &facade, &mut store).await?;
+
+    assert_eq!(summary.parts.len(), 1, "one part rides the frame");
+    assert_eq!(summary.parts.get(&PartId::from(12)), Some(&readback));
+    assert_eq!(requests(), vec!["/athlete/a1/gear".to_string()]);
+    Ok(())
+}
+
+/// The gear import's guard: a completed or postponed rider's dialog is gone —
+/// a second import is rejected (the import-once invariant), and the status is
+/// untouched.
+#[tokio::test]
+async fn onboard_gear_rejects_when_not_pending() {
+    let mut store = DispatchStore::default();
+    // The guard fires before any facade work: no expectations to set.
+    let facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    for status in [
+        OnboardingStatus::Completed,
+        OnboardingStatus::InitialSyncPostponed,
+    ] {
+        *store.status.lock().unwrap() = status;
+        let res = onboard_gear(UserId::from(7), &facade, &mut store).await;
+        assert!(
+            matches!(&res, Err(Error::BadRequest(msg))
+                if msg == "Onboarding already completed or postponed"),
+            "the {status:?} rider's import is rejected: {res:?}"
+        );
+        assert_eq!(
+            *store.status.lock().unwrap(),
+            status,
+            "the rejection leaves the status untouched"
+        );
+    }
+}
+
+/// The sync op (the Strava arm): the guard passes, the status transitions to
+/// completed, and the sync is queued through the kit op (the driver's
+/// `insert_sync` — the owner lookup, the future-time guard, the marker's sync
+/// shape) in the caller's transaction.
+#[tokio::test]
+async fn onboard_sync_queues_and_completes() -> TbResult<()> {
+    init_test_config_once();
+    let mut store = DispatchStore::default();
+    // The provider resolution and the kit op's owner lookup read the same row.
+    let strava = strava_user(UserId::from(7), 42, true);
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(move |_| Ok(strava.clone()));
+    let created = Arc::new(Mutex::new(Vec::new()));
+    let created_rec = created.clone();
+    store.strava.expect_event_create().returning(move |e| {
+        created_rec.lock().unwrap().push(e);
+        Ok(())
+    });
+
+    onboard_sync(UserId::from(7), 1_700_000_000, &mut store).await?;
+
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::Completed,
+        "the sync completes the onboarding"
+    );
+    let events = created.lock().unwrap().clone();
+    assert_eq!(events.len(), 1, "one sync event is queued");
+    assert_eq!(events[0].object_type, ObjectType::Sync);
+    assert_eq!(events[0].event_time, 1_700_000_000);
+    assert_eq!(events[0].owner_id, StravaId::from(42));
+    Ok(())
+}
+
+/// A postponed rider may still trigger the sync (the header's Import Historic
+/// Activities): the guard rejects only a completed rider.
+#[tokio::test]
+async fn onboard_sync_from_postponed_completes() -> TbResult<()> {
+    init_test_config_once();
+    let mut store = DispatchStore::default();
+    *store.status.lock().unwrap() = OnboardingStatus::InitialSyncPostponed;
+    let strava = strava_user(UserId::from(7), 42, true);
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(move |_| Ok(strava.clone()));
+    let created = Arc::new(Mutex::new(Vec::new()));
+    let created_rec = created.clone();
+    store.strava.expect_event_create().returning(move |e| {
+        created_rec.lock().unwrap().push(e);
+        Ok(())
+    });
+
+    onboard_sync(UserId::from(7), 1_700_000_000, &mut store).await?;
+
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::Completed,
+        "the sync completes the onboarding"
+    );
+    assert_eq!(created.lock().unwrap().len(), 1, "the sync is queued");
+    Ok(())
+}
+
+/// The sync op's guard: a completed rider's sync is already queued or drained
+/// — a second trigger is rejected, and the status is untouched.
+#[tokio::test]
+async fn onboard_sync_rejects_when_completed() {
+    let mut store = DispatchStore::default();
+    *store.status.lock().unwrap() = OnboardingStatus::Completed;
+    let res = onboard_sync(UserId::from(7), 1_700_000_000, &mut store).await;
+    assert!(
+        matches!(&res, Err(Error::BadRequest(msg))
+            if msg == "Initial sync already triggered"),
+        "the completed rider's sync is rejected: {res:?}"
+    );
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::Completed,
+        "the rejection leaves the status untouched"
+    );
+}
+
+/// The postponement: pending → initial-sync-postponed, with no provider work
+/// (the freeze has nothing to decline here — a rider whose provider is
+/// disabled can still dismiss the dialog).
+#[tokio::test]
+async fn onboard_postpone_transitions_to_postponed() -> TbResult<()> {
+    let mut store = DispatchStore::default();
+    onboard_postpone(UserId::from(7), &mut store).await?;
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::InitialSyncPostponed
+    );
+    Ok(())
+}
+
+/// The postponement's guard: the transition is once-per-lifetime — a completed
+/// or postponed rider's second postponement is rejected, and the status is
+/// untouched.
+#[tokio::test]
+async fn onboard_postpone_rejects_when_not_pending() {
+    let mut store = DispatchStore::default();
+    for status in [
+        OnboardingStatus::InitialSyncPostponed,
+        OnboardingStatus::Completed,
+    ] {
+        *store.status.lock().unwrap() = status;
+        let res = onboard_postpone(UserId::from(7), &mut store).await;
+        assert!(
+            matches!(&res, Err(Error::BadRequest(msg))
+                if msg == "Initial sync already completed or postponed"),
+            "the {status:?} rider's postponement is rejected: {res:?}"
+        );
+        assert_eq!(
+            *store.status.lock().unwrap(),
+            status,
+            "the rejection leaves the status untouched"
+        );
+    }
 }

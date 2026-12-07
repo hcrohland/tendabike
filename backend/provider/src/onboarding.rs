@@ -1,0 +1,268 @@
+//! The onboarding machinery (spec #1131, ADR-0022): the provider-owned
+//! first-run lifecycle — the status state ([`OnboardingStatus`]), its
+//! guards, and the three transitions the onboarding routes drive (the gear
+//! import, the sync queueing, the postponement).
+//!
+//! The state lives here because the lifecycle does: the status type, its
+//! guards, and its transitions are edited together, and the domain's `User`
+//! carries no onboarding field (the `users.onboarding_status` column is
+//! read and written through the [`ProviderStore`](crate::ProviderStore)
+//! supertrait's status methods — provider-agnostic SQL on the users table).
+//!
+//! The three ops are provider direct ops (the registry forwards them, owning
+//! each transaction, like the [`dispatch`](crate::dispatch) ops): each
+//! resolves the user's provider in-transaction (the [`provider_of`] lookup
+//! plus the enabled-provider gate — the freeze declines a disabled provider
+//! with a clear error) and is composed from the driver primitives that
+//! already exist. The admin onboard primitive is untouched; the user path
+//! and the admin path converge on the same kit op for the sync step
+//! ([`insert_sync`](crate::queue::insert_sync)).
+//!
+//! The postponement is the one op with no provider work: it resolves no
+//! provider and gates on no credential — it is provider-independent state
+//! (the guard plus the transition), and the freeze has nothing to decline
+//! there. The ops that do provider work (gear, sync) resolve and gate.
+
+use crate::facade::{Error, TbResult};
+
+/// The user's onboarding status: the provider-owned first-run lifecycle
+/// state (spec #1131). The wire encoding is the `users.onboarding_status`
+/// column's integer encoding — unchanged, so the move needs no migration.
+/// The serde derives are feature-gated like the crate's other serde users
+/// (the type itself is not: the [`ProviderService`](crate::ProviderService)
+/// status read names it in every configuration).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[cfg_attr(
+    any(feature = "strava", feature = "icu"),
+    derive(serde::Serialize, serde::Deserialize)
+)]
+#[cfg_attr(
+    any(feature = "strava", feature = "icu"),
+    serde(rename_all = "snake_case")
+)]
+#[repr(i32)]
+pub enum OnboardingStatus {
+    /// User has not completed initial activity sync.
+    #[default]
+    Pending = 0,
+    /// User chose to postpone initial activity sync.
+    InitialSyncPostponed = 2,
+    /// User has completed onboarding.
+    Completed = 99,
+}
+
+impl std::convert::TryFrom<i32> for OnboardingStatus {
+    type Error = Error;
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Pending),
+            2 => Ok(Self::InitialSyncPostponed),
+            99 => Ok(Self::Completed),
+            _ => Err(Error::BadRequest(format!(
+                "Invalid onboarding status: {}",
+                value
+            ))),
+        }
+    }
+}
+
+impl From<OnboardingStatus> for i32 {
+    fn from(status: OnboardingStatus) -> i32 {
+        status as i32
+    }
+}
+
+impl OnboardingStatus {
+    /// Whether the initial sync is done (the sync op's guard reads this):
+    /// only [`Completed`](Self::Completed) — a postponed rider may still
+    /// trigger the sync (the header's Import Historic Activities).
+    pub(crate) fn is_initial_sync_completed(&self) -> bool {
+        matches!(self, Self::Completed)
+    }
+
+    /// The gear import's guard: only a pending rider imports gear (the
+    /// import-once invariant — a completed or postponed rider's dialog is
+    /// gone, and a second import would re-run the provider HTTP for gear
+    /// already in state).
+    pub(crate) fn guard_gear_import(&self) -> TbResult<()> {
+        if *self != Self::Pending {
+            return Err(Error::BadRequest(
+                "Onboarding already completed or postponed".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The sync queueing's guard: the initial sync is queued at most once
+    /// (a completed rider's sync is already queued or drained; the kit op's
+    /// read-time dedup is the concurrency backstop, the guard the user-facing
+    /// one).
+    pub(crate) fn guard_sync(&self) -> TbResult<()> {
+        if self.is_initial_sync_completed() {
+            return Err(Error::BadRequest(
+                "Initial sync already triggered".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The postponement's guard: only a pending rider postpones (the
+    /// transition is once-per-lifetime).
+    pub(crate) fn guard_postpone(&self) -> TbResult<()> {
+        if *self != Self::Pending {
+            return Err(Error::BadRequest(
+                "Initial sync already completed or postponed".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The three onboarding transitions (spec #1131): the ops the registry's
+/// `ProviderService` forwards own their transactions. Gated like the
+/// [`dispatch`](crate::dispatch) module — they resolve the user's provider
+/// (the [`provider_of`] lookup) and drive both drivers.
+#[cfg(all(feature = "strava", feature = "icu"))]
+mod ops {
+    // The driver trait (`import_gear`, `insert_sync` are its methods) —
+    // imported unnamed: the `Provider` *enum* (the match subject below)
+    // carries the same name.
+    use crate::EntityFacade;
+    use crate::Provider;
+    use crate::ProviderStore;
+    use crate::driver::Provider as _;
+    use crate::facade::{PartId, Summary, TbResult, UserId};
+    use crate::icu::IcuDriver;
+    use crate::onboarding::OnboardingStatus;
+    use crate::session::OnBehalf;
+    use crate::strava::StravaDriver;
+
+    /// The onboarding gear import (the first step, spec #829): guard (the
+    /// status must be pending) → the provider's gear import over the
+    /// provider HTTP → the created parts read back and reported as the
+    /// op's [`Summary`] (the frame the registry pushes through the delivery
+    /// machinery — the dialog's chips derive from the parts state, not from
+    /// a response body).
+    ///
+    /// The op owns one dedicated transaction that wraps the provider HTTP
+    /// (the admin per-user sync precedent): a slow provider holds this
+    /// transaction, not the user's write path. The status does not change —
+    /// the rider decides on the sync next (the second step,
+    /// [`onboard_sync`]), or postpones.
+    pub async fn onboard_gear<S, D: EntityFacade<S>>(
+        user_id: UserId,
+        facade: &D,
+        store: &mut S,
+    ) -> TbResult<Summary>
+    where
+        S: ProviderStore,
+    {
+        // The guard: only a pending rider imports gear.
+        store
+            .user_get_onboarding_status(user_id)
+            .await?
+            .guard_gear_import()?;
+        // The user's provider, read in-transaction (the dispatch pattern);
+        // a disabled provider's import is declined with the clear freeze
+        // error (ADR-0016).
+        let provider = crate::provider_of(store, user_id).await?;
+        crate::config::require_enabled(provider)?;
+        // The driver's gear-import primitive (the admin onboard's first
+        // half — untouched): the provider HTTP, the source-keyed part
+        // upsert (an existing part is reused — a double invocation
+        // converges), the created part ids.
+        let gear_ids: Vec<PartId> = match provider {
+            Provider::Strava => StravaDriver::import_gear(user_id, facade, store).await?,
+            Provider::Icu => IcuDriver::import_gear(user_id, facade, store).await?,
+        };
+        // The created parts ride the op's Summary (the frame's upsert
+        // entries): read each back through the facade (the identity-only
+        // session — the parts are the user's own gear by construction, the
+        // same session the import itself creates them under).
+        let mut summary = Summary::default();
+        for id in gear_ids {
+            let part = facade
+                .part(id, Box::new(OnBehalf::new(user_id)), store)
+                .await?;
+            summary.parts.upsert(part);
+        }
+        Ok(summary)
+    }
+
+    /// The onboarding activity sync (the second step, spec #829): guard
+    /// (the initial sync not yet completed) → the status transition to
+    /// completed → the sync queued through the queue kit's single
+    /// sync-enqueue op (the owner lookup, the future-time guard, and the
+    /// marker's sync shape composed with the event creation — the op #1128
+    /// unified, the same kit op the admin trigger converges on).
+    ///
+    /// One provider-owned transaction: both halves are database work, so
+    /// the atomicity is free and the stuck-state trap (completed but never
+    /// queued) cannot arise — a failed queueing rolls the transition back
+    /// with it.
+    pub async fn onboard_sync<S>(user_id: UserId, time: i64, store: &mut S) -> TbResult<()>
+    where
+        S: ProviderStore,
+    {
+        // The guard: the initial sync is queued at most once.
+        store
+            .user_get_onboarding_status(user_id)
+            .await?
+            .guard_sync()?;
+        // The user's provider, read in-transaction; a disabled provider's
+        // sync is declined with the clear freeze error (ADR-0016).
+        let provider = crate::provider_of(store, user_id).await?;
+        crate::config::require_enabled(provider)?;
+        // The transition and the queueing commit together (the caller's
+        // transaction): no stuck state.
+        store
+            .user_set_onboarding_status(user_id, OnboardingStatus::Completed)
+            .await?;
+        match provider {
+            Provider::Strava => StravaDriver::insert_sync(user_id, time, store).await,
+            Provider::Icu => IcuDriver::insert_sync(user_id, time, store).await,
+        }
+    }
+
+    /// The onboarding postponement (spec #974): guard (the status must be
+    /// pending) → the status transition to initial-sync-postponed. The
+    /// import is postponed, not cancelled: the provider-agnostic entry
+    /// points (the header's Import Historic Activities, the user menu) serve
+    /// the sync later.
+    ///
+    /// No provider resolution and no credential gate (unlike the gear and
+    /// sync ops): the postponement is provider-independent state — the
+    /// freeze has nothing to decline here, and a rider whose provider is
+    /// disabled can still dismiss the dialog.
+    pub async fn onboard_postpone<S>(user_id: UserId, store: &mut S) -> TbResult<()>
+    where
+        S: ProviderStore,
+    {
+        // The guard: only a pending rider postpones.
+        store
+            .user_get_onboarding_status(user_id)
+            .await?
+            .guard_postpone()?;
+        store
+            .user_set_onboarding_status(user_id, OnboardingStatus::InitialSyncPostponed)
+            .await?;
+        Ok(())
+    }
+
+    /// The onboarding status read (the client's gating source, spec #1131):
+    /// the user's current status, through the provider store seam. A pure
+    /// read — no guard, no transition, no provider resolution (the status is
+    /// provider-agnostic state: every rider has one, whatever their
+    /// provider). The registry's status-endpoint forward drives it in its
+    /// own transaction.
+    pub async fn onboarding_status<S>(user_id: UserId, store: &mut S) -> TbResult<OnboardingStatus>
+    where
+        S: ProviderStore,
+    {
+        store.user_get_onboarding_status(user_id).await
+    }
+}
+
+#[cfg(all(feature = "strava", feature = "icu"))]
+pub use ops::*;
