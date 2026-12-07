@@ -29,11 +29,11 @@ use http_body_util::BodyExt;
 use tower_sessions::{MemoryStore, Session, SessionManagerLayer};
 
 use tb_domain::{
-    ActTypeId, Activity, ActivityId, ApiRead, DescendReport, Error, GearItem, OnboardingStatus,
-    Part, PartId, PartNote, PartNoteId, PartTypeId, ReadOutcome, Service, ServicePlan,
-    Session as TbSession, Shop, ShopId, ShopSubscription, ShopSubscriptionWithDetails,
-    SubscriptionId, SubscriptionStatus, Summary, TbResult, UsageId, User, UserId, UserPublic,
-    UserState, WriteOutcome,
+    ActTypeId, Activity, ActivityId, ApiRead, DescendReport, Error, OnboardingStatus, Part, PartId,
+    PartNote, PartNoteId, PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession,
+    Shop, ShopId, ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId,
+    SubscriptionStatus, Summary, TbResult, UsageId, User, UserId, UserPublic, UserState,
+    WriteOutcome,
 };
 use tb_exec::{ExecutorStatus, MockServiceApi, ServiceApi};
 use tb_provider::{MockProviderService, Provider, ProviderService};
@@ -2423,83 +2423,106 @@ async fn notification_delete_not_found_maps_to_404() {
 
 // ─── The direct ops (the carve-out surface, spec #558 §5.2) ───────────────
 
-/// `POST /api/onboarding/gear` (spec #829, the first step) enqueues the
-/// `UserOnboardingGear` write and answers `200` with the gear items the
-/// provider import discovered. No `User` read — the user record is unchanged
-/// (the status stays `pending`).
+/// `POST /api/onboarding/gear` (spec #829, the first step) forwards the
+/// rider's gear import to the provider service (spec #1131) and answers
+/// `204` — the created parts arrive through the delivery frame, not the
+/// response body (the dialog's chips derive from the parts state).
 #[tokio::test]
-async fn onboarding_gear_returns_200_and_gear() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write().times(1).returning(|_session, _write| {
-        Ok(WriteOutcome::OnboardingGear {
-            summary: Summary::default(),
-            gear: vec![GearItem {
-                name: "Test Bike".to_string(),
-                what: PartTypeId::from(1),
-            }],
-        })
-    });
+async fn onboarding_gear_answers_204() {
+    let (store, mock, mut provider) = mock_ctx();
+    provider
+        .expect_onboard_gear()
+        .times(1)
+        .returning(|_session| Ok(Summary::default()));
+    let app = build_app(&store, mock, provider);
+    let cookie = user_cookie(&store).await;
+    let (status, _headers, _body) =
+        run(app, Method::POST, "/api/onboarding/gear", Some(&cookie)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+/// The gear import's guard rejection (the status is not pending) maps to
+/// `400` with the guard's message — the dialog keeps its state and surfaces
+/// the error.
+#[tokio::test]
+async fn onboarding_gear_guard_rejection_maps_to_400() {
+    let (store, mock, mut provider) = mock_ctx();
+    provider
+        .expect_onboard_gear()
+        .times(1)
+        .returning(|_session| {
+            Err(Error::BadRequest(
+                "Onboarding already completed or postponed".to_string(),
+            ))
+        });
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) =
         run(app, Method::POST, "/api/onboarding/gear", Some(&cookie)).await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
-        String::from_utf8_lossy(&body),
-        r#"{"gear":[{"name":"Test Bike","what":1}]}"#
+        body,
+        "Bad Request: Onboarding already completed or postponed".as_bytes()
     );
 }
 
-/// `POST /api/onboarding/sync?time=N` (spec #829, the second step) enqueues
-/// the `UserOnboardingSync` write, then reads the `User` record back (the
-/// light record-only read) and answers `200` with the updated user. No gear —
-/// that was the first step.
+/// `POST /api/onboarding/sync?time=N` (spec #829, the second step) forwards
+/// the rider's sync trigger to the provider service (spec #1131 — the guard,
+/// the completed transition, and the queueing in one provider-owned
+/// transaction) and answers `204`. No user read-back.
 #[tokio::test]
-async fn onboarding_sync_returns_200_and_user() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write()
+async fn onboarding_sync_answers_204() {
+    let (store, mock, mut provider) = mock_ctx();
+    provider
+        .expect_onboard_sync()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
-    mock.expect_read()
-        .times(1)
-        .returning(|_session, _read| Ok(ReadOutcome::UserRecord(user())));
+        .withf(|_session, time| *time == 1700000000)
+        .returning(|_session, _time| Ok(()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
-    let (status, _headers, body) = run(
+    let (status, _headers, _body) = run(
         app,
         Method::POST,
         "/api/onboarding/sync?time=1700000000",
         Some(&cookie),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        String::from_utf8_lossy(&body),
-        r#"{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"onboarding_status":"pending"}"#
-    );
+    assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
-/// `POST /api/onboarding/postpone` (spec #974) enqueues the
-/// `UserOnboardingPostpone` write, then reads the `User` record back
-/// (the light record-only read) and answers `200` with the user.
+/// `POST /api/onboarding/postpone` (spec #974) forwards the postponement to
+/// the provider service (spec #1131 — a pure state transition, no provider
+/// resolution) and answers `204`. No user read-back.
 #[tokio::test]
-async fn onboarding_postpone_returns_200_and_user() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write()
+async fn onboarding_postpone_answers_204() {
+    let (store, mock, mut provider) = mock_ctx();
+    provider
+        .expect_onboard_postpone()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
-    mock.expect_read()
+        .returning(|_session| Ok(()));
+    let app = build_app(&store, mock, provider);
+    let cookie = user_cookie(&store).await;
+    let (status, _headers, _body) =
+        run(app, Method::POST, "/api/onboarding/postpone", Some(&cookie)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+/// `GET /api/onboarding/status` (spec #1131) answers `200` with the bare
+/// serialized status — the client's gating source for the dialog and the
+/// header (the user record no longer carries it).
+#[tokio::test]
+async fn onboarding_status_answers_the_bare_status() {
+    let (store, mock, mut provider) = mock_ctx();
+    provider
+        .expect_onboarding_status()
         .times(1)
-        .returning(|_session, _read| Ok(ReadOutcome::UserRecord(user())));
+        .returning(|_user_id| Ok(tb_provider::OnboardingStatus::Pending));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) =
-        run(app, Method::POST, "/api/onboarding/postpone", Some(&cookie)).await;
+        run(app, Method::GET, "/api/onboarding/status", Some(&cookie)).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        String::from_utf8_lossy(&body),
-        r#"{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"onboarding_status":"pending"}"#
-    );
+    assert_eq!(String::from_utf8_lossy(&body), r#""pending""#);
 }
 
 /// A request to a provider-prefixed onboarding path is not matched (404);

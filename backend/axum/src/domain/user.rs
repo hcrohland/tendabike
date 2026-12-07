@@ -14,10 +14,11 @@ use axum::{
 };
 use serde::Serialize;
 
-use crate::{ApiResult, AxumAdmin, RequestSession, appstate::AppState, domain::result_mismatch};
-use tb_domain::{
-    ApiRead, ApiWrite, Error, GearItem, ReadOutcome, Session, Summary, User, WriteOutcome,
+use crate::{
+    ApiResult, AxumAdmin, RequestSession, appstate::AppState, domain::result_mismatch,
+    error::AppError,
 };
+use tb_domain::{ApiRead, Error, ReadOutcome, Session, Summary, User};
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
@@ -106,14 +107,6 @@ struct Export {
     pub shops: Vec<tb_domain::Shop>,
 }
 
-/// The onboarding gear import response (spec #829, the first step): the list
-/// of gear items the provider import discovered (name + type), so the
-/// onboarding dialog can present them.
-#[derive(Serialize, Debug)]
-pub(crate) struct OnboardingGearResponse {
-    pub gear: Vec<GearItem>,
-}
-
 /// The onboarding sync's query (the `time`, 0 = "now").
 #[derive(serde::Deserialize)]
 pub(crate) struct InitialSyncQuery {
@@ -122,72 +115,64 @@ pub(crate) struct InitialSyncQuery {
 }
 
 /// `POST /api/onboarding/gear` (spec #829, the first step): import the
-/// user's gear from the provider and return the discovered gear items. No
-/// activity sync is queued — the user decides on that next (the second step,
-/// [`trigger_initial_sync`]). The route is provider-neutral (spec #977) —
-/// the provider is derived from the user's identity in-transaction. The
-/// domain's status guard runs on the user's executor; the gear import is the
-/// provider's work in the same transaction.
+/// user's gear from the provider. No activity sync is queued — the user
+/// decides on that next (the second step, [`trigger_initial_sync`]). The
+/// route is provider-neutral (spec #977): the provider-layer op derives the
+/// user's provider in-transaction, and the created parts ride the op's
+/// `Summary` frame through the delivery machinery — the route answers `204`
+/// (spec #1131); the dialog's chips derive from the parts state, not from a
+/// response body.
 pub(crate) async fn trigger_gear_import(
     user: RequestSession,
     State(state): State<AppState>,
-) -> ApiResult<OnboardingGearResponse> {
-    let outcome = state
-        .api
-        .write(Box::new(user), ApiWrite::UserOnboardingGear)
-        .await?;
-    let gear = match outcome {
-        WriteOutcome::OnboardingGear { gear, .. } => gear,
-        _ => return Err(result_mismatch("onboarding gear import", "gear list")),
-    };
-    Ok(Json(OnboardingGearResponse { gear }))
+) -> Result<StatusCode, AppError> {
+    state.provider.onboard_gear(Box::new(user)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/onboarding/sync` (spec #829, the second step): queue the
-/// activity sync and return the updated user. No gear import — that was the
-/// first step ([`trigger_gear_import`]). The route is provider-neutral
-/// (spec #977) — the provider is derived from the user's identity
-/// in-transaction. The domain's status guard and
-/// completion update run on the user's executor in one loop-owned transaction
-/// alongside the provider-side `queue_sync`. The 200 body reads the `User`
-/// record back (the light record-only read — no `Summary` computation needed).
+/// activity sync. No gear import — that was the first step
+/// ([`trigger_gear_import`]). The route is provider-neutral (spec #977):
+/// the provider-layer op guards (the initial sync not yet completed),
+/// transitions the status, and queues the sync in one transaction (spec
+/// #1131). Answers `204` — the client's state updates from the frame and
+/// its own status read.
 pub(crate) async fn trigger_initial_sync(
     user: RequestSession,
     State(state): State<AppState>,
     Query(query): Query<InitialSyncQuery>,
-) -> ApiResult<tb_domain::User> {
+) -> Result<StatusCode, AppError> {
     state
-        .api
-        .write(
-            Box::new(user.clone()),
-            ApiWrite::UserOnboardingSync { time: query.time },
-        )
+        .provider
+        .onboard_sync(Box::new(user), query.time)
         .await?;
-    match state.api.read(Box::new(user), ApiRead::UserRecord).await? {
-        ReadOutcome::UserRecord(user) => Ok(Json(user)),
-        _ => Err(result_mismatch("user", "user record")),
-    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/onboarding/postpone` (spec #974): postpone the initial
-/// activity sync and return the updated user. Provider-agnostic (spec #977)
-/// — mounted once at the provider-neutral path; the provider is derived from
-/// the user's identity in-transaction. The domain's status guard and
-/// postponement run on the user's executor (spec §6.2); the 200 body reads
-/// the `User` record back (the light record-only read — no `Summary`
-/// computation needed).
+/// activity sync. Provider-agnostic (spec #977) — mounted once at the
+/// provider-neutral path; the provider-layer op is pure state (no provider
+/// resolution, spec #1131). Answers `204`.
 pub(crate) async fn postpone_initial_sync(
     user: RequestSession,
     State(state): State<AppState>,
-) -> ApiResult<tb_domain::User> {
-    state
-        .api
-        .write(Box::new(user.clone()), ApiWrite::UserOnboardingPostpone)
-        .await?;
-    match state.api.read(Box::new(user), ApiRead::UserRecord).await? {
-        ReadOutcome::UserRecord(user) => Ok(Json(user)),
-        _ => Err(result_mismatch("user", "user record")),
-    }
+) -> Result<StatusCode, AppError> {
+    state.provider.onboard_postpone(Box::new(user)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /api/onboarding/status` (spec #1131): the rider's onboarding
+/// status — the client's gating source (the dialog and the header read it
+/// from here, not from the user record). The bare serialized status
+/// (`"pending"` | `"initial_sync_postponed"` | `"completed"`). One
+/// transaction through the provider service (the `user_provider`
+/// precedent); the route extracts the rider's id from the session.
+pub(crate) async fn onboarding_status(
+    user: RequestSession,
+    State(state): State<AppState>,
+) -> ApiResult<tb_provider::OnboardingStatus> {
+    let status = state.provider.onboarding_status(user.user_id()).await?;
+    Ok(Json(status))
 }
 
 async fn export(user: RequestSession, State(state): State<AppState>) -> ApiResult<Export> {
