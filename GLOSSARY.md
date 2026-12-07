@@ -126,3 +126,9 @@ _Avoid_: activity id (the domain's opaque `ActivityId`)
 **sync event**:
 A queued row that requests a durable backfill of a user's activities from their provider — the durable backfill cursor. At most one is live per user: duplicates may pile up in the queue, but the queue's dedup keeps the latest-inserted one (the read tie-breaks equal event times by row id), so the walk the rider requested last is the walk that runs. The backfill direction (oldest→newest vs newest→oldest) is encoded in the provider marker's event shape, never in the enqueue op.
 _Avoid_: webhook event (a push-shaped activity event), REPLACE enqueue (the old write-time-delete semantics, removed)
+
+### Onboarding
+
+**onboarding**:
+The provider-owned first-run lifecycle: import the rider's gear from their connected provider, then queue (or postpone) their first historic activity sync. Its state — the **onboarding status** (`pending`, `initial_sync_postponed`, `completed`) — lives in the provider layer, with the guards and the transitions; the domain `User` carries no onboarding field, and the client gates on the dedicated status endpoint (spec #1131, ADR-0022).
+_Avoid_: signup (the account creation, which precedes it), first sync (only one of its steps)

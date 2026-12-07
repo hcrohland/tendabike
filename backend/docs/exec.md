@@ -122,7 +122,8 @@ two groups:
   `trigger_processing`.
 
 The provider-specific direct ops (login, webhook intake, sync,
-deauthorize, delete, the redirect URLs) live in
+deauthorize, delete, the redirect URLs, the onboarding trio — gear,
+sync, postpone — and the onboarding status read) live in
 **`ProviderService`** — the provider-agnostic surface (ADR-0014) that the
 `Registry` implements as a thin forward to the provider layer's dispatch.
 The trait lives in the provider layer (`tb_provider::ProviderService` — a

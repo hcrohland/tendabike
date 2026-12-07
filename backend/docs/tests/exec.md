@@ -15,7 +15,7 @@ Shared conventions (the seam model, writing conventions, the mockall `.times` go
 - **Housekeeping** (`stop_remaining`): the queue probe reaps queued events past the deadline; an expired deadline reaps nothing
 - **Backoff** (`DbBackoff`): doubles until the cap, resets after a success
 - **Frame routing** (`push_frame` / `Core::deliver`): non-empty and tombstone-only summaries delivered, empty summaries skipped (the pusher's guard), the `DeliveryContext` carries the acting user, the session's shop, and the resolved part owner; the complete routing policy lives in `Core::deliver` (user context to the personal stream, shop context to the shop stream / the part owner / not the shop owner (except when the part owner), the shops-the-operation-touched fan-out, the cross-recipient notification routing, the recipient shop-stream fan-out, the shop-context personal-stream catch-up)
-- **Per-request** (`run_request`): a read arriving during a sleep is taken immediately, a failed read never arms the backoff and the loop survives, a committed read resets the backoff, `all_stats` round-trips through the loop transaction, the onboarding sync write imports the gear and carries the gear items in the outcome, a shop-context write delivers the shop delivery context, a personal write delivers the personal delivery context
+- **Per-request** (`run_request`): a read arriving during a sleep is taken immediately, a failed read never arms the backoff and the loop survives, a committed read resets the backoff, `all_stats` round-trips through the loop transaction, a shop-context write delivers the shop delivery context, a personal write delivers the personal delivery context
 - **Registry lifecycle core** (`registry/core.rs`): the executor spawns on first demand and is `Running`, `stop_all` tears it down and the next demand respawns it, `wake` is a pure signal that never spawns, `push_to_shop` delivers to an open shop stream / is a no-op without a subscriber, `push_to_user` delivers to a running executor / is a no-op for a reaped one, the `deliver` routing policy (the shops-the-operation-touched fan-out, the cross-recipient notification routing, the recipient shop-stream fan-out, the shop-context personal-stream catch-up)
 - **`subscribe_shop` ownership gate + shop-stream delivery** (`tb_sqlx`'s `executor_seam.rs`): `subscribe_shop` rejects a non-owner (`Forbidden` from the live ownership read), the owner receives a stream receiver, and a shop-context `deliver` reaches the open shop stream
 
@@ -57,7 +57,7 @@ async fn my_test() -> TbResult<()> {
     // behind the mock.
     let mut facade = MockDomainFacade::new();
     facade.expect_read().returning(|_r, _s, _st| {
-        Box::pin(async { Ok(ReadOutcome::UserRecord(/* a canned User */)) })
+        Box::pin(async { Ok(ReadOutcome::Summary(/* a canned Summary */)) })
     });
     let ctx = test_context(
         source,
