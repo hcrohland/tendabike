@@ -6,7 +6,7 @@ Shared conventions (the seam model, writing conventions, the mockall `.times` go
 
 | Module | Responsibility |
 |--------|---------------|
-| `dispatch.rs` | Provider-agnostic dispatch: `sync_user` (per-user onboarding), `sync_users` (admin re-trigger), `import_gear_user`, `queue_sync_user` (two-step split) |
+| `dispatch.rs` | Provider-agnostic dispatch (ADR-0014): the `ProviderService` direct ops (`login`, `accept_event`, `sync`, `deauthorize`, `delete_user`, `activity_url`, `gear_url`, `user_url`) plus the batched `sync_users` and `all_stats` |
 | `facade.rs` | `EntityFacade` trait — the entity-op door (gear CRUD, user ops); `MockEntityFacade` via `#[automock]` |
 | `queue.rs` | Provider-agnostic event-queue kernel (spec #1029): `get_event` (the read-side rules — rate-limit gate, latest-per-key dedup) and `fail_event` (the four-arm failure policy) — written once, generic over the `ProviderSpec` marker, driven through the single `Store` interface (the event identity is the marker's type-level accessors) |
 | `strava/` | Strava driver: `user` (onboard, gear, stats), `event` (sync enqueue, processing — one event per `process` call), `gear`, `activity`, `session` (token cache) |

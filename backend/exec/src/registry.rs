@@ -535,7 +535,7 @@ where
         event_time: i64,
     ) -> TbResult<()> {
         let mut store = self.source.begin().await?;
-        tb_provider::dispatch::sync(user_id, event_time, self.lane.facade(), &mut store).await?;
+        tb_provider::dispatch::sync(user_id, event_time, &mut store).await?;
         store.commit().await?;
         Ok(())
     }
