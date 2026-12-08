@@ -164,7 +164,6 @@ impl<E> Probe<E> {
 /// generic over this trait and never names a concrete provider.
 ///
 /// The seam is a pure event-queue seam (spec #1131, ADR-0022): the
-/// onboarding-named steps (`import_gear`, `queue_sync`) left — the
 /// onboarding machinery is provider-owned, and its direct ops drive the
 /// drivers themselves, so the interface says what it is: probe/process.
 ///

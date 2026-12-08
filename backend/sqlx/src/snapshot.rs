@@ -193,9 +193,9 @@ mod tests {
 
     /// The fixture user is a plain, non-admin rider: the suites exercise the
     /// realistic state, and the first-user-is-admin behavior keeps its
-    /// dedicated empty-table seam test. (The fixture's onboarding status is
-    /// no longer fixture data: `load_snapshot` completes it through the
-    /// provider seam, spec #1131.)
+    /// dedicated empty-table seam test. (The fixture states no onboarding
+    /// status: `load_snapshot` completes it through the provider seam,
+    /// spec #1131.)
     #[test]
     fn snapshot_user_is_non_admin() {
         let snap = fixture();

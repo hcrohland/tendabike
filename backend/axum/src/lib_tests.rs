@@ -2507,7 +2507,7 @@ async fn onboarding_postpone_answers_204() {
 
 /// `GET /api/onboarding/status` (spec #1131) answers `200` with the bare
 /// serialized status — the client's gating source for the dialog and the
-/// header (the user record no longer carries it).
+/// header (the status lives in the provider layer, not the user record).
 #[tokio::test]
 async fn onboarding_status_answers_the_bare_status() {
     let (store, mock, mut provider) = mock_ctx();

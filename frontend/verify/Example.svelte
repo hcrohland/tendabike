@@ -91,7 +91,7 @@
     created_at: "2023-01-01T00:00:00Z",
   });
   // A pending icu user: the initial-sync dialog opens for them on mount —
-  // the gate's source is the status store now (spec #1131).
+  // the gate's source is the status store (spec #1131).
   setUser({
     id: 1,
     firstname: "Max",

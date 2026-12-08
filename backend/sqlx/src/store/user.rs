@@ -83,11 +83,11 @@ impl<'c> tb_domain::UserStore for SqlxConn<'c> {
         //
         // `onboarding_status` takes the literal 0 (pending) — the
         // provider-owned lifecycle's initial state (spec #1131, ADR-0022).
-        // The issue's wording ("the column default carries pending") would
-        // need a migration flipping the schema default (the column's
-        // DEFAULT 99 is the pre-feature backfill value), and this change
-        // carries no migration — so the insert states the initial value
-        // explicitly, and the provider seam owns every later transition.
+        // Stating the initial value in the insert keeps the column default
+        // untouched (its DEFAULT 99 is the pre-feature backfill value);
+        // flipping the schema default would need a migration, which this
+        // code does not carry. The provider seam owns every later
+        // transition.
         sqlx::query_as!(
             DbUser,
             "WITH first AS (SELECT pg_advisory_xact_lock(9050001))

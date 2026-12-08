@@ -21,10 +21,10 @@ describe("InitialSyncDialog", () => {
   }
 
   /// Seed the dialog's world: the user, the gate's source (the status
-  /// store, spec #1131 — the user record no longer carries it), and the
-  /// gear the import will discover (the chips derive from the parts
-  /// state; the gear op answers 204 and the imported parts arrive by
-  /// frame, so the test seeds them directly).
+  /// store, spec #1131 — the status lives in the provider layer, not the
+  /// user record), and the gear the import will discover (the chips
+  /// derive from the parts state; the gear op answers 204 and the
+  /// imported parts arrive by frame, so the test seeds them directly).
   function seed(provider: "strava" | "icu", gear: string[] = []) {
     setUser(pendingUser(provider));
     setOnboardingStatus("pending");

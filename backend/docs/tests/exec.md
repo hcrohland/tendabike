@@ -57,7 +57,7 @@ async fn my_test() -> TbResult<()> {
     // behind the mock.
     let mut facade = MockDomainFacade::new();
     facade.expect_read().returning(|_r, _s, _st| {
-        Box::pin(async { Ok(ReadOutcome::Summary(/* a canned Summary */)) })
+        Box::pin(async { Ok(ReadOutcome::Part(/* a canned Part */)) })
     });
     let ctx = test_context(
         source,

@@ -14,8 +14,8 @@
 //! resolves the user's provider in-transaction (the [`provider_of`] lookup
 //! plus the enabled-provider gate — the freeze declines a disabled provider
 //! with a clear error) and is composed from the driver primitives that
-//! already exist. The admin onboard primitive is untouched; the user path
-//! and the admin path converge on the same kit op for the sync step
+//! already exist — the same primitives the admin onboard drives; the user
+//! path and the admin path converge on the same kit op for the sync step
 //! ([`insert_sync`](crate::queue::insert_sync)).
 //!
 //! The postponement is the one op with no provider work: it resolves no
@@ -27,7 +27,7 @@ use crate::facade::{Error, TbResult};
 
 /// The user's onboarding status: the provider-owned first-run lifecycle
 /// state (spec #1131). The wire encoding is the `users.onboarding_status`
-/// column's integer encoding — unchanged, so the move needs no migration.
+/// column's integer encoding — the two agree, so no migration is needed.
 /// The serde derives are feature-gated like the crate's other serde users
 /// (the type itself is not: the [`ProviderService`](crate::ProviderService)
 /// status read names it in every configuration).
@@ -77,7 +77,7 @@ impl OnboardingStatus {
     /// Whether the initial sync is done (the sync op's guard reads this):
     /// only [`Completed`](Self::Completed) — a postponed rider may still
     /// trigger the sync (the header's Import Historic Activities).
-    pub(crate) fn is_initial_sync_completed(&self) -> bool {
+    fn is_initial_sync_completed(&self) -> bool {
         matches!(self, Self::Completed)
     }
 
@@ -85,7 +85,7 @@ impl OnboardingStatus {
     /// import-once invariant — a completed or postponed rider's dialog is
     /// gone, and a second import would re-run the provider HTTP for gear
     /// already in state).
-    pub(crate) fn guard_gear_import(&self) -> TbResult<()> {
+    fn guard_gear_import(&self) -> TbResult<()> {
         if *self != Self::Pending {
             return Err(Error::BadRequest(
                 "Onboarding already completed or postponed".to_string(),
@@ -98,7 +98,7 @@ impl OnboardingStatus {
     /// (a completed rider's sync is already queued or drained; the kit op's
     /// read-time dedup is the concurrency backstop, the guard the user-facing
     /// one).
-    pub(crate) fn guard_sync(&self) -> TbResult<()> {
+    fn guard_sync(&self) -> TbResult<()> {
         if self.is_initial_sync_completed() {
             return Err(Error::BadRequest(
                 "Initial sync already triggered".to_string(),
@@ -109,7 +109,7 @@ impl OnboardingStatus {
 
     /// The postponement's guard: only a pending rider postpones (the
     /// transition is once-per-lifetime).
-    pub(crate) fn guard_postpone(&self) -> TbResult<()> {
+    fn guard_postpone(&self) -> TbResult<()> {
         if *self != Self::Pending {
             return Err(Error::BadRequest(
                 "Initial sync already completed or postponed".to_string(),
@@ -169,7 +169,7 @@ mod ops {
         let provider = crate::provider_of(store, user_id).await?;
         crate::config::require_enabled(provider)?;
         // The driver's gear-import primitive (the admin onboard's first
-        // half — untouched): the provider HTTP, the source-keyed part
+        // half): the provider HTTP, the source-keyed part
         // upsert (an existing part is reused — a double invocation
         // converges), the created part ids.
         let gear_ids: Vec<PartId> = match provider {

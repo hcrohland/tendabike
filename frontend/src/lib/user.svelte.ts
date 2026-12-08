@@ -22,8 +22,9 @@ export async function initData() {
     // buffered in the stream until it lands (`markHydrated`).
     setSummary(state.summary);
     // The onboarding gate source (spec #1131): the dedicated status
-    // endpoint — the user record no longer carries the status. Awaited so
-    // the layout's load settles with the dialog's gate decided.
+    // endpoint — the status lives in the provider layer, not the user
+    // record. Awaited so the layout's load settles with the dialog's
+    // gate decided.
     await loadOnboardingStatus();
   }
   // Anonymous: no summary — the 401 redirect to the About page is in
