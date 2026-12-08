@@ -149,7 +149,7 @@ impl FakeSource {
     }
 
     /// A source that hands out `conn` on its (single) `begin`.
-    fn with(conn: MockConn) -> Self {
+    pub(crate) fn with(conn: MockConn) -> Self {
         Self::with_conns(vec![conn])
     }
 

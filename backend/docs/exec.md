@@ -125,11 +125,16 @@ The provider-specific direct ops (login, webhook intake, sync,
 deauthorize, delete, the redirect URLs, the onboarding trio — gear,
 sync, postpone — and the onboarding status read) live in
 **`ProviderService`** — the provider-agnostic surface (ADR-0014) that the
-`Registry` implements as a thin forward to the provider layer's dispatch.
-The trait lives in the provider layer (`tb_provider::ProviderService` — a
-provider concept, not an executor concept); the `Registry`'s impl bounds on
-the provider layer's `ProviderStore` supertrait, so a third provider changes
-the provider layer only.
+`Registry` implements as a thin forward: each op opens its transaction and
+hands the connection to the provider layer's dispatch through the
+**`ProviderOps`** seam (the `DomainFacade` pattern applied to the provider
+side). The trait lives in the provider layer
+(`tb_provider::ProviderService` — a provider concept, not an executor
+concept); the seam trait carries no store bound, and its concrete impl
+(`ProviderOpsImpl`) bounds on the provider layer's `ProviderStore`
+supertrait, so a third provider changes the provider layer only — and the
+executor's suite mocks the provider functions at the seam, never naming the
+provider crate's store types.
 
 The inclusion rule is *only what a presentation layer calls*: lifecycle
 internals (`wake`, `stop_all`, …) stay off the trait.

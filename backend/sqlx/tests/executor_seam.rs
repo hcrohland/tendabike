@@ -74,7 +74,7 @@ use tb_domain::test_support::{
 use tb_domain::{ApiRead, ApiWrite, Part, PartId, ReadOutcome, ShopId, Summary, UsageId, UserId};
 use tb_exec::{
     DeliveryContext, DetachedBegin, DomainFacadeImpl, ExecutorStatus, FramePusher, LoopContext,
-    Registry, Request, RequestReceiver, ServiceApi, request_channel,
+    ProviderOpsImpl, Registry, Request, RequestReceiver, ServiceApi, request_channel,
 };
 use tb_provider::Provider;
 use tb_provider::ProviderLane;
@@ -820,6 +820,7 @@ async fn sync_enqueues() {
             ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
             ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
         ),
+        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
         Duration::from_secs(3600),
     );
 
@@ -892,6 +893,7 @@ async fn trigger_processing_drains_each_queued_user() {
             ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
             ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
         ),
+        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
         Duration::from_secs(3600),
     );
     // Both executors running and idle-waiting (streams attached keep them
@@ -1017,6 +1019,7 @@ fn registry(
             ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
             ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
         ),
+        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
         IDLE_TIMEOUT,
     )
 }
@@ -1475,6 +1478,7 @@ async fn shop_subscribe_policy() {
             ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
             ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
         ),
+        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
         Duration::from_secs(3600),
     );
 
@@ -1580,6 +1584,7 @@ async fn attached_stream_keeps_the_executor_alive() {
             ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
             ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
         ),
+        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
         Duration::from_millis(300),
     );
 
@@ -1636,6 +1641,7 @@ async fn stream_survives_executor_reap() {
             ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
             ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
         ),
+        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
         Duration::from_millis(300),
     );
 
