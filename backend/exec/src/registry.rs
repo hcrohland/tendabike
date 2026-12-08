@@ -63,6 +63,9 @@ use crate::{DomainFacade, Txn, TxnSource};
 
 mod core;
 
+#[cfg(test)]
+mod registry_tests;
+
 use core::{Core, Executor};
 pub use core::{DeliveryContext, ExecutorStatus};
 

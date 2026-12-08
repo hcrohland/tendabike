@@ -1156,12 +1156,13 @@ async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
 // and the sync's queueing — against the store double's status cell and the
 // canned-HTTP kit.
 //
-// The freeze path (a disabled provider's decline, ADR-0016) has no
-// dispatch-level test here: the provider config is process-wide (every suite
-// enables both providers), so `require_enabled` cannot be exercised per
-// test — the same gap the eight dispatch functions carry. The freeze is
-// covered at its own seams: the config-level enabled-set and error tests,
-// and the axum layer's disabled-provider login test.
+// The freeze path (a disabled provider's decline, ADR-0016) is exercised
+// per test through the config's per-thread enabled-set override
+// (`config::test_set_enabled`): the process-wide config enables both
+// providers, so the decline tests script the disabled provider on their own
+// test thread. The freeze's error shape is covered at the config seam
+// (`config.rs`'s error test) and the axum layer's disabled-provider login
+// test.
 
 /// The gear import (the Strava arm): the guard passes (pending), the provider
 /// resolves (the Strava user row), the driver's import runs over the canned
@@ -1446,4 +1447,96 @@ async fn onboard_postpone_rejects_when_not_pending() {
             "the rejection leaves the status untouched"
         );
     }
+}
+
+// ─── The freeze path (a disabled provider's decline, ADR-0016) ──────────────
+//
+// The per-thread enabled-set override scripts the disabled provider: the
+// process-wide config (`init_test_config_once`) enables both, so each test
+// here narrows the set on its own thread and restores it afterwards.
+
+/// The gear import's decline: the user's provider resolves (the Strava row),
+/// the provider is disabled on this server, and the import is declined with
+/// the clear freeze error — before any driver work (no HTTP), with the status
+/// untouched.
+#[tokio::test]
+async fn onboard_gear_declines_when_provider_disabled() {
+    init_test_config_once();
+    // Strava is disabled on this thread: only icu is enabled. The override
+    // dies with the test thread either way (the suite's per-thread isolation).
+    crate::config::test_set_enabled(Some(vec![Provider::Icu]));
+    begin_test();
+    let mut store = DispatchStore::default();
+    // The guard passes (pending); the provider resolution reads the Strava
+    // row; the freeze declines before the driver runs.
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
+    let facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let res = onboard_gear(UserId::from(7), &facade, &mut store).await;
+    crate::config::test_set_enabled(None);
+    assert!(
+        matches!(&res, Err(Error::Unavailable(msg))
+            if msg.contains("strava") && msg.contains("disabled on this server")),
+        "the disabled provider's import is declined: {res:?}"
+    );
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::Pending,
+        "the decline leaves the status untouched"
+    );
+    // The decline precedes the driver: no provider HTTP ran.
+    assert!(
+        requests().is_empty(),
+        "no provider HTTP ran: {:?}",
+        requests()
+    );
+}
+
+/// The sync's decline: the user's provider resolves (the Strava row), the
+/// provider is disabled, and the sync is declined with the clear freeze
+/// error — the status stays pending and no sync event is queued (the
+/// transition and the queueing never happen).
+#[tokio::test]
+async fn onboard_sync_declines_when_provider_disabled() {
+    init_test_config_once();
+    crate::config::test_set_enabled(Some(vec![Provider::Icu]));
+    let mut store = DispatchStore::default();
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
+    let res = onboard_sync(UserId::from(7), 1_700_000_000, &mut store).await;
+    crate::config::test_set_enabled(None);
+    assert!(
+        matches!(&res, Err(Error::Unavailable(msg))
+            if msg.contains("strava") && msg.contains("disabled on this server")),
+        "the disabled provider's sync is declined: {res:?}"
+    );
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::Pending,
+        "the decline leaves the status pending"
+    );
+}
+
+/// The postponement has nothing to decline (spec #1131, ratified): the op
+/// performs no provider resolution, so it succeeds even when every provider
+/// is disabled — a rider whose provider is frozen can still dismiss the
+/// dialog.
+#[tokio::test]
+async fn onboard_postpone_succeeds_when_providers_disabled() {
+    init_test_config_once();
+    // Both providers disabled on this thread — the postponement must not care.
+    crate::config::test_set_enabled(Some(vec![]));
+    let mut store = DispatchStore::default();
+    // No provider row scripted and none read: the op resolves no provider.
+    let res = onboard_postpone(UserId::from(7), &mut store).await;
+    crate::config::test_set_enabled(None);
+    res.expect("the postponement succeeds with every provider disabled");
+    assert_eq!(
+        *store.status.lock().unwrap(),
+        OnboardingStatus::InitialSyncPostponed
+    );
 }
