@@ -653,8 +653,9 @@ where
     }
 
     /// The onboarding postponement (spec #1131): one transaction — the
-    /// provider layer's onboarding op guards and transitions the status to
-    /// initial-sync-postponed. Pure state: no provider work.
+    /// provider layer's onboarding op shares the uniform preamble (the
+    /// in-transaction provider resolve plus the freeze gate), then guards
+    /// and transitions the status to initial-sync-postponed.
     async fn onboard_postpone(&self, session: Box<dyn Session>) -> TbResult<()> {
         let user_id = session.user_id();
         let mut store = self.source.begin().await?;
@@ -664,7 +665,8 @@ where
     }
 
     /// The onboarding status (spec #1131): one transaction — the provider
-    /// layer's status read (the `user_provider` precedent): the client's
+    /// layer's status read (the `user_provider` precedent): the op resolves
+    /// the provider and reads the resolved driver's status row; the client's
     /// gating source for the dialog and the header.
     async fn onboarding_status(&self, user_id: UserId) -> TbResult<OnboardingStatus> {
         let mut store = self.source.begin().await?;

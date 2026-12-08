@@ -7,7 +7,7 @@ Shared conventions (the seam model, writing conventions, the mockall `.times` go
 | Module | Responsibility |
 |--------|---------------|
 | `dispatch.rs` | Provider-agnostic dispatch (ADR-0014): the `ProviderService` direct ops (`login`, `accept_event`, `sync`, `deauthorize`, `delete_user`, `activity_url`, `gear_url`, `user_url`) plus the batched `sync_users` and `all_stats` |
-| `onboarding.rs` | The provider-owned first-run lifecycle (spec #1131, ADR-0022): the `OnboardingStatus` state, its guards, the three transitions (`onboard_gear`, `onboard_sync`, `onboard_postpone`), and the status read (`onboarding_status`) |
+| `onboarding.rs` | The provider-owned first-run lifecycle (spec #1131, ADR-0022): the `OnboardingStatus` state (the status column lives on the driver user tables — read and written through the per-driver `Store` markers' status methods), the uniform preamble (resolve → enabled-gate → guard), the three transitions (`onboard_gear`, `onboard_sync`, `onboard_postpone`), and the status read (`onboarding_status`, resolving the provider and reading the resolved driver's row) |
 | `facade.rs` | `EntityFacade` trait — the entity-op door (gear CRUD, user ops); `MockEntityFacade` via `#[automock]` |
 | `queue.rs` | Provider-agnostic event-queue kernel (spec #1029): `get_event` (the read-side rules — rate-limit gate, latest-per-key dedup) and `fail_event` (the four-arm failure policy) — written once, generic over the `ProviderSpec` marker, driven through the single `Store` interface (the event identity is the marker's type-level accessors) |
 | `strava/` | Strava driver: `user` (onboard, gear, stats), `event` (sync enqueue, processing — one event per `process` call), `gear`, `activity`, `session` (token cache) |

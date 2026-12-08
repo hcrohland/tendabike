@@ -186,21 +186,14 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     // empty-table seam test (`first_user_in_empty_table_is_admin`).
     UserStore::user_setadmin(&mut store, &UserId::from(1), false).await?;
 
-    // Complete the fixture user's onboarding through the provider-owned
-    // status seam (status: completed, spec #1131): the fixture is a
-    // post-onboarding workshop, and the status transitions keep their
-    // dedicated provider-level coverage (the onboarding tests mint their own
-    // fresh user).
-    tb_provider::ProviderStore::user_set_onboarding_status(
-        &mut store,
-        UserId::from(1),
-        tb_provider::OnboardingStatus::Completed,
-    )
-    .await?;
-
     // The dev user's provider row: created through the Strava store's
     // `user_create`, like `load_snapshot` creates it, so the read-back below
-    // is a true snapshot of the DB state.
+    // is a true snapshot of the DB state. The row's onboarding status is
+    // written through the same per-driver seam afterwards: the status column
+    // lives on the driver tables (spec #1131's amendment), and the fixture
+    // is a post-onboarding workshop (status: completed) — the transitions
+    // keep their dedicated provider-level coverage (the onboarding tests
+    // mint their own fresh user).
     Store::<StravaSpec>::user_create(
         &mut store,
         ProviderStravaUser {
@@ -208,6 +201,12 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
             tendabike_id: UserId::from(1),
             refresh_token: None,
         },
+    )
+    .await?;
+    Store::<StravaSpec>::user_set_onboarding_status(
+        &mut store,
+        UserId::from(1),
+        tb_provider::OnboardingStatus::Completed,
     )
     .await?;
 
@@ -701,7 +700,7 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
     let activities = ActivityStore::activity_get_really_all(&mut store).await?;
 
     let strava_users: Vec<tb_sqlx::StravaUser> =
-        sqlx::query("SELECT id, tendabike_id FROM strava_users ORDER BY id")
+        sqlx::query("SELECT id, tendabike_id, onboarding_status FROM strava_users ORDER BY id")
             .fetch_all(&mut **store)
             .await
             .map_err(|e| tb_domain::Error::DatabaseFailure(e.into()))?
@@ -709,6 +708,8 @@ async fn build_workshop_snapshot(pool: &DbPool) -> tb_domain::TbResult<StoreSnap
             .map(|row| tb_sqlx::StravaUser {
                 id: row.get::<i64, _>(0),
                 tendabike_id: UserId::from(row.get::<i32, _>(1)),
+                onboarding_status: tb_provider::OnboardingStatus::try_from(row.get::<i32, _>(2))
+                    .expect("the stored onboarding_status is a valid encoding"),
             })
             .collect();
 

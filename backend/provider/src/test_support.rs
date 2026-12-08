@@ -222,10 +222,10 @@ pub fn basic_dummy_client() -> &'static DummyClient<BasicTokenResponse> {
 // `tb_exec` stays provider-ignorant (a third provider changes this layer
 // only). This composite is the test double for that bound: the two providers'
 // `MockStore` halves, delegated field by field, plus the onboarding-status
-// cell. A consumer outside the provider layer (the executor's suite) drives
-// the seam through it and names no marker — the provider knowledge stays in
-// this layer. Gated like the `ProviderStore` trait itself: the two markers
-// exist only together.
+// cell the per-driver status methods read and write. A consumer outside the
+// provider layer (the executor's suite) drives the seam through it and names
+// no marker — the provider knowledge stays in this layer. Gated like the
+// `ProviderStore` trait itself: the two markers exist only together.
 
 #[cfg(all(feature = "strava", feature = "icu"))]
 mod provider_store_double {
@@ -234,7 +234,7 @@ mod provider_store_double {
     use crate::facade::{TbResult, UserId};
     use crate::icu::{IcuEvent, IcuId, IcuSpec, IcuUser};
     use crate::onboarding::OnboardingStatus;
-    use crate::store::{ProviderStore, Store};
+    use crate::store::Store;
     use crate::strava::event::Event;
     use crate::strava::{StravaId, StravaSpec, StravaUser};
 
@@ -242,8 +242,9 @@ mod provider_store_double {
 
     /// The composite [`ProviderStore`] double: [`MockStore<StravaSpec>`] plus
     /// [`MockStore<IcuSpec>`], delegated field by field, plus the one-row
-    /// onboarding-status cell (the `users.onboarding_status` row the guards
-    /// read and the transitions write).
+    /// onboarding-status cell the two drivers' status methods share — the
+    /// rider's status row (a user has one provider row by convention, so the
+    /// cell stands for whichever driver the test resolves).
     ///
     /// The status cell is an [`Arc`] so a consumer that moves the composite
     /// into a transaction source keeps a handle to read the status back (the
@@ -301,6 +302,20 @@ mod provider_store_double {
         async fn user_event_count(&mut self, owner: &StravaId) -> TbResult<i64> {
             self.strava.user_event_count(owner).await
         }
+        async fn user_get_onboarding_status(
+            &mut self,
+            _user: UserId,
+        ) -> TbResult<OnboardingStatus> {
+            Ok(*self.status.lock().expect("the status cell is not poisoned"))
+        }
+        async fn user_set_onboarding_status(
+            &mut self,
+            _user: UserId,
+            status: OnboardingStatus,
+        ) -> TbResult<()> {
+            *self.status.lock().expect("the status cell is not poisoned") = status;
+            Ok(())
+        }
         async fn event_get_next(&mut self, owner: StravaId) -> TbResult<Option<Event>> {
             self.strava.event_get_next(owner).await
         }
@@ -354,6 +369,20 @@ mod provider_store_double {
         async fn user_event_count(&mut self, owner: &IcuId) -> TbResult<i64> {
             self.icu.user_event_count(owner).await
         }
+        async fn user_get_onboarding_status(
+            &mut self,
+            _user: UserId,
+        ) -> TbResult<OnboardingStatus> {
+            Ok(*self.status.lock().expect("the status cell is not poisoned"))
+        }
+        async fn user_set_onboarding_status(
+            &mut self,
+            _user: UserId,
+            status: OnboardingStatus,
+        ) -> TbResult<()> {
+            *self.status.lock().expect("the status cell is not poisoned") = status;
+            Ok(())
+        }
         async fn event_get_next(&mut self, owner: IcuId) -> TbResult<Option<IcuEvent>> {
             self.icu.event_get_next(owner).await
         }
@@ -374,28 +403,6 @@ mod provider_store_double {
         }
         fn limited_until(&self) -> Option<i64> {
             self.icu.limited_until()
-        }
-    }
-
-    /// The composite satisfies the [`ProviderStore`] supertrait: the two
-    /// [`MockStore`] halves carry the `Store` markers and the `Send + Sync`
-    /// liveness, and the status seam is the one-row cell.
-    #[async_trait::async_trait]
-    impl ProviderStore for MockProviderStore {
-        async fn user_get_onboarding_status(
-            &mut self,
-            _user: UserId,
-        ) -> TbResult<OnboardingStatus> {
-            Ok(*self.status.lock().expect("the status cell is not poisoned"))
-        }
-
-        async fn user_set_onboarding_status(
-            &mut self,
-            _user: UserId,
-            status: OnboardingStatus,
-        ) -> TbResult<()> {
-            *self.status.lock().expect("the status cell is not poisoned") = status;
-            Ok(())
         }
     }
 }

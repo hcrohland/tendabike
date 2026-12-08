@@ -164,17 +164,20 @@ pub trait ProviderService: Send + Sync {
     async fn onboard_sync(&self, session: Box<dyn Session>, time: i64) -> TbResult<()>;
 
     /// The onboarding postponement (spec #1131): one transaction — the op
-    /// guards (pending only) and transitions the status to
-    /// initial-sync-postponed. Pure state: no provider resolution, no
-    /// credential gate (a rider whose provider is disabled can still
-    /// dismiss the dialog). The session carries the rider's identity.
+    /// shares the uniform preamble (it resolves the provider in-transaction
+    /// and gates on the enabled set — the freeze declines a disabled provider
+    /// with a clear error; spec #1131's amendment supersedes the earlier
+    /// provider-free shape), then guards (pending only) and transitions the
+    /// status to initial-sync-postponed. The session carries the rider's
+    /// identity.
     async fn onboard_postpone(&self, session: Box<dyn Session>) -> TbResult<()>;
 
     /// The onboarding status (spec #1131): the rider's current onboarding
     /// status — the client's gating source (the dialog and the header read
     /// it from here, not from the user record). One transaction (the
-    /// `user_provider` precedent); the route extracts the rider's id from
-    /// the session.
+    /// `user_provider` precedent): the op resolves the provider and reads
+    /// the resolved driver's status row; the route extracts the rider's id
+    /// from the session.
     async fn onboarding_status(&self, user_id: UserId) -> TbResult<OnboardingStatus>;
 
     /// The enabled providers (ADR-0016): the runtime, ordered subset of

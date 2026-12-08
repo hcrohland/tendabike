@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT * FROM strava_users WHERE tendabike_id = $1",
+  "query": "INSERT INTO strava_users (id, tendabike_id, refresh_token)\n             VALUES ($1, $2, $3)\n             RETURNING id, tendabike_id, refresh_token",
   "describe": {
     "columns": [
       {
@@ -21,7 +21,9 @@
     ],
     "parameters": {
       "Left": [
-        "Int4"
+        "Int8",
+        "Int4",
+        "Text"
       ]
     },
     "nullable": [
@@ -30,5 +32,5 @@
       true
     ]
   },
-  "hash": "2940ebedeccdb17d3b3e1c91d20846acc7c4f7f9a09e30245a3956358d0a5ed9"
+  "hash": "a7613d1c95fc5165e763a6b85848d58d5d38dcfdfcd852cb31792d19b41968e9"
 }

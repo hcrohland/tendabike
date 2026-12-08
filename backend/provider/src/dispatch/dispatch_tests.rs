@@ -14,7 +14,6 @@
 use std::sync::{Arc, Mutex};
 
 use crate::Provider;
-use crate::ProviderStore;
 use crate::facade::{
     Error, PartId, PartTypeId, Stat, TbResult, User, UserId, mock_session, mock_session_admin,
 };
@@ -29,7 +28,7 @@ use crate::test_support::{
     MockEntityFacade, MockStore, begin_test, icu_webhook_secret, init_test_config_once, queue,
     requests,
 };
-use crate::{onboard_gear, onboard_postpone, onboard_sync};
+use crate::{onboard_gear, onboard_postpone, onboard_sync, onboarding_status};
 
 use super::{
     accept_event, all_stats, deauthorize, delete_user, gear_url, login, sync_users, user_url,
@@ -43,13 +42,17 @@ use super::{
 
 /// The dispatch suite's store double: [`MockStore<StravaSpec>`] plus
 /// [`MockStore<IcuSpec>`], delegated field by field — the
-/// `Store<StravaSpec> + Store<IcuSpec>` bound the dispatch functions carry.
-/// The single [`MockStore`](crate::test_support::MockStore) double stands in
-/// for the per-provider data-store mocks (spec #1029, ticket #1034).
+/// `Store<StravaSpec> + Store<IcuSpec>` bound the dispatch functions carry
+/// (the [`ProviderStore`](crate::ProviderStore) supertrait's blanket impl
+/// makes it that bound). The single [`MockStore`](crate::test_support::MockStore)
+/// double stands in for the per-provider data-store mocks (spec #1029, ticket
+/// #1034).
 ///
-/// The [`ProviderStore`] status seam (spec #1131) rides a one-row cell: the
-/// `users.onboarding_status` row the guards read and the transitions write —
-/// pending by default (the onboarding precondition), scripted per test.
+/// The per-driver onboarding status seam (spec #1131's amendment) rides a
+/// one-row cell: the resolved driver user row's `onboarding_status` the guards
+/// read and the transitions write — pending by default (the onboarding
+/// precondition), scripted per test. A user has one provider row by
+/// convention, so the cell stands for whichever driver the test resolves.
 #[derive(Default)]
 struct DispatchStore {
     strava: MockStore<StravaSpec>,
@@ -86,6 +89,17 @@ impl Store<StravaSpec> for DispatchStore {
     }
     async fn user_event_count(&mut self, owner: &StravaId) -> TbResult<i64> {
         self.strava.user_event_count(owner).await
+    }
+    async fn user_get_onboarding_status(&mut self, _user: UserId) -> TbResult<OnboardingStatus> {
+        Ok(*self.status.lock().expect("the status cell is not poisoned"))
+    }
+    async fn user_set_onboarding_status(
+        &mut self,
+        _user: UserId,
+        status: OnboardingStatus,
+    ) -> TbResult<()> {
+        *self.status.lock().expect("the status cell is not poisoned") = status;
+        Ok(())
     }
     async fn event_get_next(&mut self, owner: StravaId) -> TbResult<Option<Event>> {
         self.strava.event_get_next(owner).await
@@ -140,6 +154,17 @@ impl Store<IcuSpec> for DispatchStore {
     async fn user_event_count(&mut self, owner: &IcuId) -> TbResult<i64> {
         self.icu.user_event_count(owner).await
     }
+    async fn user_get_onboarding_status(&mut self, _user: UserId) -> TbResult<OnboardingStatus> {
+        Ok(*self.status.lock().expect("the status cell is not poisoned"))
+    }
+    async fn user_set_onboarding_status(
+        &mut self,
+        _user: UserId,
+        status: OnboardingStatus,
+    ) -> TbResult<()> {
+        *self.status.lock().expect("the status cell is not poisoned") = status;
+        Ok(())
+    }
     async fn event_get_next(&mut self, owner: IcuId) -> TbResult<Option<IcuEvent>> {
         self.icu.event_get_next(owner).await
     }
@@ -160,28 +185,6 @@ impl Store<IcuSpec> for DispatchStore {
     }
     fn limited_until(&self) -> Option<i64> {
         self.icu.limited_until()
-    }
-}
-
-/// The composite double satisfies the [`ProviderStore`] supertrait (the
-/// "all provider stores" bound the dispatch fns and `provider_of` carry):
-/// the per-provider [`MockStore`] halves carry the `Store` markers and the
-/// `Send + Sync` liveness, and the status seam is the one-row cell (the
-/// scripted `users.onboarding_status` row — the guards read it, the
-/// transitions write it).
-#[async_trait::async_trait]
-impl ProviderStore for DispatchStore {
-    async fn user_get_onboarding_status(&mut self, _user: UserId) -> TbResult<OnboardingStatus> {
-        Ok(*self.status.lock().expect("the status cell is not poisoned"))
-    }
-
-    async fn user_set_onboarding_status(
-        &mut self,
-        _user: UserId,
-        status: OnboardingStatus,
-    ) -> TbResult<()> {
-        *self.status.lock().expect("the status cell is not poisoned") = status;
-        Ok(())
     }
 }
 
@@ -1151,9 +1154,11 @@ async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
 
 // ─── The onboarding ops (spec #1131, ADR-0022) ──────────────────────────────
 //
-// The provider-owned first-run lifecycle at the dispatch level: the guards,
-// the status transitions, the gear import's parts (the op's Summary frame),
-// and the sync's queueing — against the store double's status cell and the
+// The provider-owned first-run lifecycle at the dispatch level: the uniform
+// preamble (the in-transaction provider resolve plus the freeze gate), the
+// guards, the status transitions, the gear import's parts (the op's Summary
+// frame), the sync's queueing, and the status read — against the store
+// double's status cell (the resolved driver row's status) and the
 // canned-HTTP kit.
 //
 // The freeze path (a disabled provider's decline, ADR-0016) is exercised
@@ -1300,11 +1305,18 @@ async fn onboard_gear_resolves_the_icu_provider() -> TbResult<()> {
 
 /// The gear import's guard: a completed or postponed rider's dialog is gone —
 /// a second import is rejected (the import-once invariant), and the status is
-/// untouched.
+/// untouched. The uniform preamble resolves first (the Strava row), then the
+/// guard fires before any facade work.
 #[tokio::test]
 async fn onboard_gear_rejects_when_not_pending() {
+    init_test_config_once();
     let mut store = DispatchStore::default();
-    // The guard fires before any facade work: no expectations to set.
+    // The preamble's provider resolution reads the Strava row; the guard
+    // fires before any facade work (no facade expectations to set).
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
     let facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
     for status in [
         OnboardingStatus::Completed,
@@ -1392,11 +1404,18 @@ async fn onboard_sync_from_postponed_completes() -> TbResult<()> {
 }
 
 /// The sync op's guard: a completed rider's sync is already queued or drained
-/// — a second trigger is rejected, and the status is untouched.
+/// — a second trigger is rejected, and the status is untouched. The uniform
+/// preamble resolves first (the Strava row), then the guard fires.
 #[tokio::test]
 async fn onboard_sync_rejects_when_completed() {
+    init_test_config_once();
     let mut store = DispatchStore::default();
     *store.status.lock().unwrap() = OnboardingStatus::Completed;
+    // The preamble's provider resolution reads the Strava row.
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
     let res = onboard_sync(UserId::from(7), 1_700_000_000, &mut store).await;
     assert!(
         matches!(&res, Err(Error::BadRequest(msg))
@@ -1410,12 +1429,19 @@ async fn onboard_sync_rejects_when_completed() {
     );
 }
 
-/// The postponement: pending → initial-sync-postponed, with no provider work
-/// (the freeze has nothing to decline here — a rider whose provider is
-/// disabled can still dismiss the dialog).
+/// The postponement: pending → initial-sync-postponed, through the resolved
+/// driver's status row. The uniform preamble resolves the provider first
+/// (spec #1131's amendment: the postponement joins the resolve-and-gate
+/// shape, superseding the earlier provider-free ratification).
 #[tokio::test]
 async fn onboard_postpone_transitions_to_postponed() -> TbResult<()> {
+    init_test_config_once();
     let mut store = DispatchStore::default();
+    // The preamble's provider resolution reads the Strava row.
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
     onboard_postpone(UserId::from(7), &mut store).await?;
     assert_eq!(
         *store.status.lock().unwrap(),
@@ -1426,10 +1452,17 @@ async fn onboard_postpone_transitions_to_postponed() -> TbResult<()> {
 
 /// The postponement's guard: the transition is once-per-lifetime — a completed
 /// or postponed rider's second postponement is rejected, and the status is
-/// untouched.
+/// untouched. The uniform preamble resolves first (the Strava row), then the
+/// guard fires.
 #[tokio::test]
 async fn onboard_postpone_rejects_when_not_pending() {
+    init_test_config_once();
     let mut store = DispatchStore::default();
+    // The preamble's provider resolution reads the Strava row.
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
     for status in [
         OnboardingStatus::InitialSyncPostponed,
         OnboardingStatus::Completed,
@@ -1521,22 +1554,97 @@ async fn onboard_sync_declines_when_provider_disabled() {
     );
 }
 
-/// The postponement has nothing to decline (spec #1131, ratified): the op
-/// performs no provider resolution, so it succeeds even when every provider
-/// is disabled — a rider whose provider is frozen can still dismiss the
-/// dialog.
+/// The postponement's decline (spec #1131's amendment: the op joins the
+/// uniform preamble, so the freeze declines a disabled provider here too):
+/// the user's provider resolves (the Strava row), the provider is disabled,
+/// and the postponement is declined with the clear freeze error — the status
+/// stays pending (the transition never happens).
 #[tokio::test]
-async fn onboard_postpone_succeeds_when_providers_disabled() {
+async fn onboard_postpone_declines_when_provider_disabled() {
     init_test_config_once();
-    // Both providers disabled on this thread — the postponement must not care.
-    crate::config::test_set_enabled(Some(vec![]));
+    // Strava is disabled on this thread: only icu is enabled. The override
+    // dies with the test thread either way (the suite's per-thread isolation).
+    crate::config::test_set_enabled(Some(vec![Provider::Icu]));
     let mut store = DispatchStore::default();
-    // No provider row scripted and none read: the op resolves no provider.
+    // The preamble's provider resolution reads the Strava row; the freeze
+    // declines before the guard and the transition.
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
     let res = onboard_postpone(UserId::from(7), &mut store).await;
     crate::config::test_set_enabled(None);
-    res.expect("the postponement succeeds with every provider disabled");
+    assert!(
+        matches!(&res, Err(Error::Unavailable(msg))
+            if msg.contains("strava") && msg.contains("disabled on this server")),
+        "the disabled provider's postponement is declined: {res:?}"
+    );
     assert_eq!(
         *store.status.lock().unwrap(),
-        OnboardingStatus::InitialSyncPostponed
+        OnboardingStatus::Pending,
+        "the decline leaves the status pending"
+    );
+}
+
+// ─── The status read (spec #1131's amendment: the read resolves too) ────────
+
+/// The status read resolves the provider and reads the resolved driver's
+/// status row: the Strava arm answers the cell's status (a non-default one,
+/// to pin that the read passes the stored value through).
+#[tokio::test]
+async fn onboarding_status_reads_through_the_resolved_driver() -> TbResult<()> {
+    let mut store = DispatchStore::default();
+    *store.status.lock().unwrap() = OnboardingStatus::InitialSyncPostponed;
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
+
+    let status = onboarding_status(UserId::from(7), &mut store).await?;
+
+    assert_eq!(status, OnboardingStatus::InitialSyncPostponed);
+    Ok(())
+}
+
+/// The status read falls through an absent Strava row to the icu row (the
+/// `provider_of` resolution), reading the icu driver's status row.
+#[tokio::test]
+async fn onboarding_status_falls_through_to_the_icu_driver() -> TbResult<()> {
+    let mut store = DispatchStore::default();
+    *store.status.lock().unwrap() = OnboardingStatus::Completed;
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Err(Error::NotFound("no strava user".into())));
+    store
+        .icu
+        .expect_user_get_by_tbid()
+        .returning(|_| Ok(icu_user(UserId::from(9), "a1", true)));
+
+    let status = onboarding_status(UserId::from(9), &mut store).await?;
+
+    assert_eq!(status, OnboardingStatus::Completed);
+    Ok(())
+}
+
+/// The status read surfaces a missing driver row like every other op's
+/// resolve failure (`NotFound`) — every user has one by construction, so the
+/// failure names the absence.
+#[tokio::test]
+async fn onboarding_status_surfaces_a_missing_driver_row() {
+    let mut store = DispatchStore::default();
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .returning(|_| Err(Error::NotFound("no strava user".into())));
+    store
+        .icu
+        .expect_user_get_by_tbid()
+        .returning(|_| Err(Error::NotFound("no icu user".into())));
+
+    let res = onboarding_status(UserId::from(7), &mut store).await;
+    assert!(
+        matches!(&res, Err(Error::NotFound(_))),
+        "a user with no driver row is a NotFound: {res:?}"
     );
 }

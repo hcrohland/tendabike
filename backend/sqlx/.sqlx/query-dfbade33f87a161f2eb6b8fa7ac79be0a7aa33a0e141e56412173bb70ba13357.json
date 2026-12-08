@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT onboarding_status FROM users WHERE id = $1",
+  "query": "SELECT onboarding_status FROM icu_users WHERE tbid = $1",
   "describe": {
     "columns": [
       {
@@ -18,5 +18,5 @@
       false
     ]
   },
-  "hash": "80ca6b8062b9e62034b00494f5739cf288006009a5805e35d94827e2597b3630"
+  "hash": "dfbade33f87a161f2eb6b8fa7ac79be0a7aa33a0e141e56412173bb70ba13357"
 }

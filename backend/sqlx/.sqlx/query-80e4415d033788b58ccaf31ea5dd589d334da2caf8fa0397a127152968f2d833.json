@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE icu_users SET onboarding_status = $2 WHERE tbid = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "80e4415d033788b58ccaf31ea5dd589d334da2caf8fa0397a127152968f2d833"
+}

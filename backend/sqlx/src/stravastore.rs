@@ -121,17 +121,20 @@ impl From<DbEvent> for Event {
 #[async_trait::async_trait]
 impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
     async fn user_get_all(&mut self) -> TbResult<Vec<StravaUser>> {
-        sqlx::query_as!(DbStravaUser, "SELECT * FROM strava_users")
-            .fetch_all(&mut **self.inner())
-            .await
-            .map_err(into_domain)
-            .map(vec_into)
+        sqlx::query_as!(
+            DbStravaUser,
+            "SELECT id, tendabike_id, refresh_token FROM strava_users"
+        )
+        .fetch_all(&mut **self.inner())
+        .await
+        .map_err(into_domain)
+        .map(vec_into)
     }
 
     async fn user_get_by_tbid(&mut self, id: UserId) -> TbResult<StravaUser> {
         sqlx::query_as!(
             DbStravaUser,
-            "SELECT * FROM strava_users WHERE tendabike_id = $1",
+            "SELECT id, tendabike_id, refresh_token FROM strava_users WHERE tendabike_id = $1",
             i32::from(id)
         )
         .fetch_one(&mut **self.inner())
@@ -143,7 +146,7 @@ impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
     async fn user_get_by_provider_id(&mut self, id: &StravaId) -> TbResult<Option<StravaUser>> {
         sqlx::query_as!(
             DbStravaUser,
-            "SELECT * FROM strava_users WHERE id = $1",
+            "SELECT id, tendabike_id, refresh_token FROM strava_users WHERE id = $1",
             i64::from(*id)
         )
         .fetch_optional(&mut **self.inner())
@@ -158,7 +161,7 @@ impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
             DbStravaUser,
             "INSERT INTO strava_users (id, tendabike_id, refresh_token)
              VALUES ($1, $2, $3)
-             RETURNING *",
+             RETURNING id, tendabike_id, refresh_token",
             db_user.id,
             db_user.tendabike_id,
             db_user.refresh_token as _
@@ -179,7 +182,7 @@ impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
             "UPDATE strava_users
              SET refresh_token = $2
              WHERE id = $1
-             RETURNING *",
+             RETURNING id, tendabike_id, refresh_token",
             i64::from(owner),
             token
         )
@@ -225,6 +228,42 @@ impl<'c> tb_provider::Store<tb_provider::strava::StravaSpec> for SqlxConn<'c> {
         .await
         .map_err(into_domain)?;
         Ok(count.unwrap_or(0))
+    }
+
+    /// The onboarding status on the driver's user row (spec #1131's
+    /// amendment: physical placement follows logical ownership): keyed by the
+    /// TendaBike id, like the table's other user-row reads.
+    async fn user_get_onboarding_status(
+        &mut self,
+        user: UserId,
+    ) -> TbResult<tb_provider::OnboardingStatus> {
+        let status: i32 = sqlx::query_scalar!(
+            "SELECT onboarding_status FROM strava_users WHERE tendabike_id = $1",
+            i32::from(user)
+        )
+        .fetch_one(&mut **self.inner())
+        .await
+        .map_err(into_domain)?;
+        // An unknown encoding is a bad request (the same contract the
+        // domain's status type carried); a missing driver row is a
+        // `NotFound` (the `into_domain` mapping above).
+        tb_provider::OnboardingStatus::try_from(status)
+    }
+
+    async fn user_set_onboarding_status(
+        &mut self,
+        user: UserId,
+        status: tb_provider::OnboardingStatus,
+    ) -> TbResult<()> {
+        sqlx::query!(
+            "UPDATE strava_users SET onboarding_status = $2 WHERE tendabike_id = $1",
+            i32::from(user),
+            i32::from(status)
+        )
+        .execute(&mut **self.inner())
+        .await
+        .map_err(into_domain)?;
+        Ok(())
     }
 
     async fn event_get_next(&mut self, owner: StravaId) -> TbResult<Option<Event>> {

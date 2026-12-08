@@ -2489,8 +2489,9 @@ async fn onboarding_sync_answers_204() {
 }
 
 /// `POST /api/onboarding/postpone` (spec #974) forwards the postponement to
-/// the provider service (spec #1131 — a pure state transition, no provider
-/// resolution) and answers `204`. No user read-back.
+/// the provider service (spec #1131 — the uniform preamble: the in-transaction
+/// provider resolve plus the freeze gate, then the guard and the transition)
+/// and answers `204`. No user read-back.
 #[tokio::test]
 async fn onboarding_postpone_answers_204() {
     let (store, mock, mut provider) = mock_ctx();
@@ -2507,7 +2508,8 @@ async fn onboarding_postpone_answers_204() {
 
 /// `GET /api/onboarding/status` (spec #1131) answers `200` with the bare
 /// serialized status — the client's gating source for the dialog and the
-/// header (the status lives in the provider layer, not the user record).
+/// header (the status lives in the provider layer, on the driver user row,
+/// not the user record).
 #[tokio::test]
 async fn onboarding_status_answers_the_bare_status() {
     let (store, mock, mut provider) = mock_ctx();
@@ -2521,6 +2523,28 @@ async fn onboarding_status_answers_the_bare_status() {
         run(app, Method::GET, "/api/onboarding/status", Some(&cookie)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(String::from_utf8_lossy(&body), r#""pending""#);
+}
+
+/// The status endpoint's resolve failure (spec #1131's amendment: the read
+/// resolves the provider like every op's) maps to `404` — a user with no
+/// driver row is a `NotFound`, like every other provider op's.
+#[tokio::test]
+async fn onboarding_status_resolve_failure_maps_to_404() {
+    let (store, mock, mut provider) = mock_ctx();
+    provider
+        .expect_onboarding_status()
+        .times(1)
+        .returning(|_user_id| Err(Error::NotFound("no provider row".to_string())));
+    let app = build_app(&store, mock, provider);
+    let cookie = user_cookie(&store).await;
+    let (status, _headers, body) =
+        run(app, Method::GET, "/api/onboarding/status", Some(&cookie)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        body,
+        "Object not found: no provider row".as_bytes(),
+        "the resolve failure maps through the standard NotFound shape"
+    );
 }
 
 /// A request to a provider-prefixed onboarding path is not matched (404);

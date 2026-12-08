@@ -217,6 +217,42 @@ impl<'c> tb_provider::Store<tb_provider::icu::IcuSpec> for SqlxConn<'c> {
         Ok(count.unwrap_or(0))
     }
 
+    /// The onboarding status on the driver's user row (spec #1131's
+    /// amendment: physical placement follows logical ownership): keyed by the
+    /// TendaBike id (`tbid`), like the table's other user-row reads.
+    async fn user_get_onboarding_status(
+        &mut self,
+        user: UserId,
+    ) -> TbResult<tb_provider::OnboardingStatus> {
+        let status: i32 = sqlx::query_scalar!(
+            "SELECT onboarding_status FROM icu_users WHERE tbid = $1",
+            i32::from(user)
+        )
+        .fetch_one(&mut **self.inner())
+        .await
+        .map_err(into_domain)?;
+        // An unknown encoding is a bad request (the same contract the
+        // domain's status type carried); a missing driver row is a
+        // `NotFound` (the `into_domain` mapping above).
+        tb_provider::OnboardingStatus::try_from(status)
+    }
+
+    async fn user_set_onboarding_status(
+        &mut self,
+        user: UserId,
+        status: tb_provider::OnboardingStatus,
+    ) -> TbResult<()> {
+        sqlx::query!(
+            "UPDATE icu_users SET onboarding_status = $2 WHERE tbid = $1",
+            i32::from(user),
+            i32::from(status)
+        )
+        .execute(&mut **self.inner())
+        .await
+        .map_err(into_domain)?;
+        Ok(())
+    }
+
     async fn event_get_next(&mut self, owner: IcuId) -> TbResult<Option<IcuEvent>> {
         sqlx::query_as!(
             DbIcuEvent,

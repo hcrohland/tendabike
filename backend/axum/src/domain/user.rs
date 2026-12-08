@@ -151,8 +151,9 @@ pub(crate) async fn trigger_initial_sync(
 
 /// `POST /api/onboarding/postpone` (spec #974): postpone the initial
 /// activity sync. Provider-agnostic (spec #977) — mounted once at the
-/// provider-neutral path; the provider-layer op is pure state (no provider
-/// resolution, spec #1131). Answers `204`.
+/// provider-neutral path; the provider-layer op shares the uniform preamble
+/// (the in-transaction provider resolve plus the freeze gate — spec #1131's
+/// amendment), then guards and transitions. Answers `204`.
 pub(crate) async fn postpone_initial_sync(
     user: RequestSession,
     State(state): State<AppState>,

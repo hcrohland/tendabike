@@ -29,13 +29,17 @@ use uuid::Uuid;
 /// user. The canonical fixture carries the dev user's row (provider id 1,
 /// domain user id 1) — it is what makes the dev user's provider resolve, so
 /// `db-populate` (which loads the fixture verbatim) leaves the dev user with
-/// a resolvable provider.
+/// a resolvable provider. The row also carries the dev user's onboarding
+/// status: the status column lives on the driver tables (spec #1131's
+/// amendment), so the fixture states it here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StravaUser {
     /// The (opaque) provider user id.
     pub id: i64,
     /// The domain user id the provider row belongs to.
     pub tendabike_id: UserId,
+    /// The row's onboarding status (the provider-owned lifecycle state).
+    pub onboarding_status: tb_provider::OnboardingStatus,
 }
 
 /// Serializable snapshot of store data for JSON persistence.
@@ -53,39 +57,35 @@ pub struct StoreSnapshot {
 }
 
 /// Load a [`StoreSnapshot`] into the database: users through the user store
-/// (the create, then the fixture's admin flag, then the completed onboarding
-/// status through the provider seam — the create hands the first user of an
-/// empty database the admin seat and the pending status; the fixture is a
-/// post-onboarding workshop, spec #1131), parts through raw inserts (the parts sequence starts at
-/// 300 for real data, so the store cannot mint the fixture's reserved ids
-/// 1–25), everything else through the store traits. The parts inserts run on
-/// the caller's open transaction (`conn` is already the `PgTransaction` —
-/// the seam's contract: one operation, one store, inside the caller's
-/// `begin → … → commit`); a nested `begin` here would be ignored by Postgres
-/// and its `commit` would commit the caller's transaction early.
+/// (the create, then the fixture's admin flag — the create hands the first
+/// user of an empty database the admin seat), the provider rows through the
+/// per-driver store (each row created, then its onboarding status written —
+/// the status column lives on the driver tables, spec #1131's amendment; the
+/// fixture is a post-onboarding workshop, so the dev user's driver row
+/// carries the completed status), parts through raw inserts (the parts
+/// sequence starts at 300 for real data, so the store cannot mint the
+/// fixture's reserved ids 1–25), everything else through the store traits.
+/// The parts inserts run on the caller's open transaction (`conn` is already
+/// the `PgTransaction` — the seam's contract: one operation, one store,
+/// inside the caller's `begin → … → commit`); a nested `begin` here would be
+/// ignored by Postgres and its `commit` would commit the caller's
+/// transaction early.
 pub async fn load_snapshot(
     conn: &mut SqlxConn<'_>,
     snap: &StoreSnapshot,
 ) -> tb_domain::TbResult<()> {
     for user in &snap.users {
         // The first user of an empty database takes the admin seat (spec
-        // #905) and starts with the pending onboarding status; set the
-        // fixture's values on the created row. The onboarding status is
-        // provider-owned state (spec #1131, ADR-0022): the fixture is a
-        // post-onboarding workshop, so the load completes it through the
-        // provider seam.
+        // #905); set the fixture's values on the created row.
         let created =
             UserStore::user_create(conn, &user.firstname, &user.name, &user.avatar).await?;
         UserStore::user_setadmin(conn, &created.id, user.is_admin).await?;
-        tb_provider::ProviderStore::user_set_onboarding_status(
-            conn,
-            created.id,
-            tb_provider::OnboardingStatus::Completed,
-        )
-        .await?;
     }
 
-    // The provider rows, after the users they belong to.
+    // The provider rows, after the users they belong to: each row created
+    // (pending from the column default), then its fixture status written —
+    // the onboarding status is provider-owned state (spec #1131, ADR-0022),
+    // and the fixture is a post-onboarding workshop.
     for user in &snap.strava_users {
         Store::<StravaSpec>::user_create(
             conn,
@@ -94,6 +94,12 @@ pub async fn load_snapshot(
                 tendabike_id: user.tendabike_id,
                 refresh_token: None,
             },
+        )
+        .await?;
+        Store::<StravaSpec>::user_set_onboarding_status(
+            conn,
+            user.tendabike_id,
+            user.onboarding_status,
         )
         .await?;
     }
@@ -193,9 +199,9 @@ mod tests {
 
     /// The fixture user is a plain, non-admin rider: the suites exercise the
     /// realistic state, and the first-user-is-admin behavior keeps its
-    /// dedicated empty-table seam test. (The fixture states no onboarding
-    /// status: `load_snapshot` completes it through the provider seam,
-    /// spec #1131.)
+    /// dedicated empty-table seam test. (The onboarding status is not on the
+    /// user: the fixture's `strava_users` row carries it —
+    /// `snapshot_carries_the_dev_user_provider_row` guards it.)
     #[test]
     fn snapshot_user_is_non_admin() {
         let snap = fixture();
@@ -211,8 +217,12 @@ mod tests {
     /// provider row that makes the dev user's provider resolve): `db-populate`
     /// loads the fixture verbatim, and `GET /dev/login` mints only when the
     /// provider resolves. It also pins the dev user's `is_admin` flag to the
-    /// fixture's value (`false`: a plain rider). This is the guard so a
-    /// regeneration that drops the row or flips the flag fails loudly.
+    /// fixture's value (`false`: a plain rider) and the row's onboarding
+    /// status to completed — the fixture is a post-onboarding workshop (the
+    /// dev user's lifecycle is past first-run, spec #1131), and the status
+    /// column lives on the driver row (spec #1131's amendment). This is the
+    /// guard so a regeneration that drops the row, flips the flag, or resets
+    /// the status fails loudly.
     #[test]
     fn snapshot_carries_the_dev_user_provider_row() {
         let snap = fixture();
@@ -222,6 +232,12 @@ mod tests {
             .find(|u| u.tendabike_id == UserId::from(1))
             .expect("the fixture must carry the dev user's strava_users row");
         assert_eq!(row.id, 1, "the dev user's provider row has provider id 1");
+        assert_eq!(
+            row.onboarding_status,
+            tb_provider::OnboardingStatus::Completed,
+            "the dev user's driver row carries the completed status (the \
+             fixture is a post-onboarding workshop)"
+        );
         let dev = snap
             .users
             .iter()
