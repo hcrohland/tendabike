@@ -40,8 +40,8 @@
 //! per-provider [`Store`](crate::store::Store) marker the supertrait
 //! composes, and the switch is exhaustive over the enum. Domain work goes
 //! through the entity-op facade (a parameter — the registry passes the
-//! concrete one); the pure queue-intake ops (`accept_event`, `user_url`)
-//! need no facade.
+//! concrete one); the pure queue-intake ops (`accept_event`, `sync`,
+//! `user_url`) need no facade.
 //!
 //! [`ProviderService`]: crate::ProviderService
 
@@ -110,21 +110,14 @@ where
     }
 }
 
-/// The per-user onboarding sync (ADR-0014): the single home for the user's
-/// provider identity read plus the per-driver `onboard` arms. The provider is
-/// the user's real one, read in-transaction (a per-provider route acting on a
-/// user of the other provider follows the stated identity rule). Each driver's
-/// `onboard` primitive imports the user's gear (bikes + shoes) and enqueues
-/// the activity sync, returning the created gear part ids (spec #829) — the
-/// combined gear-import-plus-queue sync op. The admin trigger delegates here
-/// (the registry's
-/// [`sync`](crate::dispatch::sync)); it drops the gear ids.
-pub(crate) async fn sync_user<S, D: EntityFacade<S>>(
-    user_id: UserId,
-    event_time: i64,
-    facade: &D,
-    store: &mut S,
-) -> TbResult<Vec<PartId>>
+/// The provider-agnostic `sync` dispatch (ADR-0014): enqueue a `Sync` event
+/// on the user's provider queue — the single form of the batched admin
+/// trigger ([`sync_users`](crate::dispatch::sync_users)): the user's real
+/// provider, read in-transaction, then the marker's driver's
+/// [`insert_sync`](Driver::insert_sync) — the kit's one sync-enqueue op.
+/// No gear import: gear import is an onboarding-only concern. A pure
+/// queue-intake op: it drives no domain work, so it takes no facade.
+pub async fn sync<S>(user_id: UserId, event_time: i64, store: &mut S) -> TbResult<()>
 where
     S: ProviderStore,
 {
@@ -133,27 +126,9 @@ where
     // freeze is a clear "provider disabled" error, not a silent no-op.
     crate::config::require_enabled(provider)?;
     match provider {
-        Provider::Strava => StravaDriver::onboard(user_id, event_time, facade, store).await,
-        Provider::Icu => IcuDriver::onboard(user_id, event_time, facade, store).await,
+        Provider::Strava => StravaDriver::insert_sync(user_id, event_time, store).await,
+        Provider::Icu => IcuDriver::insert_sync(user_id, event_time, store).await,
     }
-}
-
-/// The provider-agnostic `sync` dispatch (ADR-0014): enqueue a `Sync` event
-/// on the user's provider queue. Delegates to the sync switch
-/// ([`sync_user`](crate::dispatch::sync_user)). The admin trigger is
-/// fire-and-forget, so the created gear ids are dropped.
-pub async fn sync<S, D: EntityFacade<S>>(
-    user_id: UserId,
-    event_time: i64,
-    facade: &D,
-    store: &mut S,
-) -> TbResult<()>
-where
-    S: ProviderStore,
-{
-    sync_user(user_id, event_time, facade, store)
-        .await
-        .map(|_| ())
 }
 
 /// The provider-agnostic `trigger_processing` dispatch (spec #855): a pure
