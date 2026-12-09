@@ -60,7 +60,7 @@ use crate::facade::{
     UserId, UserStat, WriteOutcome,
 };
 use crate::message::Request;
-use crate::provider_ops::ProviderOps;
+use crate::provider::ProviderOps;
 use crate::{DomainFacade, Txn, TxnSource};
 
 mod core;

@@ -32,7 +32,7 @@ All in `executor/executor_tests.rs` (the `#[cfg(test)]` module declared in `exec
 
 **The registry forward's seam (what the `ProviderService` forwards drive):**
 
-- **`MockProviderOps`** — the `mockall` `#[automock]` witness for the `ProviderOps` door (the provider layer's direct ops — the trait and its concrete impl live in `provider_ops.rs`), a crate-internal `cfg(test)` double. Generic over the store type `C`; the forward suite instantiates it over `MockConn` — the executor's suite mocks the provider functions and never names the provider crate's store types.
+- **`MockProviderOps`** — the `mockall` `#[automock]` witness for the `ProviderOps` door (the provider layer's direct ops — the trait and its concrete impl live in `provider.rs`), a crate-internal `cfg(test)` double. Generic over the store type `C`; the forward suite instantiates it over `MockConn` — the executor's suite mocks the provider functions and never names the provider crate's store types.
 
 **The `TxnSource` / lane / pusher test doubles:**
 
