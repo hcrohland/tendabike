@@ -3,7 +3,7 @@
 //! module: the OAuth connect flow (`/icu/login`, `/icu/token`) and the
 //! webhook (`/icu/callback`, spec #764). The onboarding routes are
 //! provider-neutral (`/api/onboarding/…`, spec #977) and live in the
-//! `onboarding` module.
+//! `provider` module.
 
 use axum::{
     Router,

@@ -1,13 +1,15 @@
-//! The rider's onboarding routes (spec #1131, ADR-0022): the provider
-//! direct ops a rider drives at first run — the gear import, the sync
+//! The provider routes (spec #1131, ADR-0022, ADR-0016): the
+//! provider-facing HTTP surface as one router mounted at `/api` — the
+//! provider availability list (`GET /api/providers`) and the rider's
+//! onboarding direct ops at first run: the gear import, the sync
 //! trigger, the postponement, and the status read.
 //!
 //! These are provider ops, not domain routes: each mutation forwards to the
 //! provider service, which derives the user's provider in-transaction (the
-//! domain stores no onboarding state, ADR-0022) — so the routes live here,
-//! out of the domain module, the way the admin direct ops live in their own
-//! module. The URLs are provider-neutral (spec #977): mounted once at
-//! `/api/onboarding/…`, never under a provider prefix.
+//! domain stores no onboarding state, ADR-0022). The onboarding URLs are
+//! provider-neutral (spec #977): mounted once at `/api/onboarding/…`, never
+//! under a provider prefix. The per-provider OAuth handshake routes live in
+//! their own modules (`strava`, `icu`).
 
 use axum::{
     Json, Router,
@@ -20,6 +22,22 @@ use crate::{
     ApiResult, RequestSession, appstate::AppState, domain::user::InitialSyncQuery, error::AppError,
 };
 use tb_domain::Session;
+
+/// `GET /api/providers`: the enabled providers, in the
+/// `Provider` enum's definition order, as wire values (`["strava"]`).
+/// Unauthenticated: the response carries no user data — it is the
+/// instance's provider configuration (ADR-0016). The connect screen (the
+/// anonymous landing page) offers only the providers it lists, and renders
+/// the failure page when the list is empty.
+async fn list(State(state): State<AppState>) -> Json<Vec<String>> {
+    let providers = state.provider.enabled_providers();
+    Json(
+        providers
+            .iter()
+            .map(|p| p.wire_value().to_string())
+            .collect(),
+    )
+}
 
 /// `POST /api/onboarding/gear` (spec #829, the first step): import the
 /// user's gear from the provider. No activity sync is queued — the user
@@ -83,10 +101,18 @@ async fn onboarding_status(
     Ok(Json(status))
 }
 
+/// The provider router: every provider route in one place — the
+/// availability list at `/providers` and the onboarding direct ops at
+/// `/onboarding/…` — mounted by `lib.rs` at `/api`.
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/gear", post(trigger_gear_import))
-        .route("/sync", post(trigger_initial_sync))
-        .route("/postpone", post(postpone_initial_sync))
-        .route("/status", get(onboarding_status))
+        .nest("/providers", Router::new().route("/", get(list)))
+        .nest(
+            "/onboarding",
+            Router::new()
+                .route("/gear", post(trigger_gear_import))
+                .route("/sync", post(trigger_initial_sync))
+                .route("/postpone", post(postpone_initial_sync))
+                .route("/status", get(onboarding_status)),
+        )
 }
