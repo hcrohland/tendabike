@@ -37,7 +37,7 @@ async fn my_test() -> TbResult<()> {
 }
 ```
 
-- The `CANNED_STRAVA` global (`canned_strava(uri, json)`, feature `test-support`) is a separate, process-wide seam for the `tb_sqlx` executor-seam suite (whose session runs on a thread the thread-local map never reaches). The thin free functions consult the thread-local map first, then `CANNED_STRAVA`. The seam suite clears the global under its lock in its per-test setup (`clear_canned_strava`, issue #1136), so a script never leaks across tests — the guard is `canned_scripts_do_not_leak_across_tests`.
+- The `CANNED_STRAVA` global (`canned_strava(uri, json)`, feature `test-support`) is a separate, process-wide seam for the `tb_sqlx` executor-seam suite (whose session runs on a thread the thread-local map never reaches). The thin free functions consult the thread-local map first, then `CANNED_STRAVA`. The executor-seam suite clears the global under its lock in its per-test setup, so a script never leaks across tests.
 
 **Gotchas:** `refresh_token().map(|t| t.secret())` borrows a local — use `.map(|t| t.secret().to_string())`. Test fn names must not shadow module functions under test. `42.into().method(...)` is ambiguous — use `StravaId::from(42)`.
 

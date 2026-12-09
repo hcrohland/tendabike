@@ -63,9 +63,6 @@
 //! test. Each test therefore starts from a truncated-and-re-seeded scratch
 //! database (`tb_sqlx::scratch::fresh_fixture`), the same state the unit
 //! tests see.
-//!
-//! The Strava seam is hermetic per test as well; the guard is
-//! `canned_scripts_do_not_leak_across_tests`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -228,10 +225,10 @@ struct ExecSeam {
 
 /// Open one test's seam: take the run's lock, wait for this suite's
 /// one-time setup (the suffixed scratch database), build this test's pool,
-/// reset the database to the pristine fixture (truncate + re-seed +
+/// and reset the database to the pristine fixture (truncate + re-seed +
 /// re-point the sequences — the committed-write model's per-test cleanup;
 /// the seam suite's rolled-back model only needs the sequence reset), and
-/// clear the process-wide `CANNED_STRAVA` map.
+/// clear the `CANNED_STRAVA` map.
 ///
 /// Also initializes the provider config (the `Once` makes it idempotent):
 /// the direct ops and the lane's `process` read the enabled set
@@ -313,12 +310,9 @@ async fn database_is_reachable() {
     canary(suffixed_scratch_url(DB_SUFFIX)).await;
 }
 
-/// The hermeticity guard: a canned script never leaks across tests. The
-/// test registers a canary script — standing in for the leak a previous
-/// test left in the process-wide map — then runs this suite's per-test
-/// setup, and asserts the canary is gone. If the setup stops resetting the
-/// seam, the canary survives and this test fails: the suite cannot pass
-/// while order-dependent masking exists.
+/// The hermeticity guard: register a canary script, run the per-test
+/// setup, and assert the setup cleared it — the suite must not pass while
+/// order-dependent masking exists.
 #[tokio::test]
 #[ignore]
 async fn canned_scripts_do_not_leak_across_tests() {
