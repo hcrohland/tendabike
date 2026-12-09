@@ -38,10 +38,20 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 **Check PR:** verify a PR on a current branch, in order:
 1. **Sync** to current `main` (see the **Sync** convention) — `git fetch origin`; only if behind (`git rev-list --count HEAD..origin/main` > 0), `git merge origin/main`, resolve any conflict (see the `resolving-merge-conflicts` skill), then `git push`.
-2. **CI:** `gh pr checks <n> --watch --interval 30 --fail-fast` — see **Check gotcha** (a run must exist for the head SHA).
+2. **CI:** wait through the event interface (**Waiting for CI** below); `gh pr checks <n> --watch --interval 30 --fail-fast` is the fallback — see **Check gotcha** (a run must exist for the head SHA).
 3. **Mergeable:** `gh pr view <n> --json mergeStateStatus` reports `CLEAN` — not `BEHIND`, `DIRTY`, or `BLOCKED`. `mergeable: MERGEABLE` alone is not enough: it can read `MERGEABLE` while the branch is `BEHIND` or `BLOCKED`.
 
 **Check gotcha:** `gh pr checks --watch` exits as soon as the checks that are *registered* pass — before the main CI jobs start, only CodeQL is listed, so it can report green early. Use it to block, then confirm a run exists for the head SHA before acting on the result: `gh run list --branch <head-branch> --limit 1`. Applies both when waiting between commits and before merging.
+
+**Waiting for CI:** `gh event listen` blocks until a PR event fires — each check suite sends its own event, so a suite completion wakes you instead of being polled. It exits after the first event (re-run for the next; a timeout exits 8):
+
+```bash
+gh event listen --resource https://github.com/OWNER/REPO/pull/<n> \
+  --event com.github.pull_request.check_suite.status.changed.v1 \
+  --timeout 300s 2>/dev/null
+```
+
+After each wake, read the run state for the head SHA (`gh run list --commit <sha>`) and re-arm until every run is `completed`. The repository rides in `--resource` — there is no `--repo` flag, and an unknown flag prints the whole help and exits 1, so test the exact invocation before putting it in a script. The same listener waits for a review or a merge: `--event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1`.
 
 **Failure logs:** Get the run ID first (`gh run list --branch <b> --limit 1 --json databaseId --jq '.[0].databaseId'`), then `gh run view <id> --log-failed`. Don't chain the ID extraction into the view command.
 

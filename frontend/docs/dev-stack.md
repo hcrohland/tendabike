@@ -4,6 +4,9 @@ Recipe for a full local stack (Postgres + backend + Vite dev server) for
 real-browser verification with Playwright. Everything is throwaway: nothing
 is written into the repo, and no real provider credentials are needed.
 
+First run per checkout: `npm install` from the repo root (the workspace root)
+— step 5's dev server needs the installed workspace.
+
 ## Steps
 
 1. **Reset the database.** From `backend/sqlx/`:
