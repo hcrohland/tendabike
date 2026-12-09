@@ -56,7 +56,6 @@
 
 <script lang="ts">
   import { ButtonGroup, InputAddon } from "flowbite-svelte";
-  import { handleError } from "../lib/utils";
   import Dispose from "../Widgets/Dispose.svelte";
   import DateTime from "../Widgets/DateTime.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
@@ -67,15 +66,14 @@
   let action = $derived(modal.detach ? m.action_detach() : m.action_dispose());
 
   async function onaction() {
-    try {
-      if (modal.detach) {
-        await modal.part.detach(modal.date, modal.all);
-      }
-      if (modal.dispose) {
-        await modal.part.dispose(modal.date, modal.all);
-      }
-    } catch (e: any) {
-      handleError(e);
+    // A failed write rejects here (the seam raised the toast): the modal
+    // stays open with the form intact, so the admin can retry or cancel
+    // without redoing the form.
+    if (modal.detach) {
+      await modal.part.detach(modal.date, modal.all);
+    }
+    if (modal.dispose) {
+      await modal.part.dispose(modal.date, modal.all);
     }
     modal.open = false;
   }

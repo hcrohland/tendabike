@@ -3,7 +3,7 @@
   import * as m from "../../paraglide/messages";
 
   import ShopList from "./ShopList.svelte";
-  import { handleError, myfetch } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import { Shop } from "../lib/shop.svelte";
   import { type ShopSubscription } from "../lib/subscription";
   import { getUser, type UserPublic } from "../lib/user.svelte";
@@ -41,8 +41,6 @@
             subscriptions.every((su) => su.shop_id != s.id),
         );
       results[1].map((u: UserPublic) => (users[u.id] = u));
-    } catch (error) {
-      handleError(error as Error);
     } finally {
       isSearching = false;
     }

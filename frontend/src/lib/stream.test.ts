@@ -13,6 +13,7 @@ import { parts } from "./part";
 import { stateValues } from "./mapable.svelte";
 import { setUser, getUser, type Summary } from "./user.svelte";
 import { Shop, setShop } from "./shop.svelte";
+import { clearToasts, toastsDoor } from "./notification.svelte";
 import {
   FakeES,
   fakeStreamFactory,
@@ -221,6 +222,23 @@ describe("stream", () => {
     startStream(() => {}, fakeStreamFactory);
     for (let i = 0; i < 5; i++) theStream().fireError();
     await vi.waitFor(() => expect(getUser()).toBeUndefined());
+  });
+
+  it("a network-level probe failure toasts exactly once — the seam owns the toast", async () => {
+    clearToasts();
+    // A network failure rejects the seam's fetch with a TypeError — an
+    // Error, so a probing catch that toasts Errors would double the toast.
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    startStream(() => {}, fakeStreamFactory);
+    for (let i = 0; i < 5; i++) theStream().fireError();
+    await vi.waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith("/api/user/ping", undefined),
+    );
+    // Let the probe's rejection chain run to completion (a macrotask flushes
+    // every pending microtask), then count.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(toastsDoor()).toHaveLength(1);
+    expect(toastsDoor()[0].message).toBe("Failed to fetch");
   });
 
   it("stopStream closes the source and ignores later events", () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button, Input } from "flowbite-svelte";
   import * as m from "../../paraglide/messages";
-  import { myfetch, handleError } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import type { ShopSubscription } from "../lib/subscription";
   import { shopSubscriptions } from "../lib/subscription";
   import { shops } from "../lib/shop.svelte";
@@ -25,45 +25,31 @@
   let responseMessage = $state("");
 
   async function loadSubscriptions() {
-    try {
-      subscriptions = await shopSubscriptions(shopId);
-    } catch (error) {
-      handleError(error as Error);
-    }
+    // The door never rejects: a failed load resolves null (the seam raised
+    // the toast) and the list keeps what it shows.
+    const rows = await shopSubscriptions(shopId);
+    if (!rows) return;
+    subscriptions = rows;
   }
 
-  async function approveSubscription(subscriptionId: number, message?: string) {
-    try {
-      await myfetch(
-        `/api/shop/subscriptions/${subscriptionId}/approve`,
-        "POST",
-        {
-          message: message || null,
-        },
-      );
-      respondingTo = null;
-      responseMessage = "";
-      await loadSubscriptions();
-    } catch (error) {
-      handleError(error as Error);
-    }
-  }
-
-  async function rejectSubscription(subscriptionId: number, message?: string) {
-    try {
-      await myfetch(
-        `/api/shop/subscriptions/${subscriptionId}/reject`,
-        "POST",
-        {
-          message: message || null,
-        },
-      );
-      respondingTo = null;
-      responseMessage = "";
-      await loadSubscriptions();
-    } catch (error) {
-      handleError(error as Error);
-    }
+  /// The approve/reject door: the verb is the URL's last segment; the
+  /// message is optional. On success the panel closes and the list
+  /// re-fetches.
+  async function respond(
+    subscriptionId: number,
+    action: "approve" | "reject",
+    message?: string,
+  ) {
+    await myfetch(
+      `/api/shop/subscriptions/${subscriptionId}/${action}`,
+      "POST",
+      {
+        message: message || null,
+      },
+    );
+    respondingTo = null;
+    responseMessage = "";
+    await loadSubscriptions();
   }
 
   function startResponding(subscriptionId: number) {
@@ -77,6 +63,9 @@
   }
 
   $effect(() => {
+    // The door chain never rejects (a failed load leaves the list as it is;
+    // the seam raised the toast), so no catch: only the spinner reset rides
+    // the settle.
     loadSubscriptions().finally(() => (loading = false));
     // The list re-fetches, debounced, on a subscription notification — and
     // only when the frame's shop is the shop this view shows (the owner's
@@ -119,7 +108,7 @@
                     size="xs"
                     color="green"
                     onclick={() =>
-                      approveSubscription(subscription.id!, responseMessage)}
+                      respond(subscription.id!, "approve", responseMessage)}
                   >
                     {m.action_approve()}
                   </Button>
@@ -127,7 +116,7 @@
                     size="xs"
                     color="red"
                     onclick={() =>
-                      rejectSubscription(subscription.id!, responseMessage)}
+                      respond(subscription.id!, "reject", responseMessage)}
                   >
                     {m.action_reject()}
                   </Button>

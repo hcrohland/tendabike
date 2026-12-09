@@ -1,4 +1,4 @@
-import { handleError, myfetch } from "./utils";
+import { send } from "./utils";
 
 /// The activity providers a user can connect with (spec #760): one per
 /// user, set at signup, immutable. The values are the wire encoding the
@@ -94,14 +94,15 @@ export function isOffline(): boolean {
  * distinct from the offline message.
  */
 export async function loadProviders(): Promise<void> {
-  const data = await myfetch("/api/providers")
-    .then((d) => (Array.isArray(d) ? (d as Provider[]) : []))
-    .catch(handleError);
-  if (data === undefined) {
+  // `send` never rejects: a failed fetch resolves null (the seam raised
+  // the toast) — the null guard below is the state contract: a failed load
+  // leaves the state in `error`.
+  const data = await send("/api/providers");
+  if (data === null) {
     enabled = [];
     status = "error";
   } else {
-    enabled = data;
+    enabled = Array.isArray(data) ? (data as Provider[]) : [];
     status = "ready";
   }
 }

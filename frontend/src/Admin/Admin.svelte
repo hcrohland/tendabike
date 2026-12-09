@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ButtonGroup, Spinner } from "flowbite-svelte";
-  import { handleError, myfetch } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import { type AdminRow, type User } from "../lib/user.svelte";
   import AdminCard from "./AdminCard.svelte";
   import CreateSync from "./CreateSync.svelte";
@@ -12,7 +12,7 @@
   let request: Promise<AdminRow[]> | AdminRow[] = [];
 
   function refresh() {
-    request = myfetch("/api/user/all").catch(handleError);
+    request = myfetch("/api/user/all");
   }
 
   let deleteuser = { start: (_: User) => {} };
@@ -21,7 +21,7 @@
     // The rescan stops every live stream after its commit: each
     // client — this one included — re-hydrates via the native reconnect +
     // catch-up snapshot, so no manual refresh is needed here.
-    promise = myfetch("/api/activ/rescan").catch(handleError);
+    promise = myfetch("/api/activ/rescan");
   }
 
   refresh();
@@ -49,10 +49,15 @@
         <Spinner />
       {:then}
         {m.admin_rescan_all()}
+      {:catch}
+        <!-- A failed rescan restores the label: the button stays clickable for a retry. -->
+        {m.admin_rescan_all()}
       {/await}
     </NeutralButton>
   </ButtonGroup>
   <NeutralButton onclick={refresh}>{m.action_refresh()}</NeutralButton>
+{:catch}
+  <!-- The seam raised the toast; a failed list load has nothing to show. -->
 {/await}
 <CreateSync {refresh} bind:this={createSync} />
 <DeleteUser bind:this={deleteuser} {refresh} />

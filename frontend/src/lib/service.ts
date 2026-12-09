@@ -1,4 +1,4 @@
-import { get_days, handleError, myfetch } from "./utils";
+import { get_days, myfetch } from "./utils";
 import { mapableState, stateValues } from "./mapable.svelte";
 import { usages, Usage } from "./usage";
 import type { Part } from "./part";
@@ -44,19 +44,19 @@ export class Service {
       name,
       notes,
       plans,
-    }).catch(handleError);
+    });
   }
 
   async update() {
-    return await myfetch("/api/service", "PUT", this).catch(handleError);
+    return await myfetch("/api/service", "PUT", this);
   }
 
   async delete() {
-    await myfetch("/api/service/" + this.id, "DELETE").catch(handleError);
+    await myfetch("/api/service/" + this.id, "DELETE");
   }
 
   async repeat() {
-    return await myfetch("/api/service/redo", "POST", this).catch(handleError);
+    return await myfetch("/api/service/redo", "POST", this);
   }
 
   get_successor(): Service | null {

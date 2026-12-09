@@ -1,5 +1,5 @@
 import { mapableState } from "./mapable.svelte";
-import { handleError, myfetch } from "./utils";
+import { myfetch } from "./utils";
 
 export class Activity {
   id: string;
@@ -40,7 +40,7 @@ export class Activity {
 
   async update() {
     let a = new Activity(this);
-    return await myfetch("/api/activ/" + a.id, "PUT", a).catch(handleError);
+    return await myfetch("/api/activ/" + a.id, "PUT", a);
   }
 }
 

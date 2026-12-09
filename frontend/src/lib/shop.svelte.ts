@@ -2,7 +2,7 @@
  * constructor takes the loose wire shape (the stream frame's JSON), the
  * same pattern as every other entity class. */
 import { goto } from "$app/navigation";
-import { handleError, myfetch } from "./utils";
+import { myfetch } from "./utils";
 import { refresh, getUser } from "./user.svelte";
 import { mapableState, stateValues } from "./mapable.svelte";
 import { type Part } from "./part";
@@ -31,7 +31,7 @@ export class Shop {
       name: this.name,
       description: this.description,
       auto_approve: this.auto_approve,
-    }).catch(handleError);
+    });
   }
 
   async update() {
@@ -39,38 +39,33 @@ export class Shop {
       name: this.name,
       description: this.description,
       auto_approve: this.auto_approve,
-    }).catch(handleError);
+    });
   }
 
   async delete() {
-    return await myfetch("/api/shop/" + this.id, "DELETE").catch(handleError);
+    return await myfetch("/api/shop/" + this.id, "DELETE");
   }
 
   static async registerPart(part: Part, shopid: number) {
     return await myfetch(`/api/shop/${shopid}/parts`, "POST", {
       part_id: part.id,
-    }).catch(handleError);
+    });
   }
 
   static async unregisterPart(part: Part) {
     if (part.shop == null) return;
-    return await myfetch(
-      `/api/shop/${part.shop}/parts/${part.id}`,
-      "DELETE",
-    ).catch(handleError);
+    return await myfetch(`/api/shop/${part.shop}/parts/${part.id}`, "DELETE");
   }
 
   async getParts(): Promise<number[]> {
-    return await myfetch(`/api/shop/${this.id}/parts`, "GET").catch(
-      handleError,
-    );
+    return await myfetch(`/api/shop/${this.id}/parts`, "GET");
   }
 
   async requestSubscription(message?: string) {
     return await myfetch("/api/shop/subscriptions", "POST", {
       shop_id: this.id,
       message: message,
-    }).catch(handleError);
+    });
   }
 }
 

@@ -10,7 +10,7 @@
     }
   }
 
-  import { myfetch, handleError } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import { Dropdown, DropdownItem, Spinner } from "flowbite-svelte";
   import { setCategory, types } from "../lib/types.svelte";
   import { ChevronDownOutline } from "flowbite-svelte-icons";
@@ -32,7 +32,7 @@
         {types[cat].localizedName()}
       </DropdownItem>
     {/each}
-  {:catch error}
-    {handleError(error)}
+  {:catch}
+    <!-- The fetch seam raised the toast; nothing else to render. -->
   {/await}
 </Dropdown>

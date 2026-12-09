@@ -25,18 +25,16 @@
 </script>
 
 <script lang="ts">
-  import { handleError } from "../lib/utils";
   import NewForm from "./PartForm.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
   import Modal from "../Widgets/Modal.svelte";
   import { m } from "../../paraglide/messages";
 
   async function onaction() {
-    try {
-      await new Part(modal.part).update();
-    } catch (e: any) {
-      handleError(e);
-    }
+    // A failed write rejects here (the seam raised the toast): the modal
+    // stays open with the form intact, so the admin can retry or cancel
+    // without redoing the form.
+    await new Part(modal.part).update();
 
     modal.open = false;
   }

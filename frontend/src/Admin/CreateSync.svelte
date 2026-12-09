@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ButtonGroup, InputAddon } from "flowbite-svelte";
-  import { handleError, myfetch } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import type { User } from "../lib/user.svelte";
   import DateTime from "../Widgets/DateTime.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
@@ -16,9 +16,12 @@
   let userParam = $state("");
 
   async function onaction() {
+    // A failed write rejects here (the seam raised the toast): the modal
+    // stays open with the form intact, so the admin can retry or cancel
+    // without redoing the form.
     await myfetch(
       "/admin/sync?time=" + (date.getTime() / 1000).toFixed(0) + userParam,
-    ).catch(handleError);
+    );
     open = false;
     refresh();
   }

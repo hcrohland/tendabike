@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { myfetch, checkStatus, handleError } from "./utils";
+import { myfetch, send, checkStatus, handleError } from "./utils";
 import { getUser, setUser } from "./user.svelte";
 import { toastsDoor, clearToasts } from "./notification.svelte";
 import { Shop, setShop } from "./shop.svelte";
-import { resp } from "../test/helpers";
+import { resp, stubFetch } from "../test/helpers";
 
 beforeEach(() => {
   clearToasts();
@@ -13,9 +13,7 @@ describe("myfetch", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    clearToasts();
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   it("calls fetch without options for GET", async () => {
@@ -62,15 +60,28 @@ describe("myfetch", () => {
     const res = await myfetch("/api/test");
     expect(res).toBeNull();
   });
+
+  it("passes a FormData body through unstringified with no JSON content type", async () => {
+    fetchMock.mockResolvedValue(resp(null, 204, true, ""));
+    const form = new FormData();
+    form.append("name", "note");
+    await myfetch("/api/part/notes/file", "POST", form);
+    const [url, option] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/part/notes/file");
+    expect(option.method).toBe("POST");
+    expect(option.credentials).toBe("include");
+    // The body rides through as the FormData itself — the browser sets the
+    // multipart boundary, so no Content-Type is forced.
+    expect(option.body).toBe(form);
+    expect(option.headers["Content-Type"]).toBeUndefined();
+  });
 });
 
 describe("myfetch X-Active-Shop header (ADR-0009)", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    setShop(undefined);
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   it("attaches the header from the tab's active shop on a GET", async () => {
@@ -94,12 +105,95 @@ describe("myfetch X-Active-Shop header (ADR-0009)", () => {
     });
   });
 
+  it("attaches the header to a multipart (FormData) request", async () => {
+    fetchMock.mockResolvedValue(resp(null, 204, true, ""));
+    setShop(new Shop({ id: 10 }));
+    const form = new FormData();
+    form.append("name", "note");
+    await myfetch("/api/part/notes/file", "POST", form);
+    const [url, option] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/part/notes/file");
+    expect(option.body).toBe(form);
+    expect(option.headers).toEqual({ "X-Active-Shop": "10" });
+  });
+
   it("omits the header when the tab has no active shop", async () => {
     fetchMock.mockResolvedValue(resp({ ok: true }));
     await myfetch("/api/user");
     const [url, option] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/user");
     expect(option).toBeUndefined();
+  });
+});
+
+describe("myfetch failure policy", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = stubFetch();
+  });
+
+  it("queues a toast with the server detail and still rejects", async () => {
+    const text = "Something failed";
+    fetchMock.mockResolvedValue(
+      resp(text, 500, false, "Internal Server Error"),
+    );
+    await expect(myfetch("/api/test", "POST", { x: 1 })).rejects.toBe(text);
+    const toasts = toastsDoor();
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].message).toBe(text);
+  });
+
+  it("queues no toast on success", async () => {
+    fetchMock.mockResolvedValue(resp({ ok: true }));
+    await myfetch("/api/test");
+    expect(toastsDoor()).toHaveLength(0);
+  });
+});
+
+describe("send", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = stubFetch();
+  });
+
+  it("resolves the parsed body on success, like myfetch", async () => {
+    const body = { id: 1 };
+    fetchMock.mockResolvedValue(resp(body));
+    const data = { name: "test" };
+    await expect(send("/api/part", "POST", data)).resolves.toBe(body);
+  });
+
+  it("resolves null for a 204 response", async () => {
+    fetchMock.mockResolvedValue(resp(null, 204, true, ""));
+    await expect(send("/api/test", "DELETE")).resolves.toBeNull();
+  });
+
+  it("resolves null on failure — never rejects — and toasts exactly once", async () => {
+    const text = "Something failed";
+    fetchMock.mockResolvedValue(
+      resp(text, 500, false, "Internal Server Error"),
+    );
+    await expect(send("/api/test", "POST", { x: 1 })).resolves.toBeNull();
+    const toasts = toastsDoor();
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].message).toBe(text);
+  });
+
+  it("passes a FormData body through unstringified, no forced Content-Type, shop header attached", async () => {
+    fetchMock.mockResolvedValue(resp(null, 204, true, ""));
+    setShop(new Shop({ id: 10 }));
+    const form = new FormData();
+    form.append("name", "note");
+    await send("/api/part/notes/file", "POST", form);
+    const [url, option] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/part/notes/file");
+    expect(option.method).toBe("POST");
+    expect(option.credentials).toBe("include");
+    expect(option.body).toBe(form);
+    expect(option.headers["Content-Type"]).toBeUndefined();
+    expect(option.headers["X-Active-Shop"]).toBe("10");
   });
 });
 
@@ -122,7 +216,7 @@ describe("checkStatus", () => {
     ).rejects.toBe(text);
   });
 
-  it("does not queue a toast on error (handleError is the sole toast creator)", async () => {
+  it("does not queue a toast on error (the seam's wrapper owns the toast)", async () => {
     const text = "Something failed";
     await checkStatus(resp(text, 500, false, "Bad Gateway"))!.catch(() => {});
     const toasts = toastsDoor();

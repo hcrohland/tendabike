@@ -16,6 +16,7 @@ import {
   summary,
   theStream,
 } from "../test/helpers";
+import { clearToasts, toastsDoor } from "./notification.svelte";
 
 describe("loadSubscriptions", () => {
   beforeEach(() => {
@@ -54,6 +55,19 @@ describe("loadSubscriptions", () => {
     // The pending subscription's shop is not folded in.
     expect(shops["11"]).toBeUndefined();
   });
+
+  it("a failed load never rejects and leaves the collection as it is", async () => {
+    clearToasts();
+    subscriptions.setMap([subData()]);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(resp("boom", 500, false, "Internal Server Error"));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(loadSubscriptions()).resolves.toBeUndefined();
+    // The seam raised the toast once; the door kept the collection.
+    expect(subscriptions["100"]).toBeDefined();
+    expect(toastsDoor()).toHaveLength(1);
+  });
 });
 
 describe("shopSubscriptions", () => {
@@ -69,10 +83,19 @@ describe("shopSubscriptions", () => {
     vi.stubGlobal("fetch", fetchMock);
     const list = await shopSubscriptions(10);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/shop/10/subscriptions");
+    expect(list).not.toBeNull();
     expect(list).toHaveLength(2);
-    expect(list.map((s) => s.id)).toEqual([100, 101]);
-    expect(list[0].status).toBe("pending");
-    expect(list[0].shop.name).toBe("Velo Shop");
+    expect(list!.map((s) => s.id)).toEqual([100, 101]);
+    expect(list![0].status).toBe("pending");
+    expect(list![0].shop.name).toBe("Velo Shop");
+  });
+
+  it("a failed load resolves null — the door never rejects", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(resp("boom", 500, false, "Internal Server Error"));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(shopSubscriptions(10)).resolves.toBeNull();
   });
 });
 

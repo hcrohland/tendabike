@@ -1,4 +1,4 @@
-import { handleError, myfetch } from "./utils";
+import { send } from "./utils";
 import { refresh, updateSummary, type Summary } from "./user.svelte";
 import { getShop } from "./shop.svelte";
 import {
@@ -260,14 +260,14 @@ class UserStream {
     });
   }
 
-  /// Liveness probe through `myfetch`, so `checkStatus` centralizes the
+  /// Liveness probe through the seam, so `checkStatus` centralizes the
   /// 401 → login redirect; a 401 is terminal (it redirects). The probe
   /// hits the content-free `/api/user/ping` endpoint (204/401, no body,
   /// no DB work).
   private probe() {
-    myfetch("/api/user/ping").catch((e) => {
-      if (e instanceof Error) handleError(e);
-    });
+    // Fire-and-forget acknowledgment: `send` never rejects — on failure the
+    // seam has already raised the toast (exactly once) and resolves null.
+    send("/api/user/ping");
   }
 
   stop() {

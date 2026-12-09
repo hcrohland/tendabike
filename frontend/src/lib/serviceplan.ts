@@ -8,7 +8,7 @@ import {
 import { by, mapableState, stateValues } from "./mapable.svelte";
 import { Part, parts } from "./part";
 import { Service, services } from "./service";
-import { handleError, myfetch } from "./utils";
+import { myfetch } from "./utils";
 import { Type, types, type Position } from "./types.svelte";
 import { m } from "../../paraglide/messages";
 
@@ -134,15 +134,15 @@ export class ServicePlan extends Limits {
   /// The writes answer 204 (201 for creates): the change rides the stream
   /// frame, so the handlers only await the write.
   async create() {
-    return await myfetch("/api/plan", "POST", this).catch(handleError);
+    return await myfetch("/api/plan", "POST", this);
   }
 
   async update() {
-    return await myfetch("/api/plan", "PUT", this).catch(handleError);
+    return await myfetch("/api/plan", "PUT", this);
   }
 
   async delete() {
-    await myfetch("/api/plan/" + this.id, "DELETE").catch(handleError);
+    await myfetch("/api/plan/" + this.id, "DELETE");
   }
 
   /// Snooze this plan for a part by a fraction: the fraction stacks onto the
@@ -152,7 +152,7 @@ export class ServicePlan extends Limits {
     return await myfetch("/api/plan/" + this.id + "/snooze", "POST", {
       part,
       fraction,
-    }).catch(handleError);
+    });
   }
 
   valid() {

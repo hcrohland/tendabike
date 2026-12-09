@@ -54,19 +54,46 @@ export function myfetch(url: string, method?: any, data?: any) {
   if (shop) headers["X-Active-Shop"] = String(shop.id);
   let option: RequestInit | undefined;
   if (method) {
+    // A FormData body rides through untouched: no JSON.stringify and no
+    // forced Content-Type — the browser sets the multipart boundary with
+    // its own delimiter.
+    const multipart = data instanceof FormData;
     option = {
       method: method, // *GET, POST, PUT, DELETE, etc.
       credentials: "include", // include, *same-origin, omit
-      headers: {
-        "Content-Type": "application/json",
-        ...headers,
-      },
-      body: JSON.stringify(data), // body data type must match "Content-Type" header
+      headers: multipart
+        ? { ...headers }
+        : {
+            "Content-Type": "application/json",
+            ...headers,
+          },
+      body: multipart ? data : JSON.stringify(data), // body data type must match "Content-Type" header
     };
   } else if (Object.keys(headers).length > 0) {
     option = { headers };
   }
-  return fetch(url, option).then(checkStatus);
+  // The failure policy lives here: a failed request raises the ephemeral
+  // toast and then still rejects, so `.then` chains do not run on failure
+  // and callers that keep a handler keep their current semantics.
+  // `checkStatus` itself stays toast-free.
+  return fetch(url, option)
+    .then(checkStatus)
+    .catch((e) => {
+      handleError(e);
+      return Promise.reject(e);
+    });
+}
+
+/// The fire-and-forget door over the same seam: identical mechanics as
+/// [`myfetch`] — active-shop header (ADR-0009), FormData passthrough,
+/// `checkStatus` — but it never rejects. On failure the seam's wrapper has
+/// already raised the toast (once) and `send` resolves `null`, mirroring
+/// the 204 contract. Use [`myfetch`] where the caller needs the result or
+/// branches on failure; use `send` where the call is an acknowledgment.
+export function send(url: string, method?: any, data?: any) {
+  // The toast comes from `myfetch`'s wrapper, not from here: this catch
+  // only folds the rejection into the null resolution.
+  return myfetch(url, method, data).catch(() => null);
 }
 
 export function checkStatus(response: Response) {

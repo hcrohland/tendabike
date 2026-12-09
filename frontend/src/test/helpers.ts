@@ -5,7 +5,9 @@
 import { expect, vi } from "vitest";
 import { Activity } from "../lib/activity";
 import { Attachment } from "../lib/attachment";
+import { clearToasts } from "../lib/notification.svelte";
 import { Part } from "../lib/part";
+import { setShop } from "../lib/shop.svelte";
 import { Usage } from "../lib/usage";
 import { maxDate } from "../lib/utils";
 import { type Color } from "../Widgets/color";
@@ -18,6 +20,18 @@ export function resp(body: any, status = 200, ok = true, statusText = "") {
     json: async () => body,
     text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
   } as unknown as Response;
+}
+
+/// The fetch-seam suites' shared fresh-session setup: no active shop, no
+/// toasts, and a fresh fetch mock stubbed as the global (returned for the
+/// suite to program per test). Suites add their own state resets (their
+/// collection maps) around this.
+export function stubFetch(): ReturnType<typeof vi.fn> {
+  setShop(undefined);
+  clearToasts();
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 export function usage(id: string, o: Partial<any> = {}): Usage {

@@ -5,7 +5,7 @@
   import Menu from "../Widgets/Menu.svelte";
   import ProviderMark from "../Widgets/ProviderMark.svelte";
   import { providerMeta } from "../lib/provider.svelte";
-  import { handleError, myfetch } from "../lib/utils";
+  import { myfetch, send } from "../lib/utils";
   import type { AdminRow, User } from "../lib/user.svelte";
   import * as m from "../../paraglide/messages";
 
@@ -36,14 +36,16 @@
   async function sync() {
     syncing = true;
     // the backend queues the activities onto the per-user executor; the new
-    // rows arrive over the stream, so the client just awaits the write
-    await myfetch("/admin/sync/" + user.id).catch(handleError);
+    // rows arrive over the stream, so the client just awaits the write. A
+    // failed write resolves null after the seam raised the toast: the card's
+    // own flow keeps running, so the spinner never sticks.
+    await send("/admin/sync/" + user.id);
     refresh();
     syncing = false;
   }
 
   async function disable() {
-    await myfetch("/admin/disable/" + user.id, "POST").catch(handleError);
+    await myfetch("/admin/disable/" + user.id, "POST");
     refresh();
   }
 </script>

@@ -27,12 +27,10 @@
 
   async function loadPartsCount() {
     if (shop.id && isOwner) {
-      try {
-        const parts = await shop.getParts();
-        partsCount = parts.length;
-      } catch (error) {
-        console.error("Error loading shop parts:", error);
-      }
+      // An ordinary awaited call: a failed refresh surfaces as the seam's
+      // toast (user story 6); the count keeps its last value.
+      const parts = await shop.getParts();
+      partsCount = parts.length;
     }
   }
 
