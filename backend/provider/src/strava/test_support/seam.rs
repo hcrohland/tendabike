@@ -208,9 +208,8 @@ pub fn canned_strava(uri: &str, json: &str) {
 
 /// Clears the process-wide canned-response map (test-only): the per-test
 /// reset a seam suite calls under its lock, so a script one test registers
-/// never reaches the next (issue #1136 — a leaked script masked a production
-/// regression for three weeks). The suite's tests serialize on one lock, so
-/// no other test is mid-request while the clear runs.
+/// never reaches the next. The suite's tests serialize on one lock, so no
+/// other test is mid-request while the clear runs.
 pub fn clear_canned_strava() {
     CANNED_STRAVA
         .lock()
