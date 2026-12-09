@@ -11,7 +11,11 @@
   let open = $state(false);
 
   async function onaction() {
-    myfetch("/admin/delete/" + user.id, "DELETE").then(refresh);
+    // Fire-and-forget: the seam raises the toast on failure; the swallow
+    // keeps the rejection from surfacing as an unhandled rejection.
+    myfetch("/admin/delete/" + user.id, "DELETE")
+      .then(refresh)
+      .catch(() => undefined);
     open = false;
   }
 

@@ -1,4 +1,4 @@
-import { handleError, myfetch } from "./utils";
+import { myfetch } from "./utils";
 import { refresh, updateSummary, type Summary } from "./user.svelte";
 import { getShop } from "./shop.svelte";
 import {
@@ -265,9 +265,9 @@ class UserStream {
   /// hits the content-free `/api/user/ping` endpoint (204/401, no body,
   /// no DB work).
   private probe() {
-    myfetch("/api/user/ping").catch((e) => {
-      if (e instanceof Error) handleError(e);
-    });
+    // The seam raises the toast on failure; the swallow only keeps the
+    // probe's rejection from surfacing as an unhandled rejection.
+    myfetch("/api/user/ping").catch(() => undefined);
   }
 
   stop() {

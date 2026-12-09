@@ -28,7 +28,7 @@
   async function loadPartsCount() {
     if (shop.id && isOwner) {
       // An ordinary awaited call: a failed refresh surfaces as the seam's
-      // toast (user story 6) instead of vanishing into the console.
+      // toast (user story 6); the count keeps its last value.
       const parts = await shop.getParts();
       partsCount = parts.length;
     }

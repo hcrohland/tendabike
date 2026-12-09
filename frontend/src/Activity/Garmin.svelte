@@ -27,10 +27,11 @@
   }
 
   async function sendFile() {
-    // The endpoint takes the raw CSV text (not a JSON body), so the handler
-    // uses a plain fetch with `checkStatus` (204 → `null`, 401 → redirect)
-    // instead of `myfetch`, which would JSON-encode the body. The 200 body
-    // is the match report; the state change rides the stream frame.
+    // The raw text-body lane: the endpoint takes the CSV file's text, which
+    // the seam would JSON-encode, so the upload stays a plain fetch with
+    // `checkStatus` (204 → `null`, 401 → redirect) and its own `handleError`
+    // toast. The 200 body is the match report; the state change rides the
+    // stream frame.
     var body = files && (await files[0].text());
     return fetch("/api/activ/descend", {
       method: "POST",

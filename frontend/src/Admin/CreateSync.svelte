@@ -16,6 +16,9 @@
   let userParam = $state("");
 
   async function onaction() {
+    // A failed write rejects here (the seam raised the toast): the modal
+    // stays open with the form intact, so the admin can retry or cancel
+    // without redoing the form.
     await myfetch(
       "/admin/sync?time=" + (date.getTime() / 1000).toFixed(0) + userParam,
     );

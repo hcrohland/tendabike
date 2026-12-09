@@ -57,9 +57,12 @@
   /// to trigger an automatic subscription dialog
   async function register() {
     if (shopid) {
+      // Fire-and-forget: the seam raises the toast on failure; the swallow
+      // keeps the rejection from surfacing as an unhandled rejection.
       myfetch(`/api/shop/` + shopid)
         .then((s) => new Shop(s))
-        .then((shop) => requestSubscription(shop));
+        .then((shop) => requestSubscription(shop))
+        .catch(() => undefined);
       shopid = undefined;
     }
   }
@@ -67,7 +70,7 @@
   let mygear = $derived(allGear(getCategory()!));
 
   // An ordinary awaited call: a failed gear registration surfaces as the
-  // seam's toast (user story 5) instead of vanishing into the console.
+  // seam's toast (user story 5).
   async function registerGear(part: Part, shopid: number, checked: boolean) {
     if (checked) await Shop.registerPart(part, shopid);
     else await Shop.unregisterPart(part);
@@ -77,8 +80,12 @@
     // The door owns the load: it populates the shared collection (and folds
     // the active subscriptions' shops into the shops collection). The
     // `sub_response` re-fetch is the door's (module-scoped), so this view
-    // only needs the initial load.
-    loadSubscriptions().finally(() => (loading = false));
+    // only needs the initial load. Fire-and-forget: the seam raises the
+    // toast on failure; the swallow keeps the rejection from surfacing as
+    // an unhandled rejection.
+    loadSubscriptions()
+      .catch(() => undefined)
+      .finally(() => (loading = false));
 
     register();
   });

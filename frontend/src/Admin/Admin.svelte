@@ -49,10 +49,15 @@
         <Spinner />
       {:then}
         {m.admin_rescan_all()}
+      {:catch}
+        <!-- A failed rescan restores the label: the button stays clickable for a retry. -->
+        {m.admin_rescan_all()}
       {/await}
     </NeutralButton>
   </ButtonGroup>
   <NeutralButton onclick={refresh}>{m.action_refresh()}</NeutralButton>
+{:catch}
+  <!-- The seam raised the toast; a failed list load has nothing to show. -->
 {/await}
 <CreateSync {refresh} bind:this={createSync} />
 <DeleteUser bind:this={deleteuser} {refresh} />

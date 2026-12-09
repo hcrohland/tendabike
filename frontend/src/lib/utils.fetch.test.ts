@@ -3,7 +3,7 @@ import { myfetch, checkStatus, handleError } from "./utils";
 import { getUser, setUser } from "./user.svelte";
 import { toastsDoor, clearToasts } from "./notification.svelte";
 import { Shop, setShop } from "./shop.svelte";
-import { resp } from "../test/helpers";
+import { resp, stubFetch } from "../test/helpers";
 
 beforeEach(() => {
   clearToasts();
@@ -13,9 +13,7 @@ describe("myfetch", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    clearToasts();
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   it("calls fetch without options for GET", async () => {
@@ -83,9 +81,7 @@ describe("myfetch X-Active-Shop header (ADR-0009)", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    setShop(undefined);
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   it("attaches the header from the tab's active shop on a GET", async () => {
@@ -134,9 +130,7 @@ describe("myfetch failure policy", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    clearToasts();
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   it("queues a toast with the server detail and still rejects", async () => {

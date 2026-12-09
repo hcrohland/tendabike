@@ -28,19 +28,21 @@
     subscriptions = await shopSubscriptions(shopId);
   }
 
-  async function approveSubscription(subscriptionId: number, message?: string) {
-    await myfetch(`/api/shop/subscriptions/${subscriptionId}/approve`, "POST", {
-      message: message || null,
-    });
-    respondingTo = null;
-    responseMessage = "";
-    await loadSubscriptions();
-  }
-
-  async function rejectSubscription(subscriptionId: number, message?: string) {
-    await myfetch(`/api/shop/subscriptions/${subscriptionId}/reject`, "POST", {
-      message: message || null,
-    });
+  /// The approve/reject door: the verb is the URL's last segment; the
+  /// message is optional. On success the panel closes and the list
+  /// re-fetches.
+  async function respond(
+    subscriptionId: number,
+    action: "approve" | "reject",
+    message?: string,
+  ) {
+    await myfetch(
+      `/api/shop/subscriptions/${subscriptionId}/${action}`,
+      "POST",
+      {
+        message: message || null,
+      },
+    );
     respondingTo = null;
     responseMessage = "";
     await loadSubscriptions();
@@ -57,13 +59,18 @@
   }
 
   $effect(() => {
-    loadSubscriptions().finally(() => (loading = false));
+    // Fire-and-forget: the seam raises the toast on failure; the swallows
+    // keep the rejections from surfacing as unhandled rejections.
+    loadSubscriptions()
+      .catch(() => undefined)
+      .finally(() => (loading = false));
     // The list re-fetches, debounced, on a subscription notification — and
     // only when the frame's shop is the shop this view shows (the owner's
     // tabs on other shops stay quiet, user story 8). Each refresh is a full
     // list re-fetch: the frame carries the notification, not the row.
     return onNotification(["sub_request", "sub_cancelled"], (frame) => {
-      if (frameTouchesShop(frame, shopId)) loadSubscriptions();
+      if (frameTouchesShop(frame, shopId))
+        loadSubscriptions().catch(() => undefined);
     });
   });
 </script>
@@ -99,7 +106,7 @@
                     size="xs"
                     color="green"
                     onclick={() =>
-                      approveSubscription(subscription.id!, responseMessage)}
+                      respond(subscription.id!, "approve", responseMessage)}
                   >
                     {m.action_approve()}
                   </Button>
@@ -107,7 +114,7 @@
                     size="xs"
                     color="red"
                     onclick={() =>
-                      rejectSubscription(subscription.id!, responseMessage)}
+                      respond(subscription.id!, "reject", responseMessage)}
                   >
                     {m.action_reject()}
                   </Button>

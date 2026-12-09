@@ -120,14 +120,18 @@ export function dismiss(id: string) {
 
 /// Mark all server notifications as read.
 export function readAll() {
-  myfetch("/api/notification/read-all", "POST");
+  // Fire-and-forget: the seam raises the toast on failure; the swallow
+  // keeps the rejection from surfacing as an unhandled rejection.
+  myfetch("/api/notification/read-all", "POST").catch(() => undefined);
 }
 
 /// Delete a notification: removes it from the history. The tombstone rides
 /// the stream frame and removes the row. Applies to any of the user's
 /// notifications (transient or persistent) — `dismiss` is the read path.
 export function deleteNotification(id: string) {
-  myfetch("/api/notification/" + id, "DELETE");
+  // Fire-and-forget: the seam raises the toast on failure; the swallow
+  // keeps the rejection from surfacing as an unhandled rejection.
+  myfetch("/api/notification/" + id, "DELETE").catch(() => undefined);
 }
 
 /// The ephemeral door: create a local error toast.
@@ -147,5 +151,10 @@ export function clearToasts() {
 /// Read a single notification (lifecycle-aware: persistent → mark seen,
 /// transient → delete). The change rides the stream frame.
 async function apiRead(id: string) {
-  await myfetch("/api/notification/" + id + "/read", "POST");
+  // Fire-and-forget from `dismiss`: the seam raises the toast on failure;
+  // the swallow keeps the rejection from surfacing as an unhandled
+  // rejection.
+  await myfetch("/api/notification/" + id + "/read", "POST").catch(
+    () => undefined,
+  );
 }

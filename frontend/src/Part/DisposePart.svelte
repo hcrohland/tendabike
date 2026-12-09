@@ -66,6 +66,9 @@
   let action = $derived(modal.detach ? m.action_detach() : m.action_dispose());
 
   async function onaction() {
+    // A failed write rejects here (the seam raised the toast): the modal
+    // stays open with the form intact, so the admin can retry or cancel
+    // without redoing the form.
     if (modal.detach) {
       await modal.part.detach(modal.date, modal.all);
     }

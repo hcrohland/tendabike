@@ -167,6 +167,20 @@ describe("AdminCard", () => {
       expect(refresh).toHaveBeenCalled();
     });
 
+    it("clears the spinner and refreshes even when the queue write fails", async () => {
+      // The seam toasts the failure and rejects; the card must not stick on
+      // the spinner.
+      fetchMock.mockResolvedValue(
+        resp("boom", 500, false, "Internal Server Error"),
+      );
+      const { utils, refresh } = renderCard();
+      await openMenu(utils.container);
+      fireEvent.click(screen.getByText("Process Event Queue"));
+      await settle();
+      expect(utils.container.querySelector("svg[role='status']")).toBeNull();
+      expect(refresh).toHaveBeenCalled();
+    });
+
     it("shows a spinner in the card header while the queue is processing", async () => {
       let resolveSync: () => void;
       fetchMock.mockImplementation((url: string) => {

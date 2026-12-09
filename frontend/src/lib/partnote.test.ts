@@ -11,8 +11,7 @@ import {
   fmtSize,
 } from "./partnote";
 import { Shop, setShop } from "./shop.svelte";
-import { clearToasts } from "./notification.svelte";
-import { resp } from "../test/helpers";
+import { resp, stubFetch } from "../test/helpers";
 
 /// The common note seed data; callers extend it.
 function noteData(overrides: Partial<any> = {}): any {
@@ -33,10 +32,7 @@ describe("PartNote writes", () => {
 
   beforeEach(() => {
     partNotes.setMap([]);
-    setShop(undefined);
-    clearToasts();
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   describe("updateName", () => {
@@ -115,10 +111,7 @@ describe("createTextNote", () => {
 
   beforeEach(() => {
     partNotes.setMap([]);
-    setShop(undefined);
-    clearToasts();
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   it("POSTs the name to /api/part/{part}/notes and leaves the map to the stream", async () => {
@@ -137,10 +130,7 @@ describe("createFileNote (multipart)", () => {
 
   beforeEach(() => {
     partNotes.setMap([]);
-    setShop(undefined);
-    clearToasts();
-    fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    fetchMock = stubFetch();
   });
 
   it("POSTs a FormData body to /api/part/{part}/notes/file through the seam", async () => {

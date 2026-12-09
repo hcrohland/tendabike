@@ -36,8 +36,10 @@
   async function sync() {
     syncing = true;
     // the backend queues the activities onto the per-user executor; the new
-    // rows arrive over the stream, so the client just awaits the write
-    await myfetch("/admin/sync/" + user.id);
+    // rows arrive over the stream, so the client just awaits the write. A
+    // failed write rejects after the seam raised the toast: the swallow keeps
+    // the card's own flow running, so the spinner never sticks.
+    await myfetch("/admin/sync/" + user.id).catch(() => undefined);
     refresh();
     syncing = false;
   }

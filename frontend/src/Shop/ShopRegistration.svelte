@@ -26,8 +26,8 @@
   // Fetch user's shops (only owned shops, not in shop mode)
   let userShops = $derived(getShop() ? [] : stateValues(shops));
 
-  // Ordinary awaited calls: a failed registration or unregistration surfaces
-  // as the seam's toast (user stories 4 and 5) instead of nothing happening.
+  // Ordinary awaited calls: a failed registration or unregistration
+  // surfaces as the seam's toast (user stories 4 and 5).
   async function unregisterFromShop() {
     await Shop.unregisterPart(part);
   }

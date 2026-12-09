@@ -91,7 +91,8 @@
 
   async function onaction() {
     // A failed write rejects here (the seam raised the toast): the modal
-    // stays open with the file intact, as before.
+    // stays open with the file intact, so the rider can retry or cancel
+    // without redoing the form.
     if (modal.editingNote) {
       if (modal.removeFile) {
         await modal.editingNote.removeFile();

@@ -56,7 +56,7 @@ export function myfetch(url: string, method?: any, data?: any) {
   if (method) {
     // A FormData body rides through untouched: no JSON.stringify and no
     // forced Content-Type — the browser sets the multipart boundary with
-    // its own delimiter. Every other option assembly is unchanged.
+    // its own delimiter.
     const multipart = data instanceof FormData;
     option = {
       method: method, // *GET, POST, PUT, DELETE, etc.
@@ -73,10 +73,9 @@ export function myfetch(url: string, method?: any, data?: any) {
     option = { headers };
   }
   // The failure policy lives here: a failed request raises the ephemeral
-  // toast (what every call site used to do with `.catch(handleError)`) and
-  // then still rejects, so `.then` chains do not run on failure and callers
-  // that keep a handler keep their current semantics. `checkStatus` itself
-  // stays toast-free.
+  // toast and then still rejects, so `.then` chains do not run on failure
+  // and callers that keep a handler keep their current semantics.
+  // `checkStatus` itself stays toast-free.
   return fetch(url, option)
     .then(checkStatus)
     .catch((e) => {
