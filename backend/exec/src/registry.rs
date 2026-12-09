@@ -19,20 +19,20 @@
 */
 
 //! The per-user executor registry (ADR-0007, executable spec #558 §6):
-//! the service-API facade over the per-user executor's lifecycle core.
+//! the domain-service facade over the per-user executor's lifecycle core.
 //!
 //! The registry **owns the [`TxnSource`]** (injected at construction; the
 //! loop's `source` is a clone of it, and the web layer names the
-//! [`crate::ServiceApi`] trait, never a seam type) and holds
+//! [`crate::DomainService`] trait, never a seam type) and holds
 //! the lifecycle core ([`core`]) — the deep "how does an executor stay
 //! alive" machinery: the per-user executor map and the per-shop frame-channel
 //! map, the spawn-on-first-demand / reap-when-no-stream / respawn logic, the
 //! wake signal, the stop-all teardown, the shop-stream lifecycle, and the
 //! frame-pusher surface. This module is the thin **facade**: the
-//! [`crate::ServiceApi`] impl (the per-user request channel as its ordered
+//! [`crate::DomainService`] impl (the per-user request channel as its ordered
 //! surface, spec #558 §3, and the direct ops as its direct surface,
 //! spec #558 §5) and the construction API, delegating every lifecycle call to
-//! the core. Presentation layers call it through the [`crate::ServiceApi`]
+//! the core. Presentation layers call it through the [`crate::DomainService`]
 //! trait and never name a seam type.
 //!
 //! The core is source-agnostic: the facade owns the [`TxnSource`] and the
@@ -55,7 +55,7 @@ use tb_provider::ProviderOps;
 use tb_provider::ProviderService;
 use tb_provider::ProviderStore;
 
-use crate::api::ServiceApi;
+use crate::domain::DomainService;
 use crate::facade::{
     ActivityId, ApiRead, ApiWrite, Error, PartId, ReadOutcome, Session, ShopId, Summary, TbResult,
     UserId, UserStat, WriteOutcome,
@@ -82,7 +82,7 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// The web layer's SSE `KeepAlive` wiring uses this constant.
 pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
 
-/// The per-user executor registry (spec §4.4): the service-API facade over
+/// The per-user executor registry (spec §4.4): the domain-service facade over
 /// the per-user executor's lifecycle core (the [`core`] module). The core
 /// holds the live executor per [`UserId`] (shared across requests — the
 /// `AppState` is `Clone`, so an `Arc`) and spawns it on the first demand
@@ -325,7 +325,7 @@ where
 
 /// The shop-stream subscription (spec #517): the inherent
 /// surface with the narrow `Txn` bound (the ownership check goes through
-/// the domain facade). The [`ServiceApi`] impl delegates
+/// the domain facade). The [`DomainService`] impl delegates
 /// to this; the web layer calls it through the trait.
 impl<S, P, D> Registry<S, P, D>
 where
@@ -379,11 +379,11 @@ where
     }
 }
 
-/// The service API's impl for the registry (spec #558 §2): the per-user
+/// The domain service's impl for the registry (spec #558 §2): the per-user
 /// channel ops ride [`Self::send_request`] (spawn-or-join the executor,
 /// enqueue, await the oneshot).
 #[async_trait::async_trait]
-impl<S, P, D> ServiceApi for Registry<S, P, D>
+impl<S, P, D> DomainService for Registry<S, P, D>
 where
     // The generic channel ops (`read`/`write`/`subscribe`) ride the executor
     // and need only `Txn` (their domain work rides the facade and the lane).

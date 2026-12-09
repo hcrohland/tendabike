@@ -2,7 +2,7 @@
 //! executable spec #558 §6.4/§7).
 //!
 //! The web layer owns the SSE streams; the per-user executor task (the
-//! `tb_exec` loop) is spawned on demand by the service API (the `Registry`
+//! `tb_exec` loop) is spawned on demand by the domain service (the `Registry`
 //! in `tb_exec` — the web layer names the trait, never the registry).
 //!
 //! Each SSE frame is the completed message's [`Summary`] (the map JSON,
@@ -82,7 +82,7 @@ async fn next_event(seed: &mut StreamSeed) -> Option<Result<Event, Infallible>> 
                     return None;
                 }
             };
-            match seed.app.api.subscribe(Box::new(fresh)).await {
+            match seed.app.domain.subscribe(Box::new(fresh)).await {
                 Ok(v) => v,
                 Err(err) => {
                     error!(
@@ -156,7 +156,7 @@ async fn next_shop_event(seed: &mut ShopStreamSeed) -> Option<Result<Event, Infa
         Some(rx) => rx,
         None => match seed
             .app
-            .api
+            .domain
             .subscribe_shop(seed.user_id, seed.shop_id)
             .await
         {
@@ -246,7 +246,7 @@ async fn personal_endpoint(user: RequestSession, state: AppState) -> Response {
     // `RequestSession` carries the tower-session handle, so each re-subscribe
     // re-reads the fresh cookie session (warm across reaps).
     let re_sub_session = user.clone();
-    let (rx, status) = match state.api.subscribe(Box::new(user)).await {
+    let (rx, status) = match state.domain.subscribe(Box::new(user)).await {
         Ok(v) => v,
         Err(err) => {
             error!("spawning the executor for user {user_id} failed: {err:?}");
@@ -275,7 +275,7 @@ async fn personal_endpoint(user: RequestSession, state: AppState) -> Response {
 /// forward its frames. The shop channel has no executor fate, so the stream
 /// ends when the channel closes (the shop was deleted).
 async fn shop_endpoint(user_id: UserId, state: AppState, shop_id: ShopId) -> Response {
-    let rx = match state.api.subscribe_shop(user_id, shop_id).await {
+    let rx = match state.domain.subscribe_shop(user_id, shop_id).await {
         Ok(rx) => rx,
         Err(err) => return AppError::from(err).into_response(),
     };

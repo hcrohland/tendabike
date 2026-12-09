@@ -77,7 +77,11 @@ async fn get_part(
     user: RequestSession,
     State(state): State<AppState>,
 ) -> ApiResult<Part> {
-    match state.api.read(Box::new(user), ApiRead::Part(part)).await? {
+    match state
+        .domain
+        .read(Box::new(user), ApiRead::Part(part))
+        .await?
+    {
         ReadOutcome::Part(part) => Ok(Json(part)),
         _ => Err(result_mismatch("part", "part")),
     }
@@ -97,7 +101,7 @@ async fn post_part(
     // The write runs on the user's executor (spec §6.2); the 201 body is the
     // created part extracted from the write's `Summary`.
     let outcome = state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::PartCreate {
@@ -119,7 +123,7 @@ async fn delete_part(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::PartDelete { id: part })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -137,7 +141,7 @@ async fn put_part(
     }): Json<ChangePart>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::PartChange {
@@ -157,7 +161,7 @@ async fn mycats(
     State(state): State<AppState>,
 ) -> ApiResult<HashSet<PartTypeId>> {
     match state
-        .api
+        .domain
         .read(Box::new(user), ApiRead::PartCategories)
         .await?
     {

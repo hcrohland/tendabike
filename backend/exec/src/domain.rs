@@ -18,20 +18,25 @@
 
 */
 
-//! The app's presentation-agnostic service API (ADR-0007, executable spec
-//! #558 §2): the exec-owned surface a presentation layer (the web layer,
-//! the named second driver, a CLI) calls — reads, writes, the hydration
-//! write, the stream subscription, the admin stats read, and the
-//! provider-neutral direct ops (`rescan`, `subscribe_shop`,
-//! `trigger_processing`).
+//! The door a presentation layer drives the domain through (ADR-0007,
+//! executable spec #558 §2): [`DomainService`], the exec-owned surface a
+//! presentation layer (the web layer, the named second driver, a CLI)
+//! calls — reads, writes, the hydration write, the stream subscription,
+//! the admin stats read, and the provider-neutral direct ops (`rescan`,
+//! `subscribe_shop`, `trigger_processing`). It faces outward —
+//! presentation → exec — where [`crate::facade`] is the executor's door
+//! *into* the domain (exec → domain): opposite directions of the same
+//! crossing.
 //!
 //! The [`crate::Registry`] implements it; presentation layers hold
-//! `Arc<dyn ServiceApi>` and never name a seam type (`TxnSource`/`Txn`
+//! `Arc<dyn DomainService>` and never name a seam type (`TxnSource`/`Txn`
 //! stay `pub` in this crate because `tb_sqlx` must implement them — the
 //! presentation layer simply never names them). In the seam vocabulary
 //! this makes the seam real: two adapters (the concrete `Registry` in
-//! production, the recording stub in the web layer's suite), and the
-//! interface is the test surface — callers and tests cross the same seam.
+//! production, the recording stub in the web layer's suite — the
+//! `mockall` automock the `test-support` feature generates from the
+//! trait), and the interface is the test surface — callers and tests
+//! cross the same seam.
 //!
 //! The inclusion rule (spec §2.1): only what a presentation layer calls.
 //! Off the trait: `wake`/`stop_all`/`events`/`send_frame`/`status` —
@@ -39,8 +44,8 @@
 //! the test helpers. The heartbeat cadence is not a trait method: the SSE
 //! `KeepAlive` wiring uses [`crate::HEARTBEAT_INTERVAL`].
 //!
-//! `#[async_trait]`; object-safe for `Arc<dyn ServiceApi>`, which is what
-//! keeps the web layer's `AppState` non-generic.
+//! `#[async_trait]`; object-safe for `Arc<dyn DomainService>`, which is
+//! what keeps the web layer's `AppState` non-generic.
 
 use tokio::sync::{broadcast, watch};
 
@@ -50,7 +55,7 @@ use crate::facade::{
     WriteOutcome,
 };
 
-/// The app's presentation-agnostic service API (spec #558 §2): the generic
+/// The app's presentation-agnostic domain surface (spec #558 §2): the generic
 /// channel ops (`read`, `write`, `subscribe`)
 /// plus the provider-neutral direct ops (`all_stats`, `rescan`,
 /// `subscribe_shop`, `trigger_processing`). Presentation layers depend on
@@ -65,7 +70,7 @@ use crate::facade::{
 /// `Summary`) and scopes a read's `Summary`.
 #[cfg_attr(feature = "test-support", mockall::automock)]
 #[async_trait::async_trait]
-pub trait ServiceApi: Send + Sync {
+pub trait DomainService: Send + Sync {
     /// One per-user read on the user's executor (spec #558 §3): the loop
     /// runs it in its own transaction (read-only within it by spec) and
     /// resolves the read's data (a [`ReadOutcome`]); the caller knows which

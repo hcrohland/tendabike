@@ -3,7 +3,7 @@
 //! The `AppState` struct holds the application state that is shared across all requests.
 //!
 //! It is non-generic (ADR-0007, executable spec #558 §7): it carries the
-//! app's service API as `Arc<dyn ServiceApi>` (the generic ops — reads,
+//! app's domain service as `Arc<dyn DomainService>` (the generic ops — reads,
 //! writes, the hydration write, the stream subscription, the admin stats
 //! read — plus the provider-neutral admin ops, `rescan`, the shop-stream
 //! subscription, and the batched `trigger_processing`) and the
@@ -18,16 +18,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use tb_exec::ServiceApi;
+use tb_exec::DomainService;
 use tb_provider::ProviderService;
 
 #[derive(Clone)]
 pub(crate) struct AppState {
-    /// The generic service API (reads, writes, hydration, the stream
+    /// The domain service (reads, writes, hydration, the stream
     /// subscription, the admin stats read, and the provider-neutral admin
     /// ops — `rescan`, the shop-stream subscription, the batched
     /// `trigger_processing`).
-    pub(crate) api: Arc<dyn ServiceApi>,
+    pub(crate) domain: Arc<dyn DomainService>,
     /// The provider-agnostic provider service (ADR-0014): the direct ops the
     /// routes drive the provider through. The route-keyed ops (`login`,
     /// `accept_event`) take the typed `Provider` (the route knows it from
@@ -43,16 +43,16 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
-    /// Build the state over the service API and provider service handles
+    /// Build the state over the domain service and provider service handles
     /// (the composition root builds the `Registry` over the pool and hands
     /// it over as the two `Arc<dyn _>` handles).
     pub(crate) fn new(
-        api: Arc<dyn ServiceApi>,
+        domain: Arc<dyn DomainService>,
         provider: Arc<dyn ProviderService>,
         heartbeat_interval: Duration,
     ) -> Self {
         Self {
-            api,
+            domain,
             provider,
             heartbeat_interval,
         }

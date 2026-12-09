@@ -99,7 +99,7 @@ async fn list_shops(
     session: RequestSession,
     State(state): State<AppState>,
 ) -> ApiResult<Vec<Shop>> {
-    match state.api.read(Box::new(session), ApiRead::Shops).await? {
+    match state.domain.read(Box::new(session), ApiRead::Shops).await? {
         ReadOutcome::Shops(shops) => Ok(Json(shops)),
         _ => Err(result_mismatch("shops", "shops")),
     }
@@ -115,7 +115,7 @@ async fn create_shop(
     }): Json<NewShop>,
 ) -> Result<(StatusCode, Json<Shop>), AppError> {
     let outcome = state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopCreate {
@@ -135,7 +135,7 @@ async fn get_shop(
     State(state): State<AppState>,
 ) -> ApiResult<Shop> {
     match state
-        .api
+        .domain
         .read(Box::new(session), ApiRead::Shop(ShopId::from(shop_id)))
         .await?
     {
@@ -155,7 +155,7 @@ async fn update_shop(
     }): Json<UpdateShop>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopUpdate {
@@ -175,7 +175,7 @@ async fn delete_shop(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopDelete {
@@ -192,7 +192,7 @@ async fn get_shop_parts(
     State(state): State<AppState>,
 ) -> ApiResult<Vec<Part>> {
     match state
-        .api
+        .domain
         .read(Box::new(session), ApiRead::ShopParts(ShopId::from(shop_id)))
         .await?
     {
@@ -208,7 +208,7 @@ async fn register_part(
     Json(RegisterPartRequest { part_id }): Json<RegisterPartRequest>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopRegisterPart {
@@ -226,7 +226,7 @@ async fn unregister_part(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopUnregisterPart {
@@ -246,7 +246,7 @@ async fn search_shops(
 ) -> ApiResult<(Vec<Shop>, Vec<UserPublic>)> {
     let query = params.get("q").map(|s| s.as_str()).unwrap_or("");
     match state
-        .api
+        .domain
         .read(Box::new(session), ApiRead::ShopSearch(query.to_string()))
         .await?
     {
@@ -263,7 +263,7 @@ async fn create_subscription(
     Json(NewSubscriptionRequest { shop_id, message }): Json<NewSubscriptionRequest>,
 ) -> Result<(StatusCode, Json<ShopSubscription>), AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(user.clone()),
             ApiWrite::ShopSubscriptionCreate {
@@ -281,7 +281,7 @@ async fn create_subscription(
     // bare `ShopSubscription` from the with-details composite.
     let shop = ShopId::from(shop_id);
     let subscriptions = match state
-        .api
+        .domain
         .read(Box::new(user), ApiRead::ShopSubscriptions(None))
         .await?
     {
@@ -310,7 +310,7 @@ async fn list_my_subscriptions(
     State(state): State<AppState>,
 ) -> ApiResult<Vec<ShopSubscriptionWithDetails>> {
     match state
-        .api
+        .domain
         .read(Box::new(session), ApiRead::ShopSubscriptions(None))
         .await?
     {
@@ -325,7 +325,7 @@ async fn list_shop_subscriptions(
     State(state): State<AppState>,
 ) -> ApiResult<Vec<ShopSubscriptionWithDetails>> {
     match state
-        .api
+        .domain
         .read(
             Box::new(session),
             ApiRead::ShopSubscriptions(Some(ShopId::from(shop_id))),
@@ -343,7 +343,7 @@ async fn get_subscription(
     State(state): State<AppState>,
 ) -> ApiResult<ShopSubscription> {
     match state
-        .api
+        .domain
         .read(
             Box::new(session),
             ApiRead::ShopSubscription(SubscriptionId::from(subscription_id)),
@@ -362,7 +362,7 @@ async fn approve_subscription(
     Json(req): Json<SubscriptionResponseRequest>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopSubscriptionApprove {
@@ -381,7 +381,7 @@ async fn reject_subscription(
     Json(req): Json<SubscriptionResponseRequest>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopSubscriptionReject {
@@ -399,7 +399,7 @@ async fn cancel_subscription(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(session),
             ApiWrite::ShopSubscriptionCancel {

@@ -49,19 +49,19 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 /// Test support: build the production router plus the dev-login route over
-/// the given service API and provider service, with a `MemoryStore` session
+/// the given domain service and provider service, with a `MemoryStore` session
 /// layer applied. The integration suites (`tests/dev_login.rs` and
 /// `tests/dev_login_configured.rs`) use it to drive the dev-login contract
 /// against a real scratch database.
 #[doc(hidden)]
 pub fn dev_test_router(
-    api: std::sync::Arc<dyn tb_exec::ServiceApi>,
+    domain: std::sync::Arc<dyn tb_exec::DomainService>,
     provider: std::sync::Arc<dyn tb_provider::ProviderService>,
 ) -> Router {
     let session_layer =
         tower_sessions::SessionManagerLayer::new(tower_sessions::MemoryStore::default());
     crate::routes(
-        crate::AppState::new(api, provider, std::time::Duration::from_millis(100)),
+        crate::AppState::new(domain, provider, std::time::Duration::from_millis(100)),
         None,
     )
     .layer(session_layer)

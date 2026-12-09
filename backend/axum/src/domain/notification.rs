@@ -35,7 +35,7 @@ async fn read_notification(
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::NotificationRead { id })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -46,7 +46,7 @@ async fn read_all_notifications(
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::NotificationReadAll)
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -58,7 +58,7 @@ async fn delete_notification(
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::NotificationDelete { id })
         .await?;
     Ok(StatusCode::NO_CONTENT)

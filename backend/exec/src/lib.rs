@@ -46,14 +46,14 @@
 //! `mockall` `mock!` witness (the `MockConn` in `executor_tests`), not a
 //! hand-rolled store.
 
-mod api;
+mod domain;
 mod executor;
 mod facade;
 mod message;
 mod registry;
 mod txn;
 
-pub use api::*;
+pub use domain::*;
 pub use executor::*;
 pub use facade::*;
 pub use message::*;

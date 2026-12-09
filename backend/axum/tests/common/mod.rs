@@ -104,7 +104,7 @@ pub async fn dev_login_app(
             .expect("populate the scratch database");
     }
 
-    // Build the Registry (ServiceApi + ProviderService) over the pool — the
+    // Build the Registry (DomainService + ProviderService) over the pool — the
     // same composition the app's binary uses.
     let registry = tb_exec::Registry::with_defaults(
         tb_exec::DetachedBegin::new(db_pool.clone()),
@@ -118,10 +118,10 @@ pub async fn dev_login_app(
             ),
         ),
     );
-    let api: Arc<dyn tb_exec::ServiceApi> = Arc::new(registry.clone());
+    let domain: Arc<dyn tb_exec::DomainService> = Arc::new(registry.clone());
     let provider: Arc<dyn tb_provider::ProviderService> = Arc::new(registry);
 
     // Build the production router plus the dev-login route, over a
     // `MemoryStore` session layer.
-    tb_axum::dev::dev_test_router(api, provider)
+    tb_axum::dev::dev_test_router(domain, provider)
 }
