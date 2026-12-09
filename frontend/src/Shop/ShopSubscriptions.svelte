@@ -25,7 +25,11 @@
   let responseMessage = $state("");
 
   async function loadSubscriptions() {
-    subscriptions = await shopSubscriptions(shopId);
+    // The door never rejects: a failed load resolves null (the seam raised
+    // the toast) and the list keeps what it shows.
+    const rows = await shopSubscriptions(shopId);
+    if (!rows) return;
+    subscriptions = rows;
   }
 
   /// The approve/reject door: the verb is the URL's last segment; the
@@ -59,18 +63,16 @@
   }
 
   $effect(() => {
-    // Fire-and-forget: the seam raises the toast on failure; the swallows
-    // keep the rejections from surfacing as unhandled rejections.
-    loadSubscriptions()
-      .catch(() => undefined)
-      .finally(() => (loading = false));
+    // The door chain never rejects (a failed load leaves the list as it is;
+    // the seam raised the toast), so no catch: only the spinner reset rides
+    // the settle.
+    loadSubscriptions().finally(() => (loading = false));
     // The list re-fetches, debounced, on a subscription notification — and
     // only when the frame's shop is the shop this view shows (the owner's
     // tabs on other shops stay quiet, user story 8). Each refresh is a full
     // list re-fetch: the frame carries the notification, not the row.
     return onNotification(["sub_request", "sub_cancelled"], (frame) => {
-      if (frameTouchesShop(frame, shopId))
-        loadSubscriptions().catch(() => undefined);
+      if (frameTouchesShop(frame, shopId)) loadSubscriptions();
     });
   });
 </script>

@@ -5,7 +5,7 @@
   import Menu from "../Widgets/Menu.svelte";
   import ProviderMark from "../Widgets/ProviderMark.svelte";
   import { providerMeta } from "../lib/provider.svelte";
-  import { myfetch } from "../lib/utils";
+  import { myfetch, send } from "../lib/utils";
   import type { AdminRow, User } from "../lib/user.svelte";
   import * as m from "../../paraglide/messages";
 
@@ -37,9 +37,9 @@
     syncing = true;
     // the backend queues the activities onto the per-user executor; the new
     // rows arrive over the stream, so the client just awaits the write. A
-    // failed write rejects after the seam raised the toast: the swallow keeps
-    // the card's own flow running, so the spinner never sticks.
-    await myfetch("/admin/sync/" + user.id).catch(() => undefined);
+    // failed write resolves null after the seam raised the toast: the card's
+    // own flow keeps running, so the spinner never sticks.
+    await send("/admin/sync/" + user.id);
     refresh();
     syncing = false;
   }

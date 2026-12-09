@@ -1,4 +1,4 @@
-import { myfetch } from "./utils";
+import { send } from "./utils";
 import { onboardingStatusUrl } from "./provider.svelte";
 
 /// The onboarding status wire values (spec #1131): what `GET
@@ -35,12 +35,11 @@ export function setOnboardingStatus(value: OnboardingStatus): void {
  * the safe side for a once-per-lifetime flow).
  */
 export async function loadOnboardingStatus(): Promise<void> {
-  // The seam raises the toast on failure; the undefined guard below is the
-  // gating contract: a failed load leaves the status unset.
-  const data = await myfetch(onboardingStatusUrl)
-    .then((d) => d as OnboardingStatus)
-    .catch(() => undefined);
-  if (data !== undefined) {
-    status = data;
+  // `send` never rejects: a failed fetch resolves null (the seam raised
+  // the toast) — the null guard below is the gating contract: a failed load
+  // leaves the status unset.
+  const data = await send(onboardingStatusUrl);
+  if (data !== null) {
+    status = data as OnboardingStatus;
   }
 }

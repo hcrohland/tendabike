@@ -84,6 +84,18 @@ export function myfetch(url: string, method?: any, data?: any) {
     });
 }
 
+/// The fire-and-forget door over the same seam: identical mechanics as
+/// [`myfetch`] — active-shop header (ADR-0009), FormData passthrough,
+/// `checkStatus` — but it never rejects. On failure the seam's wrapper has
+/// already raised the toast (once) and `send` resolves `null`, mirroring
+/// the 204 contract. Use [`myfetch`] where the caller needs the result or
+/// branches on failure; use `send` where the call is an acknowledgment.
+export function send(url: string, method?: any, data?: any) {
+  // The toast comes from `myfetch`'s wrapper, not from here: this catch
+  // only folds the rejection into the null resolution.
+  return myfetch(url, method, data).catch(() => null);
+}
+
 export function checkStatus(response: Response) {
   if (response.ok) {
     // Handle NO_CONTENT responses that have no body
