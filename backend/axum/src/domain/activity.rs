@@ -32,7 +32,7 @@ async fn def_part_api(
     Json(gear_id): Json<PartId>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::ActivityDefaultGear { gear: gear_id },
@@ -43,12 +43,12 @@ async fn def_part_api(
 
 async fn rescan(admin: AxumAdmin, State(state): State<AppState>) -> Result<StatusCode, AppError> {
     // The rescan is all-users maintenance that bypasses the executors (the
-    // spec §3/§6.4 carve-out): the service API's direct op runs the one
+    // spec §3/§6.4 carve-out): the domain service's direct op runs the one
     // transaction (`Activity::rescan_all`), then stops every live executor
     // — open streams end, and each client's native reconnect + catch-up
     // snapshot re-hydrates it. Provider-neutral (ADR-0014): a domain op, not
     // a provider concept. The admin's acting session rides along.
-    state.api.rescan(Box::new(admin.session())).await?;
+    state.domain.rescan(Box::new(admin.session())).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -59,7 +59,7 @@ async fn act_get(
     Path(id): Path<String>,
 ) -> ApiResult<Activity> {
     match state
-        .api
+        .domain
         .read(Box::new(user), ApiRead::Activity(ActivityId::from(id)))
         .await?
     {
@@ -81,7 +81,7 @@ async fn act_put(
         ))?
     }
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ActivityUpdate { activity })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -94,7 +94,7 @@ async fn act_delete(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::ActivityDelete {
@@ -120,7 +120,7 @@ async fn descend(
     // — it never rides the frame): the handler knows it sent the descend,
     // any other outcome is a bug, guarded by the outcome mismatch.
     let report = match state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ActivityDescend { data })
         .await?
     {

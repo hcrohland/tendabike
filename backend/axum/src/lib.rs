@@ -4,8 +4,8 @@
 //! actions that the application layer can understand. The Axum framework is used to implement the presentation layer.
 //!
 //! The web layer is a dumb presentation layer (ADR-0007, executable spec
-//! #558 §7): the state and every handler carry the app's service API as
-//! `Arc<dyn ServiceApi>` (the exec-owned surface), and the concrete adapter
+//! #558 §7): the state and every handler carry the app's domain service as
+//! `Arc<dyn DomainService>` (the exec-owned surface), and the concrete adapter
 //! (the `tb_exec::Registry` over the database pool) is injected at the
 //! composition root. It names the trait, never a seam type — but it did
 //! choose a `PostgresStore` for its sessions, so [`start`] also takes the
@@ -14,7 +14,7 @@
 //! crates, not the crate-internal details.
 //!
 //! This file defines the `start` function, which is the entry point for the presentation layer. It takes the
-//! service API handle, the provider service, an [`AxumConfig`] (the CSRF
+//! domain service handle, the provider service, an [`AxumConfig`] (the CSRF
 //! secret, the static files path, and the bind address as raw strings, plus
 //! the public domain and the provider credentials), and the `PgPool` for the
 //! session store. It composes the provider's redirect and webhook URLs from
@@ -37,7 +37,7 @@ use anyhow::Context;
 use axum::{Router, routing::get};
 use sqlx::PgPool;
 use tb_domain::TbResult;
-use tb_exec::{HEARTBEAT_INTERVAL, ServiceApi};
+use tb_exec::{DomainService, HEARTBEAT_INTERVAL};
 use tb_provider::Provider;
 use tb_provider::ProviderService;
 use tower_sessions::{ExpiredDeletion, SessionManagerLayer};
@@ -176,7 +176,7 @@ fn routes(app_state: AppState, static_path: Option<std::path::PathBuf>) -> Route
 }
 
 pub async fn start(
-    api: Arc<dyn ServiceApi>,
+    domain: Arc<dyn DomainService>,
     provider: Arc<dyn ProviderService>,
     config: AxumConfig,
     pool: PgPool,
@@ -238,7 +238,7 @@ pub async fn start(
         tracing::info!("{} webhook URL: {url}", provider.wire_value());
     }
 
-    let app_state = AppState::new(api, provider, HEARTBEAT_INTERVAL);
+    let app_state = AppState::new(domain, provider, HEARTBEAT_INTERVAL);
 
     // Parse the config's raw strings into their typed forms.
     let path = std::path::Path::new(&config.static_www)
@@ -251,7 +251,7 @@ pub async fn start(
 
     // The web layer chose a `PostgresStore` for its sessions, so the
     // caller hands over the postgres connection — the same pool the
-    // service API's registry was built from.
+    // domain service's registry was built from.
     let session_store = PostgresStore::new(pool);
 
     session_store

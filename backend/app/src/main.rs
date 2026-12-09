@@ -30,7 +30,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Build the `Registry` over the pool (it owns the seam — the web layer
     // names the trait, never a seam type, spec #558 §1/§6.1) and hand the
-    // web layer the service API handle. The raw pool handed to the tower
+    // web layer the domain service handle. The raw pool handed to the tower
     // session store is unchanged (it is not a seam type). The `DetachedBegin`
     // wrapper provides the cancellation-safe `begin` (the spawn/oneshot
     // machinery that keeps a cancelled `BEGIN` from poisoning the pool) —
@@ -51,11 +51,14 @@ async fn main() -> anyhow::Result<()> {
                 tb_provider::EntityFacadeImpl,
             ),
         ),
-        std::sync::Arc::new(tb_exec::ProviderOpsImpl::new(tb_provider::EntityFacadeImpl)),
+        std::sync::Arc::new(tb_provider::ProviderOpsImpl::new(
+            tb_provider::EntityFacadeImpl,
+        )),
     );
-    let api = std::sync::Arc::new(registry.clone()) as std::sync::Arc<dyn tb_exec::ServiceApi>;
+    let domain =
+        std::sync::Arc::new(registry.clone()) as std::sync::Arc<dyn tb_exec::DomainService>;
     let provider =
         std::sync::Arc::new(registry) as std::sync::Arc<dyn tb_provider::ProviderService>;
 
-    Ok(tb_axum::start(api, provider, config.axum, pool.clone()).await?)
+    Ok(tb_axum::start(domain, provider, config.axum, pool.clone()).await?)
 }

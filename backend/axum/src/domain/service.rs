@@ -60,7 +60,7 @@ async fn create(
     }): Json<NewService>,
 ) -> Result<(StatusCode, Json<Service>), AppError> {
     let outcome = state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::ServiceCreate {
@@ -82,7 +82,7 @@ async fn update(
     Json(service): Json<Service>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ServiceUpdate { service })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -94,7 +94,7 @@ async fn delete_service(
     Path(id): Path<ServiceId>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ServiceDelete { id })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -106,7 +106,7 @@ async fn redo(
     Json(service): Json<Service>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ServiceRedo { service })
         .await?;
     Ok(StatusCode::NO_CONTENT)

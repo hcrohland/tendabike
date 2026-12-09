@@ -4,7 +4,7 @@
 the **executor loop** — that consumes the user's work, runs each piece in one
 transaction, and pushes the result to the client's SSE streams. It also holds
 the **Registry**, the manager that decides when an executor exists, and the
-**`ServiceApi`** trait, the presentation-agnostic surface the web layer (and
+**`DomainService`** trait, the presentation-agnostic surface the web layer (and
 any future driver, e.g. the CLI) calls.
 
 The crate computes no domain state of its own: it drives the existing
@@ -18,7 +18,7 @@ their streams. Multi-node delivery is out of scope.
 
 ```text
 tb_axum (web layer) — or a future CLI
-   │  Arc<dyn ServiceApi>
+   │  Arc<dyn DomainService>
    ▼
 Registry ──────────────────────────────  the manager
    │  owns the TxnSource
@@ -101,7 +101,7 @@ The Registry has two layers:
 
 - **The facade** (`Registry`) owns the `TxnSource` (injected at
   construction; the loop's source is a clone of it) and implements
-  `ServiceApi` and `FramePusher`, delegating the lifecycle to the core.
+  `DomainService` and `FramePusher`, delegating the lifecycle to the core.
 - **The core** (`Core`, crate-internal) is the "how does an executor stay
   alive" machinery: the per-user executor map and the per-shop frame-channel
   map, the spawn/reap/respawn logic, the wake signal, the stop-all teardown,
@@ -113,7 +113,7 @@ exit — the stream keeps its connection, heartbeats, re-subscribes), or
 `Dead` (a lifecycle error or panic — the stream ends so the client
 reconnects and respawns).
 
-**`ServiceApi`** is the surface a presentation layer calls — 7 methods in
+**`DomainService`** is the surface a presentation layer calls — 7 methods in
 two groups:
 
 - **Channel ops** (ride the per-user FIFO): `read`, `write`,
@@ -128,13 +128,14 @@ sync, postpone — and the onboarding status read) live in
 `Registry` implements as a thin forward: each op opens its transaction and
 hands the connection to the provider layer's dispatch through the
 **`ProviderOps`** seam (the `DomainFacade` pattern applied to the provider
-side). The trait lives in the provider layer
-(`tb_provider::ProviderService` — a provider concept, not an executor
-concept); the seam trait carries no store bound, and its concrete impl
-(`ProviderOpsImpl`) bounds on the provider layer's `ProviderStore`
-supertrait, so a third provider changes the provider layer only — and the
-executor's suite mocks the provider functions at the seam, never naming the
-provider crate's store types.
+side). The seam trait lives in the provider layer (`tb_provider::ProviderOps`
+— as does `ProviderService` itself: provider concepts, not executor
+concepts); the seam trait carries no store bound, and
+its concrete impl (`tb_provider::ProviderOpsImpl`) bounds on the provider
+layer's `ProviderStore` supertrait, so a third provider changes the provider
+layer only — and the executor's suite mocks the provider functions at the
+seam (the `test-support`-gated `MockProviderOps`), never naming the provider
+crate's store types.
 
 The inclusion rule is *only what a presentation layer calls*: lifecycle
 internals (`wake`, `stop_all`, …) stay off the trait.
@@ -148,7 +149,7 @@ one adapter):
 |---|---|---|
 | `TxnSource` / `Txn` | The transaction lifecycle the loop drives: `begin` → work → `commit`/`rollback`. The loop is generic over it and names no concrete store. | `DbPool` (in `tb_sqlx`), test doubles in the seam suite |
 | `FramePusher` | One method, `deliver(context, summary)`: route a `Summary` to its delivery targets given the acting session's context. The implementation owns the complete routing policy. | The `Registry` (production), recording/no-op doubles in tests |
-| `ServiceApi` | The presentation-agnostic service API (above). | The `Registry` (production), the recording stub in the web layer's suite |
+| `DomainService` | The presentation-agnostic domain service (above). | The `Registry` (production), the recording stub in the web layer's suite |
 
 `DetachedBegin` wraps a `TxnSource` with a cancellation-safe `begin`: the
 `BEGIN` runs to completion in a spawned task, so a cancelled caller (a
@@ -160,7 +161,7 @@ because managing the pool's lifecycle is an executor-level concern.
 
 | Piece | Crate |
 |---|---|
-| Loop, `Registry`, `ServiceApi`, the seams | `tb_exec` |
+| Loop, `Registry`, `DomainService`, the seams | `tb_exec` |
 | The Postgres half of `TxnSource`/`Txn` | `tb_sqlx` (depends on `tb_exec`) |
 | The domain ops the loop drives (`exec`, `ApiRead`, `Summary`) | `tb_domain` |
 | Strava event processing (`process`, the queue) | `tb_provider` (the Strava module) |
@@ -180,7 +181,7 @@ Two ADRs shaped it:
   only driver of the per-user transaction lifecycle.
 - **[ADR-0007](../../docs/adr/0007-exec-owns-the-transaction-seam.md)**
   moved the transaction seam out of the web layer: `tb_axum` became a dumb
-  interface that holds `Arc<dyn ServiceApi>` and names no seam type
+  interface that holds `Arc<dyn DomainService>` and names no seam type
   (`TxnSource`/`Txn`/`DbPool` appear nowhere in its source — a
   grep-verifiable bar). A second presentation layer can now be written
   without re-learning the storage.
@@ -189,7 +190,7 @@ Two ADRs shaped it:
 
 - The **module docs** in the source are the fine-grained spec:
   `src/executor.rs` (the loop, `LoopContext`, failure semantics),
-  `src/registry.rs` (the facade, `ServiceApi`, `FramePusher`),
+  `src/registry.rs` (the facade, `DomainService`, `FramePusher`),
   `src/registry/core.rs` (the lifecycle core, the routing policy),
   `src/message.rs` (the request channel, the frame sink), `src/txn.rs`
   (the transaction seam, `DetachedBegin`).

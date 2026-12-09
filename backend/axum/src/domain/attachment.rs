@@ -48,7 +48,7 @@ async fn attach_rt(
         all,
     } = event;
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::AttachmentAttach {
@@ -82,7 +82,7 @@ async fn detach_rt(
     debug!("detach {event:?}");
     let Detach { part_id, time, all } = event;
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::AttachmentDetach {
@@ -115,7 +115,7 @@ async fn dispose_rt(
         all,
     } = event;
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::AttachmentDispose { part, time, all },
@@ -134,7 +134,7 @@ async fn recover_rt(
         part_id: part, all, ..
     } = event;
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::AttachmentRecover { part, all })
         .await?;
     Ok(StatusCode::NO_CONTENT)

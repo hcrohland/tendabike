@@ -1,25 +1,45 @@
-//! The executor's door into the provider layer's direct ops (the
+/*
+   tendabike - the bike maintenance tracker
+
+   Copyright (C) 2023  Christoph Rohland
+
+   This program is free software: you can redistribute it and/or modify
+   it under the terms of the GNU Affero General Public License as published
+   by the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU Affero General Public License for more details.
+
+   You should have received a copy of the GNU Affero General Public License
+   along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/
+
+//! The provider layer's direct ops as a seam (the
 //! [`DomainFacade`](crate::DomainFacade) precedent applied to the provider
-//! side): the thirteen direct ops the registry's `ProviderService` impl
-//! forwards, each a one-line forward to the corresponding provider-layer
-//! free function (the `dispatch` module's single `match provider`, or the
-//! onboarding module's op), generic over the store.
+//! side): the thirteen direct ops the executor's registry `ProviderService`
+//! impl forwards, each a one-line forward to the corresponding free function
+//! (the `dispatch` module's single `match provider`, or the onboarding
+//! module's op), generic over the store.
 //!
 //! The trait carries no `Store<…>` bound (the `DomainFacade` precedent): the
 //! seam is provider-agnostic, and the concrete bound rides on the impl —
-//! [`ProviderOpsImpl`] bounds on the [`ProviderStore`] supertrait. Under
-//! `cfg(test)`, `mockall`'s `#[automock]` generates [`MockProviderOps`] —
-//! the executor's suite mocks the provider functions through it and never
-//! names the provider crate's store types.
-//!
-//! [`ProviderStore`]: tb_provider::ProviderStore
+//! [`ProviderOpsImpl`] bounds on the [`ProviderStore`] supertrait. Under the
+//! `test-support` feature, `mockall`'s `#[automock]` generates
+//! [`MockProviderOps`] — the executor's suite mocks the provider functions
+//! through it and never names the provider crate's store types.
 
-use tb_provider::EntityFacade;
-use tb_provider::OnboardingStatus;
-use tb_provider::Provider;
-use tb_provider::ProviderStore;
-
+use crate::OnboardingStatus;
+use crate::Provider;
 use crate::facade::{ActivityId, PartId, Session, Summary, TbResult, UserId};
+
+#[cfg(all(feature = "strava", feature = "icu"))]
+use crate::EntityFacade;
+#[cfg(all(feature = "strava", feature = "icu"))]
+use crate::ProviderStore;
 
 /// The provider layer's direct ops as a seam (ADR-0014): the registry's
 /// `ProviderService` impl opens each op's transaction and forwards the
@@ -29,7 +49,7 @@ use crate::facade::{ActivityId, PartId, Session, Summary, TbResult, UserId};
 /// precedent): the seam is provider-agnostic, and the concrete bound rides
 /// on the impl.
 #[async_trait::async_trait]
-#[cfg_attr(test, mockall::automock)]
+#[cfg_attr(feature = "test-support", mockall::automock)]
 pub trait ProviderOps<C: Send + Sync>: Send + Sync {
     /// The login (ADR-0014): the provider's login work — the scope check,
     /// the token exchange, the athlete wire-shape parsing, and the upsert —
@@ -136,10 +156,12 @@ pub trait ProviderOps<C: Send + Sync>: Send + Sync {
 /// direct-op free functions, driving the domain work through the entity-op
 /// facade it carries. The store bound rides here (the `DomainFacadeImpl`
 /// precedent): the trait carries no `Store<…>` bound.
+#[cfg(all(feature = "strava", feature = "icu"))]
 pub struct ProviderOpsImpl<F> {
     facade: F,
 }
 
+#[cfg(all(feature = "strava", feature = "icu"))]
 impl<F> ProviderOpsImpl<F> {
     /// The ops over the given entity-op facade (the provider's door into
     /// the domain, ADR-0013).
@@ -148,6 +170,7 @@ impl<F> ProviderOpsImpl<F> {
     }
 }
 
+#[cfg(all(feature = "strava", feature = "icu"))]
 #[async_trait::async_trait]
 impl<C, F> ProviderOps<C> for ProviderOpsImpl<F>
 where
@@ -162,7 +185,7 @@ where
         verifier: Option<&'a str>,
         store: &mut C,
     ) -> TbResult<(UserId, bool)> {
-        tb_provider::dispatch::login(provider, code, scope, verifier, &self.facade, store).await
+        crate::dispatch::login(provider, code, scope, verifier, &self.facade, store).await
     }
 
     async fn accept_event(
@@ -171,11 +194,11 @@ where
         body: &str,
         store: &mut C,
     ) -> TbResult<Vec<UserId>> {
-        tb_provider::dispatch::accept_event(provider, body, store).await
+        crate::dispatch::accept_event(provider, body, store).await
     }
 
     async fn sync(&self, user_id: UserId, event_time: i64, store: &mut C) -> TbResult<()> {
-        tb_provider::dispatch::sync(user_id, event_time, store).await
+        crate::dispatch::sync(user_id, event_time, store).await
     }
 
     async fn deauthorize(
@@ -184,7 +207,7 @@ where
         tbid: UserId,
         store: &mut C,
     ) -> TbResult<()> {
-        tb_provider::dispatch::deauthorize(session, tbid, store).await
+        crate::dispatch::deauthorize(session, tbid, store).await
     }
 
     async fn delete_user(
@@ -193,7 +216,7 @@ where
         tbid: UserId,
         store: &mut C,
     ) -> TbResult<()> {
-        tb_provider::dispatch::delete_user(session, tbid, &self.facade, store).await
+        crate::dispatch::delete_user(session, tbid, &self.facade, store).await
     }
 
     async fn activity_url(
@@ -202,7 +225,7 @@ where
         id: ActivityId,
         store: &mut C,
     ) -> TbResult<String> {
-        tb_provider::dispatch::activity_url(session, id, &self.facade, store).await
+        crate::dispatch::activity_url(session, id, &self.facade, store).await
     }
 
     async fn gear_url(
@@ -211,27 +234,27 @@ where
         id: PartId,
         store: &mut C,
     ) -> TbResult<Option<String>> {
-        tb_provider::dispatch::gear_url(session, id, &self.facade, store).await
+        crate::dispatch::gear_url(session, id, &self.facade, store).await
     }
 
     async fn user_url(&self, id: UserId, store: &mut C) -> TbResult<String> {
-        tb_provider::dispatch::user_url(id, store).await
+        crate::dispatch::user_url(id, store).await
     }
 
     async fn provider_of(&self, id: UserId, store: &mut C) -> TbResult<Provider> {
-        tb_provider::provider_of(store, id).await
+        crate::provider_of(store, id).await
     }
 
     async fn onboard_gear(&self, user_id: UserId, store: &mut C) -> TbResult<Summary> {
-        tb_provider::onboard_gear(user_id, &self.facade, store).await
+        crate::onboard_gear(user_id, &self.facade, store).await
     }
 
     async fn onboard_sync(&self, user_id: UserId, time: i64, store: &mut C) -> TbResult<()> {
-        tb_provider::onboard_sync(user_id, time, store).await
+        crate::onboard_sync(user_id, time, store).await
     }
 
     async fn onboard_postpone(&self, user_id: UserId, store: &mut C) -> TbResult<()> {
-        tb_provider::onboard_postpone(user_id, store).await
+        crate::onboard_postpone(user_id, store).await
     }
 
     async fn onboarding_status(
@@ -239,6 +262,6 @@ where
         user_id: UserId,
         store: &mut C,
     ) -> TbResult<OnboardingStatus> {
-        tb_provider::onboarding_status(user_id, store).await
+        crate::onboarding_status(user_id, store).await
     }
 }

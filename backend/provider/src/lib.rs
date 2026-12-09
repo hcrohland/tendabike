@@ -109,6 +109,14 @@ pub use onboarding::{
 #[cfg(all(feature = "strava", feature = "icu"))]
 pub mod dispatch;
 
+/// The provider layer's direct ops as a seam (ADR-0014): the
+/// [`ProviderOps`] trait — the thirteen direct ops the executor's registry
+/// `ProviderService` impl forwards, generic over the store — and its concrete
+/// [`ProviderOpsImpl`] forward to the dispatch free functions (gated on
+/// `strava` + `icu`). The mock is a `test-support`-gated automock.
+mod providerops;
+pub use providerops::*;
+
 mod ratelimit;
 pub(crate) use ratelimit::{Cadence, RateLimitHandle, UsageKind, WindowSpec};
 
