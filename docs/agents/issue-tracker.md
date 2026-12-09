@@ -51,12 +51,12 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 `gh event listen --resource <pr-url> --event <type>` blocks until the event fires on the PR — push, not polling. Each event is a thin JSON object whose `data.api_url` points at the changed object — fetch it with `gh api` to learn what changed. Events that happen before the listener attaches are not replayed: read the resource once per listen for anything that landed earlier. The preview is github.com-only and needs an account with event subscriptions enabled; if the command errors on start, poll instead — see `docs/agents/issue-tracker-polling.md`.
 
-Event types:
+Event types — pass several comma-separated to listen for all of them:
 
 - `com.github.pull_request.check_suite.status.changed.v1` — a check suite on the head commit completed. To wait for CI: after each event read `gh pr checks` — a PR has several check suites and each fires its own event — and move on only when every suite on the head commit is green; confirm a run exists for the head SHA before trusting green (`gh run list --branch <head-branch> --limit 1`), as CI may not have registered every suite yet.
-- `com.github.pull_request.review.submitted.v1` — a review was submitted. The event names the review; fetch it and its inline comments with `gh api` to act on it.
-- `com.github.pull_request.state.changed.v1` — the PR was merged, closed, reopened, marked ready for review, or converted to draft.
-- `com.github.pull_request.head.changed.v1` — the head branch changed, e.g. after a push.
+- `com.github.pull_request.review.submitted.v1` — a review was submitted. The event names the review; fetch it with `gh api` to see its state (`APPROVED` / `CHANGES_REQUESTED` / `COMMENTED`) and read its inline comments.
+- `com.github.pull_request.state.changed.v1` — the PR changed state — merged, closed, reopened, marked ready for review, or converted to draft. Fetch the PR to see which transition happened.
+- `com.github.pull_request.head.changed.v1` — the head branch changed, e.g. after a push. It fires on any push, including your own.
 - `com.github.pull_request.merge_conflict.v1` — the PR has a merge conflict. The closest signal for a branch falling behind main, but it fires only on a real conflict — behind without a conflict is silent, so staying in sync stays a git check.
 
 ## Pull requests as a triage surface
