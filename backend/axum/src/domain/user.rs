@@ -63,7 +63,7 @@ async fn getuser(
     // The unified user read (spec #558 §3.5): a single FIFO-ordered message
     // on the user's executor — the pure-FIFO snapshot (spec #558 §3.7). A
     // pure read (spec #829): no outbound provider call for gear.
-    match state.api.read(Box::new(session), ApiRead::User).await {
+    match state.domain.read(Box::new(session), ApiRead::User).await {
         Ok(ReadOutcome::User(user_state)) => {
             let user_state = *user_state;
             Ok(Json(UserResponse {
@@ -113,7 +113,7 @@ async fn export(user: RequestSession, State(state): State<AppState>) -> ApiResul
     // of the `UserState` composite (the bare `User` plus the `Summary`),
     // staying non-hydrating (spec #558 §3.4/§4). A `NotFound` means the
     // user was deleted: the session is stale, so we reply 401.
-    match state.api.read(Box::new(user), ApiRead::User).await {
+    match state.domain.read(Box::new(user), ApiRead::User).await {
         Ok(ReadOutcome::User(state)) => {
             let summary = state.summary;
             Ok(Json(Export {
@@ -140,5 +140,7 @@ async fn userlist(
     // The admin read is provider-agnostic (spec #558 §3.3): the
     // `AxumAdmin` extractor carries the admin's acting session, which the
     // stats read runs against.
-    Ok(Json(state.api.all_stats(Box::new(admin.session())).await?))
+    Ok(Json(
+        state.domain.all_stats(Box::new(admin.session())).await?,
+    ))
 }

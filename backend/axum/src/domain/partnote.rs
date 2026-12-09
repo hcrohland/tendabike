@@ -68,7 +68,7 @@ async fn list_notes(
     State(state): State<AppState>,
 ) -> ApiResult<Vec<PartNote>> {
     match state
-        .api
+        .domain
         .read(Box::new(user), ApiRead::PartNotes(part))
         .await?
     {
@@ -84,7 +84,7 @@ async fn create_text_note(
     Json(NewTextNote { name }): Json<NewTextNote>,
 ) -> Result<(StatusCode, Json<PartNote>), AppError> {
     let outcome = state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::PartNoteCreateText { part, name })
         .await?;
     let note = created_entity(&outcome.summary().part_notes, "part note")?;
@@ -146,7 +146,7 @@ async fn create_file_note(
 ) -> Result<(StatusCode, Json<PartNote>), AppError> {
     let parsed = parse_note_file(multipart).await?;
     let outcome = state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::PartNoteCreateFile {
@@ -172,7 +172,7 @@ async fn get_note_file(
     // The note and its file bytes ride the executor as one read message
     // (spec #558 §3.4); the response headers/encoding stay in axum.
     let (note, data) = match state
-        .api
+        .domain
         .read(Box::new(user), ApiRead::PartNoteFile(id))
         .await?
     {
@@ -222,7 +222,7 @@ async fn update_text_note(
     Json(UpdateTextNote { name }): Json<UpdateTextNote>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::PartNoteUpdateText { id, name })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -236,7 +236,7 @@ async fn update_file_note(
 ) -> Result<StatusCode, AppError> {
     let parsed = parse_note_file(multipart).await?;
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::PartNoteUpdateFile {
@@ -259,7 +259,7 @@ async fn delete_note(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::PartNoteDelete { id })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -271,7 +271,7 @@ async fn remove_file_note(
     State(state): State<AppState>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::PartNoteRemoveFile { id })
         .await?;
     Ok(StatusCode::NO_CONTENT)

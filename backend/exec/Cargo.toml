@@ -27,7 +27,7 @@ doctest = false
 # `MockDomainFacade` automock) are crate-internal test doubles and no
 # production `pub` item depends on them. The optional `test-support` feature
 # (above) is what a dependent's test suite enables: it gates the
-# `ServiceApi` automock (`api.rs`) for the web layer's contract suite.
+# `DomainService` automock (`domain.rs`) for the web layer's contract suite.
 mockall = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

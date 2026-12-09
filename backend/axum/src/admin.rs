@@ -38,13 +38,13 @@ pub(crate) async fn sync_all(
     Query(query): Query<SyncQuery>,
 ) -> ApiResult<()> {
     let user_id: Option<UserId> = query.user_id.map(|u| u.into());
-    // The service API's batched admin op (ADR-0014): one transaction
+    // The domain service's batched admin op (ADR-0014): one transaction
     // (`sync_users`) queuing a `Sync` event per (non-disabled) user — each on
     // their own provider's queue — then, per queued user, spawn the executor
     // (a no-op if already running) and wake it, so the queue drains even for
     // offline users; `user_id` narrows the trigger to one user.
     state
-        .api
+        .domain
         .trigger_processing(Box::new(admin.session()), user_id, query.time)
         .await?;
     Ok(Json(()))

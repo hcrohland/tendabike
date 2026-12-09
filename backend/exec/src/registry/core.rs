@@ -562,7 +562,7 @@ impl Core {
 #[cfg(test)]
 mod tests {
     //! The lifecycle core's own tests (spec #697): the core is
-    //! constructed **directly** (no `Registry` facade, no `ServiceApi` in the
+    //! constructed **directly** (no `Registry` facade, no `DomainService` in the
     //! way) and its lifecycle methods are driven at the single
     //! transaction-witness seam (the `MockConn`-backed `FakeSource`) — "how
     //! does an executor stay alive", verifiable in isolation. The core's maps
