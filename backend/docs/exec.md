@@ -129,8 +129,8 @@ sync, postpone — and the onboarding status read) live in
 hands the connection to the provider layer's dispatch through the
 **`ProviderOps`** seam (the `DomainFacade` pattern applied to the provider
 side). The seam trait lives in the provider layer (`tb_provider::ProviderOps`
-— as is `ProviderService` itself, `tb_provider::ProviderService`: provider
-concepts, not executor concepts); the seam trait carries no store bound, and
+— as does `ProviderService` itself: provider concepts, not executor
+concepts); the seam trait carries no store bound, and
 its concrete impl (`tb_provider::ProviderOpsImpl`) bounds on the provider
 layer's `ProviderStore` supertrait, so a third provider changes the provider
 layer only — and the executor's suite mocks the provider functions at the

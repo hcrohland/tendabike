@@ -10,10 +10,10 @@
 //! The executor drives the provider's direct ops through the `ProviderOps`
 //! seam (the `DomainFacade` precedent, which lives in the provider layer):
 //! the suite mocks the provider functions — never the provider crate's store
-//! types. The op's internals
-//! (the guards, the in-transaction provider resolve, the gear import over
-//! the provider HTTP) are the provider layer's concern, verified against
-//! the provider store doubles in `tb_provider`'s dispatch suite.
+//! types. The op's internals (the guards, the in-transaction provider
+//! resolve, the gear import over the provider HTTP) are the provider layer's
+//! concern, verified against the provider store doubles in `tb_provider`'s
+//! dispatch suite.
 
 use std::sync::Arc;
 use std::time::Duration;
