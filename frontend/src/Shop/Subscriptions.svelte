@@ -2,7 +2,7 @@
   import { Button, ButtonGroup, Dropdown, Checkbox, Li } from "flowbite-svelte";
   import { DropdownItem } from "flowbite-svelte";
   import * as m from "../../paraglide/messages";
-  import { myfetch, handleError } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import { Shop, shops } from "../lib/shop.svelte";
   import ShopSearch from "./ShopSearch.svelte";
   import type { ShopSubscription } from "../lib/subscription";
@@ -46,16 +46,11 @@
   }
 
   async function cancelSubscription(subscription: ShopSubscription) {
-    try {
-      await myfetch(
-        `/api/shop/subscriptions/${subscription.id}`,
-        "DELETE",
-      ).then(() => shops.deleteItem(subscription.shop_id));
-      confirmingAction = null;
-      await loadSubscriptions();
-    } catch (error) {
-      handleError(error as Error);
-    }
+    await myfetch(`/api/shop/subscriptions/${subscription.id}`, "DELETE").then(
+      () => shops.deleteItem(subscription.shop_id),
+    );
+    confirmingAction = null;
+    await loadSubscriptions();
   }
 
   /// the registration link sets the shopid
@@ -64,21 +59,18 @@
     if (shopid) {
       myfetch(`/api/shop/` + shopid)
         .then((s) => new Shop(s))
-        .then((shop) => requestSubscription(shop))
-        .catch(handleError);
+        .then((shop) => requestSubscription(shop));
       shopid = undefined;
     }
   }
 
   let mygear = $derived(allGear(getCategory()!));
 
+  // An ordinary awaited call: a failed gear registration surfaces as the
+  // seam's toast (user story 5) instead of vanishing into the console.
   async function registerGear(part: Part, shopid: number, checked: boolean) {
-    try {
-      if (checked) await Shop.registerPart(part, shopid);
-      else await Shop.unregisterPart(part);
-    } catch (error) {
-      console.error("Error unregistering part:", error);
-    }
+    if (checked) await Shop.registerPart(part, shopid);
+    else await Shop.unregisterPart(part);
   }
 
   $effect(() => {
@@ -86,9 +78,7 @@
     // the active subscriptions' shops into the shops collection). The
     // `sub_response` re-fetch is the door's (module-scoped), so this view
     // only needs the initial load.
-    loadSubscriptions()
-      .catch(handleError)
-      .finally(() => (loading = false));
+    loadSubscriptions().finally(() => (loading = false));
 
     register();
   });

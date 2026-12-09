@@ -1,5 +1,5 @@
 import { mapableState, stateValues } from "./mapable.svelte";
-import { checkStatus, handleError, myfetch } from "./utils";
+import { myfetch } from "./utils";
 
 export class PartNote {
   id?: number;
@@ -35,34 +35,25 @@ export class PartNote {
   /// The writes answer 204 (201 for creates): the change rides the stream
   /// frame, so the handlers only await the write.
   async updateName(name: string) {
-    return await myfetch(`/api/part/notes/${this.id}`, "PUT", { name }).catch(
-      handleError,
-    );
+    return await myfetch(`/api/part/notes/${this.id}`, "PUT", { name });
   }
 
+  /// The multipart write rides the seam like every other request: the
+  /// FormData body passes through untouched and the active-shop header
+  /// attaches (ADR-0009).
   async updateFile(name: string, file: File) {
     const formData = new FormData();
     formData.append("name", name);
     formData.append("file", file, file.name);
-    return await fetch(`/api/part/notes/${this.id}/file`, {
-      method: "PUT",
-      credentials: "include",
-      body: formData,
-    })
-      .then(checkStatus)
-      .catch(handleError);
+    return await myfetch(`/api/part/notes/${this.id}/file`, "PUT", formData);
   }
 
   async removeFile() {
-    return await myfetch(`/api/part/notes/${this.id}/file`, "DELETE").catch(
-      handleError,
-    );
+    return await myfetch(`/api/part/notes/${this.id}/file`, "DELETE");
   }
 
   async delete() {
-    return await myfetch(`/api/part/notes/${this.id}`, "DELETE").catch(
-      handleError,
-    );
+    return await myfetch(`/api/part/notes/${this.id}`, "DELETE");
   }
 }
 
@@ -73,9 +64,7 @@ export function notes_for_part(partId: number): PartNote[] {
 }
 
 export async function createTextNote(part: number, name: string) {
-  return await myfetch(`/api/part/${part}/notes`, "POST", { name }).catch(
-    handleError,
-  );
+  return await myfetch(`/api/part/${part}/notes`, "POST", { name });
 }
 
 export function fmtSize(bytes: number): string {
@@ -88,11 +77,5 @@ export async function createFileNote(part: number, name: string, file: File) {
   const formData = new FormData();
   formData.append("name", name);
   formData.append("file", file);
-  return await fetch(`/api/part/${part}/notes/file`, {
-    method: "POST",
-    credentials: "include",
-    body: formData,
-  })
-    .then(checkStatus)
-    .catch(handleError);
+  return await myfetch(`/api/part/${part}/notes/file`, "POST", formData);
 }

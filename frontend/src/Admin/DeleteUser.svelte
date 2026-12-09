@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { handleError, myfetch } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import type { User } from "../lib/user.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
   import Modal from "../Widgets/Modal.svelte";
@@ -11,9 +11,7 @@
   let open = $state(false);
 
   async function onaction() {
-    myfetch("/admin/delete/" + user.id, "DELETE")
-      .then(refresh)
-      .catch(handleError);
+    myfetch("/admin/delete/" + user.id, "DELETE").then(refresh);
     open = false;
   }
 

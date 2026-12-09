@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button, Input } from "flowbite-svelte";
   import * as m from "../../paraglide/messages";
-  import { myfetch, handleError } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import type { ShopSubscription } from "../lib/subscription";
   import { shopSubscriptions } from "../lib/subscription";
   import { shops } from "../lib/shop.svelte";
@@ -25,45 +25,25 @@
   let responseMessage = $state("");
 
   async function loadSubscriptions() {
-    try {
-      subscriptions = await shopSubscriptions(shopId);
-    } catch (error) {
-      handleError(error as Error);
-    }
+    subscriptions = await shopSubscriptions(shopId);
   }
 
   async function approveSubscription(subscriptionId: number, message?: string) {
-    try {
-      await myfetch(
-        `/api/shop/subscriptions/${subscriptionId}/approve`,
-        "POST",
-        {
-          message: message || null,
-        },
-      );
-      respondingTo = null;
-      responseMessage = "";
-      await loadSubscriptions();
-    } catch (error) {
-      handleError(error as Error);
-    }
+    await myfetch(`/api/shop/subscriptions/${subscriptionId}/approve`, "POST", {
+      message: message || null,
+    });
+    respondingTo = null;
+    responseMessage = "";
+    await loadSubscriptions();
   }
 
   async function rejectSubscription(subscriptionId: number, message?: string) {
-    try {
-      await myfetch(
-        `/api/shop/subscriptions/${subscriptionId}/reject`,
-        "POST",
-        {
-          message: message || null,
-        },
-      );
-      respondingTo = null;
-      responseMessage = "";
-      await loadSubscriptions();
-    } catch (error) {
-      handleError(error as Error);
-    }
+    await myfetch(`/api/shop/subscriptions/${subscriptionId}/reject`, "POST", {
+      message: message || null,
+    });
+    respondingTo = null;
+    responseMessage = "";
+    await loadSubscriptions();
   }
 
   function startResponding(subscriptionId: number) {

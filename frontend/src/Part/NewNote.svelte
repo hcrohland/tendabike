@@ -69,7 +69,6 @@
   } from "flowbite-svelte-icons";
   import { onDestroy } from "svelte";
   import { createTextNote, createFileNote } from "../lib/partnote";
-  import { handleError } from "../lib/utils";
   import Modal from "../Widgets/Modal.svelte";
   import NeutralButton from "../Widgets/NeutralButton.svelte";
   import * as m from "../../paraglide/messages";
@@ -91,25 +90,22 @@
   }
 
   async function onaction() {
-    try {
-      if (modal.editingNote) {
-        if (modal.removeFile) {
-          await modal.editingNote.removeFile();
-        } else if (modal.file) {
-          await modal.editingNote.updateFile(modal.name.trim(), modal.file);
-        } else {
-          await modal.editingNote.updateName(modal.name.trim());
-        }
+    // A failed write rejects here (the seam raised the toast): the modal
+    // stays open with the file intact, as before.
+    if (modal.editingNote) {
+      if (modal.removeFile) {
+        await modal.editingNote.removeFile();
+      } else if (modal.file) {
+        await modal.editingNote.updateFile(modal.name.trim(), modal.file);
       } else {
-        if (modal.file) {
-          await createFileNote(modal.partId, modal.name.trim(), modal.file);
-        } else {
-          await createTextNote(modal.partId, modal.name.trim());
-        }
+        await modal.editingNote.updateName(modal.name.trim());
       }
-    } catch (e: any) {
-      handleError(e);
-      return;
+    } else {
+      if (modal.file) {
+        await createFileNote(modal.partId, modal.name.trim(), modal.file);
+      } else {
+        await createTextNote(modal.partId, modal.name.trim());
+      }
     }
     setFile(null);
     modal.open = false;

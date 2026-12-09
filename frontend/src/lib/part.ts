@@ -2,7 +2,7 @@
  * constructor takes the loose wire shape (the stream frame's JSON), the
  * same pattern as every other entity class. */
 import { by, mapableState, stateValues } from "./mapable.svelte";
-import { handleError, myfetch } from "./utils";
+import { myfetch } from "./utils";
 import { attachments as allAttachments, type Attachment } from "./attachment";
 import { Type, types, type Position } from "./types.svelte";
 import { activities as allActivities } from "./activity";
@@ -42,21 +42,19 @@ export class Part {
   /// the wizard chains on it, so the response is kept. The map merge itself
   /// arrives via the stream frame (idempotent `updateMap` by id).
   async create() {
-    return await myfetch("/api/part", "POST", this)
-      .then((data) => new Part(data))
-      .catch(handleError);
+    return await myfetch("/api/part", "POST", this).then(
+      (data) => new Part(data),
+    );
   }
 
   /// Non-create mutations answer 204: the change rides the stream frame, so
   /// the handler only awaits the write.
   async update() {
-    return await myfetch("/api/part/" + this.id, "PUT", this).catch(
-      handleError,
-    );
+    return await myfetch("/api/part/" + this.id, "PUT", this);
   }
 
   async delete() {
-    return await myfetch("/api/part/" + this.id, "DELETE").catch(handleError);
+    return await myfetch("/api/part/" + this.id, "DELETE");
   }
 
   async detach(date: Date, all: boolean) {
@@ -151,7 +149,7 @@ class AttEvent {
   }
 
   async attach() {
-    return await myfetch("/api/part/attach", "POST", this).catch(handleError);
+    return await myfetch("/api/part/attach", "POST", this);
   }
 }
 
@@ -165,14 +163,14 @@ class DisposeEvent {
     this.all = all;
   }
   async dispose() {
-    return await myfetch("/api/part/dispose", "POST", this).catch(handleError);
+    return await myfetch("/api/part/dispose", "POST", this);
   }
 
   async recover() {
-    return await myfetch("/api/part/recover", "POST", this).catch(handleError);
+    return await myfetch("/api/part/recover", "POST", this);
   }
 
   async detach() {
-    return await myfetch("/api/part/detach", "POST", this).catch(handleError);
+    return await myfetch("/api/part/detach", "POST", this);
   }
 }

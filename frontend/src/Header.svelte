@@ -14,7 +14,7 @@
     DarkMode,
     Select,
   } from "flowbite-svelte";
-  import { handleError, myfetch } from "./lib/utils";
+  import { myfetch } from "./lib/utils";
   import { refresh, getUser } from "./lib/user.svelte";
   import { onboardingSyncUrl } from "./lib/provider.svelte";
   import {
@@ -62,15 +62,11 @@
   }
 
   async function triggerHistoricSync() {
-    try {
-      // The route answers 204 (spec #1131): the status transition to
-      // completed is the client's to record.
-      await myfetch(onboardingSyncUrl, "POST");
-      setOnboardingStatus("completed");
-      fullrefresh();
-    } catch (e) {
-      handleError(e as Error);
-    }
+    // The route answers 204 (spec #1131): the status transition to
+    // completed is the client's to record.
+    await myfetch(onboardingSyncUrl, "POST");
+    setOnboardingStatus("completed");
+    fullrefresh();
   }
 
   let activeUrl = $derived(page.url.pathname);
@@ -118,8 +114,8 @@
           <Spinner size="10" />
         {:then}
           <Avatar src={getUser()?.avatar} class="border-2" />
-        {:catch error}
-          {handleError(error)}
+        {:catch}
+          <!-- The fetch seam raised the toast; nothing else to render. -->
         {/await}
       </div>
 

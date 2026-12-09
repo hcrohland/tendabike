@@ -24,7 +24,6 @@
   import * as m from "../../paraglide/messages";
   import Modal from "../Widgets/Modal.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
-  import { handleError } from "../lib/utils";
   import { loadSubscriptions } from "../lib/subscription";
 
   interface Props {
@@ -36,18 +35,14 @@
   async function onaction() {
     if (!modal.shop?.id) return;
 
-    try {
-      await modal.shop.requestSubscription(modal.message || undefined);
-      // The `sub_request` notification is recipient-scoped to the shop owner,
-      // so the requester's own stream never sees it — re-fetch the per-user
-      // collection so the new pending request shows without a page refresh.
-      await loadSubscriptions();
+    await modal.shop.requestSubscription(modal.message || undefined);
+    // The `sub_request` notification is recipient-scoped to the shop owner,
+    // so the requester's own stream never sees it — re-fetch the per-user
+    // collection so the new pending request shows without a page refresh.
+    await loadSubscriptions();
 
-      modal.open = false;
-      modal.message = "";
-    } catch (error) {
-      handleError(error as Error);
-    }
+    modal.open = false;
+    modal.message = "";
   }
 </script>
 

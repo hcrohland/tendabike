@@ -14,7 +14,7 @@
  */
 import { mapableState, stateValues } from "./mapable.svelte";
 import { getUser } from "./user.svelte";
-import { myfetch, handleError } from "./utils";
+import { myfetch } from "./utils";
 
 /// The `kind` tag of a notification (the discriminant of the kind union).
 export type NotificationKindName =
@@ -120,14 +120,14 @@ export function dismiss(id: string) {
 
 /// Mark all server notifications as read.
 export function readAll() {
-  myfetch("/api/notification/read-all", "POST").catch(handleError);
+  myfetch("/api/notification/read-all", "POST");
 }
 
 /// Delete a notification: removes it from the history. The tombstone rides
 /// the stream frame and removes the row. Applies to any of the user's
 /// notifications (transient or persistent) — `dismiss` is the read path.
 export function deleteNotification(id: string) {
-  myfetch("/api/notification/" + id, "DELETE").catch(handleError);
+  myfetch("/api/notification/" + id, "DELETE");
 }
 
 /// The ephemeral door: create a local error toast.
@@ -147,5 +147,5 @@ export function clearToasts() {
 /// Read a single notification (lifecycle-aware: persistent → mark seen,
 /// transient → delete). The change rides the stream frame.
 async function apiRead(id: string) {
-  await myfetch("/api/notification/" + id + "/read", "POST").catch(handleError);
+  await myfetch("/api/notification/" + id + "/read", "POST");
 }

@@ -25,18 +25,13 @@
 </script>
 
 <script lang="ts">
-  import { handleError } from "../lib/utils";
   import NewForm from "./PartForm.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
   import Modal from "../Widgets/Modal.svelte";
   import { m } from "../../paraglide/messages";
 
   async function onaction() {
-    try {
-      await new Part(modal.part).update();
-    } catch (e: any) {
-      handleError(e);
-    }
+    await new Part(modal.part).update();
 
     modal.open = false;
   }

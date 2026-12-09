@@ -19,7 +19,7 @@
  -->
 <script lang="ts">
   import { Modal, P, Heading, Button } from "flowbite-svelte";
-  import { myfetch, handleError, icons } from "../lib/utils";
+  import { myfetch, icons } from "../lib/utils";
   import { getUser } from "../lib/user.svelte";
   import {
     getOnboardingStatus,
@@ -75,8 +75,6 @@
     loading = true;
     try {
       await myfetch(onboardingGearUrl, "POST");
-    } catch (e) {
-      handleError(e as Error);
     } finally {
       loading = false;
     }
@@ -91,8 +89,6 @@
       await myfetch(onboardingSyncUrl, "POST");
       setOnboardingStatus("completed");
       open = false;
-    } catch (e) {
-      handleError(e as Error);
     } finally {
       loading = false;
     }
@@ -121,8 +117,6 @@
       await myfetch(onboardingPostponeUrl, "POST");
       setOnboardingStatus("initial_sync_postponed");
       open = false;
-    } catch (e) {
-      handleError(e as Error);
     } finally {
       loading = false;
     }

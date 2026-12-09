@@ -5,7 +5,7 @@
   import Menu from "../Widgets/Menu.svelte";
   import ProviderMark from "../Widgets/ProviderMark.svelte";
   import { providerMeta } from "../lib/provider.svelte";
-  import { handleError, myfetch } from "../lib/utils";
+  import { myfetch } from "../lib/utils";
   import type { AdminRow, User } from "../lib/user.svelte";
   import * as m from "../../paraglide/messages";
 
@@ -37,13 +37,13 @@
     syncing = true;
     // the backend queues the activities onto the per-user executor; the new
     // rows arrive over the stream, so the client just awaits the write
-    await myfetch("/admin/sync/" + user.id).catch(handleError);
+    await myfetch("/admin/sync/" + user.id);
     refresh();
     syncing = false;
   }
 
   async function disable() {
-    await myfetch("/admin/disable/" + user.id, "POST").catch(handleError);
+    await myfetch("/admin/disable/" + user.id, "POST");
     refresh();
   }
 </script>

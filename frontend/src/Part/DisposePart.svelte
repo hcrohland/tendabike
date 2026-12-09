@@ -56,7 +56,6 @@
 
 <script lang="ts">
   import { ButtonGroup, InputAddon } from "flowbite-svelte";
-  import { handleError } from "../lib/utils";
   import Dispose from "../Widgets/Dispose.svelte";
   import DateTime from "../Widgets/DateTime.svelte";
   import Buttons from "../Widgets/Buttons.svelte";
@@ -67,15 +66,11 @@
   let action = $derived(modal.detach ? m.action_detach() : m.action_dispose());
 
   async function onaction() {
-    try {
-      if (modal.detach) {
-        await modal.part.detach(modal.date, modal.all);
-      }
-      if (modal.dispose) {
-        await modal.part.dispose(modal.date, modal.all);
-      }
-    } catch (e: any) {
-      handleError(e);
+    if (modal.detach) {
+      await modal.part.detach(modal.date, modal.all);
+    }
+    if (modal.dispose) {
+      await modal.part.dispose(modal.date, modal.all);
     }
     modal.open = false;
   }

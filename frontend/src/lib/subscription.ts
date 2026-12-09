@@ -1,6 +1,6 @@
 import { mapableState } from "./mapable.svelte";
 import { Shop, shops } from "./shop.svelte";
-import { myfetch, handleError } from "./utils";
+import { myfetch } from "./utils";
 import { onNotification } from "./stream";
 
 export type SubscriptionStatus =
@@ -76,5 +76,6 @@ export async function shopSubscriptions(
 /// notification is requester-scoped and carries no shop, so there is
 /// nothing to match — every `sub_response` frame is the requester's own.
 onNotification(["sub_response"], () => {
-  loadSubscriptions().catch(handleError);
+  // The seam raises the toast on failure; the re-fetch just stays quiet.
+  loadSubscriptions().catch(() => {});
 });
