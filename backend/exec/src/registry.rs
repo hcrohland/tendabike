@@ -214,7 +214,7 @@ where
     /// `run_message` uses the same by-value shape for its own transactions).
     /// On a failing outcome the helper propagates without committing — the
     /// connection drops and the transaction rolls back through the existing
-    /// drop semantics, exactly as the per-op inlined shape did.
+    /// drop semantics.
     ///
     /// Post-commit work (the wake, the spawn, the stop-all) stays at the call
     /// site: the helper returns the op's result and the caller runs its
@@ -563,13 +563,12 @@ where
 /// The begin → run → commit shape of the ADR-0014 ops is the registry's
 /// private `with_txn` helper (spec #1135) — its single home across the
 /// registry's two trait impls (`DomainService::trigger_processing` rides it
-/// too) — and post-commit work (the wake per queued user in `accept_event`)
-/// stays at the call site, after the helper returns: the DB queue is the
-/// source of truth and a wake is only a signal, so the commit-before-wake
-/// ordering cannot break by accident. The registry owns the store (the
-/// transaction boundary, ADR-0012); the ops seam carries the store bound
-/// (the `DomainFacade` precedent: the trait is provider-agnostic, the
-/// concrete bound rides on the impl).
+/// too) — except the four onboarding ops, which carry the inline shape
+/// pending their migration. Post-commit work (the wake per queued user in
+/// `accept_event`) stays at the call site, after the helper returns. The
+/// registry owns the store (the transaction boundary, ADR-0012); the ops
+/// seam carries the store bound (the `DomainFacade` precedent: the trait is
+/// provider-agnostic, the concrete bound rides on the impl).
 #[async_trait::async_trait]
 impl<S, P, D> ProviderService for Registry<S, P, D>
 where
