@@ -74,10 +74,11 @@ use tb_domain::test_support::{
 use tb_domain::{ApiRead, ApiWrite, Part, PartId, ReadOutcome, ShopId, Summary, UsageId, UserId};
 use tb_exec::{
     DeliveryContext, DetachedBegin, DomainFacadeImpl, ExecutorStatus, FramePusher, LoopContext,
-    ProviderOpsImpl, Registry, Request, RequestReceiver, ServiceApi, request_channel,
+    Registry, Request, RequestReceiver, ServiceApi, request_channel,
 };
 use tb_provider::Provider;
 use tb_provider::ProviderLane;
+use tb_provider::ProviderOpsImpl;
 use tb_provider::ProviderService;
 use tb_provider::icu::IcuSpec;
 use tb_provider::strava::StravaSpec;

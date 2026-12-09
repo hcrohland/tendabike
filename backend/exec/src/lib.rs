@@ -50,7 +50,6 @@ mod api;
 mod executor;
 mod facade;
 mod message;
-mod provider;
 mod registry;
 mod txn;
 
@@ -58,6 +57,5 @@ pub use api::*;
 pub use executor::*;
 pub use facade::*;
 pub use message::*;
-pub use provider::*;
 pub use registry::*;
 pub use txn::*;

@@ -51,6 +51,7 @@ use tokio::sync::{broadcast, oneshot, watch};
 use tb_provider::OnboardingStatus;
 use tb_provider::Provider;
 use tb_provider::ProviderLane;
+use tb_provider::ProviderOps;
 use tb_provider::ProviderService;
 use tb_provider::ProviderStore;
 
@@ -60,7 +61,6 @@ use crate::facade::{
     UserId, UserStat, WriteOutcome,
 };
 use crate::message::Request;
-use crate::provider::ProviderOps;
 use crate::{DomainFacade, Txn, TxnSource};
 
 mod core;
@@ -114,9 +114,9 @@ where
     /// The provider direct ops (ADR-0014): the seam the `ProviderService`
     /// forwards ride — each op opens its transaction here and hands the
     /// connection to the provider layer through this trait, so the registry
-    /// names no provider dispatch and no driver (the [`ProviderOps`] trait
-    /// carries the store bound on its concrete impl, the `DomainFacade`
-    /// precedent).
+    /// names no provider dispatch and no driver (the [`ProviderOps`] trait,
+    /// which lives in the provider layer, carries the store bound on its
+    /// concrete impl — the `DomainFacade` precedent).
     ops: Arc<dyn ProviderOps<S::Conn>>,
     /// The lifecycle core: the per-user executor map, the per-shop
     /// frame-channel map, and the spawn/reap/wake/stop-all logic. Source-
@@ -516,13 +516,13 @@ where
 /// The provider-agnostic provider service's impl for the registry (ADR-0014):
 /// the thirteen direct ops are a thin forward — each opens the transaction,
 /// hands the connection to the provider layer's direct ops through the
-/// [`ProviderOps`] seam (the concrete impl forwards to the provider layer's
-/// free functions — the dispatch module's single `match provider`, or the
-/// onboarding module's op), and commits. No provider dispatch and no driver
-/// naming in this crate. The registry owns the store (the transaction
-/// boundary, ADR-0012); the ops seam carries the store bound (the
-/// `DomainFacade` precedent: the trait is provider-agnostic, the concrete
-/// bound rides on the impl).
+/// [`ProviderOps`] seam (the concrete impl lives in the provider layer itself
+/// and forwards to its free functions — the dispatch module's single
+/// `match provider`, or the onboarding module's op), and commits. No provider
+/// dispatch and no driver naming in this crate. The registry owns the store
+/// (the transaction boundary, ADR-0012); the ops seam carries the store bound
+/// (the `DomainFacade` precedent: the trait is provider-agnostic, the
+/// concrete bound rides on the impl).
 #[async_trait::async_trait]
 impl<S, P, D> ProviderService for Registry<S, P, D>
 where

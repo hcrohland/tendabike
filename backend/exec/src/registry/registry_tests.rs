@@ -8,8 +8,9 @@
 //! a response body).
 //!
 //! The executor drives the provider's direct ops through the `ProviderOps`
-//! seam (the `DomainFacade` precedent): the suite mocks the provider
-//! functions — never the provider crate's store types. The op's internals
+//! seam (the `DomainFacade` precedent, which lives in the provider layer):
+//! the suite mocks the provider functions — never the provider crate's store
+//! types. The op's internals
 //! (the guards, the in-transaction provider resolve, the gear import over
 //! the provider HTTP) are the provider layer's concern, verified against
 //! the provider store doubles in `tb_provider`'s dispatch suite.
@@ -17,12 +18,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use tb_provider::MockProviderOps;
 use tb_provider::ProviderService;
 
 use super::ExecutorStatus;
 use super::Registry;
 use crate::MockDomainFacade;
-use crate::MockProviderOps;
 use crate::executor::executor_tests::{FakeSource, MockConn, MockLane, part_owned_by};
 use crate::facade::{PartId, Summary, TbResult, UserId, mock_session};
 
