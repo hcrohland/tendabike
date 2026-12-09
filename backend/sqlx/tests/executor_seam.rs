@@ -73,11 +73,12 @@ use tb_domain::test_support::{
 };
 use tb_domain::{ApiRead, ApiWrite, Part, PartId, ReadOutcome, ShopId, Summary, UsageId, UserId};
 use tb_exec::{
-    DeliveryContext, DetachedBegin, DomainFacadeImpl, ExecutorStatus, FramePusher, LoopContext,
-    ProviderOpsImpl, Registry, Request, RequestReceiver, ServiceApi, request_channel,
+    DeliveryContext, DetachedBegin, DomainFacadeImpl, DomainService, ExecutorStatus, FramePusher,
+    LoopContext, Registry, Request, RequestReceiver, request_channel,
 };
 use tb_provider::Provider;
 use tb_provider::ProviderLane;
+use tb_provider::ProviderOpsImpl;
 use tb_provider::ProviderService;
 use tb_provider::icu::IcuSpec;
 use tb_provider::strava::StravaSpec;
@@ -913,7 +914,7 @@ async fn trigger_processing_drains_each_queued_user() {
 
     let outcome = tokio::time::timeout(
         TEST_TIMEOUT,
-        ServiceApi::trigger_processing(
+        DomainService::trigger_processing(
             &registry,
             Box::new(mock_session_admin(UserId::from(1))),
             None,
@@ -1058,7 +1059,7 @@ async fn rescan_stops_the_executors() {
 
     let outcome = tokio::time::timeout(
         TEST_TIMEOUT,
-        ServiceApi::rescan(&reg, Box::new(mock_session(UserId::from(1)))),
+        DomainService::rescan(&reg, Box::new(mock_session(UserId::from(1)))),
     )
     .await
     .expect("the rescan must finish in time");
@@ -1120,7 +1121,7 @@ async fn all_stats_lists_users_of_both_providers() {
 
     let stats = tokio::time::timeout(
         TEST_TIMEOUT,
-        ServiceApi::all_stats(&reg, Box::new(mock_session_admin(UserId::from(1)))),
+        DomainService::all_stats(&reg, Box::new(mock_session_admin(UserId::from(1)))),
     )
     .await
     .expect("the stats read must return in time")
@@ -1484,7 +1485,7 @@ async fn shop_subscribe_policy() {
 
     // (a) A non-owner is forbidden: the ownership read runs against the
     // shop row just seeded (owner 1), so user 2 is rejected.
-    let err = ServiceApi::subscribe_shop(&registry, UserId::from(2), shop)
+    let err = DomainService::subscribe_shop(&registry, UserId::from(2), shop)
         .await
         .expect_err("a non-owner's subscribe must be forbidden");
     assert!(
@@ -1493,7 +1494,7 @@ async fn shop_subscribe_policy() {
     );
 
     // (b) The owner subscribes and receives a stream receiver.
-    let mut rx = ServiceApi::subscribe_shop(&registry, UserId::from(1), shop)
+    let mut rx = DomainService::subscribe_shop(&registry, UserId::from(1), shop)
         .await
         .expect("the owner can subscribe");
 

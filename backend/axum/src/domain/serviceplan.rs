@@ -46,7 +46,7 @@ async fn create(
 ) -> Result<(StatusCode, Json<ServicePlan>), AppError> {
     trace!("ServicePlan::create");
     let outcome = state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ServicePlanCreate { plan })
         .await?;
     let plan = created_entity(&outcome.summary().plans, "service plan")?;
@@ -59,7 +59,7 @@ async fn update(
     Json(plan): Json<ServicePlan>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ServicePlanUpdate { plan })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -71,7 +71,7 @@ async fn delete_plan(
     Path(id): Path<ServicePlanId>,
 ) -> Result<StatusCode, AppError> {
     state
-        .api
+        .domain
         .write(Box::new(user), ApiWrite::ServicePlanDelete { id })
         .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -93,7 +93,7 @@ async fn snooze(
 ) -> Result<StatusCode, AppError> {
     trace!("ServicePlan::snooze");
     state
-        .api
+        .domain
         .write(
             Box::new(user),
             ApiWrite::ServicePlanSnooze {

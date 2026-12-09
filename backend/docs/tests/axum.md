@@ -4,7 +4,7 @@ All tests run in-memory (no database; the DB boundary is a fast-failing source, 
 
 ## Behavior ownership
 
-`tb_axum` owns the **HTTP layer behavior**: status codes, JSON shapes, routing, the `Error` → response mapping, the SSE/stream surface, and the executor integration at the HTTP boundary (writes riding the executor, the onboarding routes forwarding to the provider service, webhook wake, executor reap and respawn). The whole suite runs against `MockServiceApi` (see Key infrastructure); loop + real-store truth lives in `sqlx/tests/executor_seam.rs` on real Postgres, and the read/write dispatch logic in the domain suite.
+`tb_axum` owns the **HTTP layer behavior**: status codes, JSON shapes, routing, the `Error` → response mapping, the SSE/stream surface, and the executor integration at the HTTP boundary (writes riding the executor, the onboarding routes forwarding to the provider service, webhook wake, executor reap and respawn). The whole suite runs against `MockDomainService` (see Key infrastructure); loop + real-store truth lives in `sqlx/tests/executor_seam.rs` on real Postgres, and the read/write dispatch logic in the domain suite.
 
 ## Coverage
 
@@ -20,9 +20,9 @@ All tests run in-memory (no database; the DB boundary is a fast-failing source, 
 
 All in `lib_tests.rs` (the `#[cfg(test)]` module declared in `lib.rs`).
 
-- **`MockServiceApi`** (`tb_exec`) — the `mockall` service-API double the whole suite runs against: no loop, no in-memory store, no executor tokio plumbing. The mock's expectations (`.times(n)` + arg predicates) verify the handler called the right operation with the right args; the canned replies are the mock's; the error mapping (404/500/401/403/400/409/429) is the mock returning `Err(...)` directly — no failing `begin` anywhere.
-- **`test_app(store, api, provider)`** — full production `Router` from `routes()` + `SessionManagerLayer` (tower-sessions `MemoryStore` sessions) + `AppState::new(api, provider)`.
-- **`dev_test_router(api, provider)`** (the `dev` feature; `#[doc(hidden)]` in `dev.rs`) — the production router (the dev-login route nested at `/dev` by the `dev` feature) over a `MemoryStore` session layer; the `tests/dev_login.rs` and `tests/dev_login_configured.rs` integration suites use it to drive the offline and dev-build contracts against a real scratch database.
+- **`MockDomainService`** (`tb_exec`) — the `mockall` domain-service double the whole suite runs against: no loop, no in-memory store, no executor tokio plumbing. The mock's expectations (`.times(n)` + arg predicates) verify the handler called the right operation with the right args; the canned replies are the mock's; the error mapping (404/500/401/403/400/409/429) is the mock returning `Err(...)` directly — no failing `begin` anywhere.
+- **`test_app(store, domain, provider)`** — full production `Router` from `routes()` + `SessionManagerLayer` (tower-sessions `MemoryStore` sessions) + `AppState::new(domain, provider)`.
+- **`dev_test_router(domain, provider)`** (the `dev` feature; `#[doc(hidden)]` in `dev.rs`) — the production router (the dev-login route nested at `/dev` by the `dev` feature) over a `MemoryStore` session layer; the `tests/dev_login.rs` and `tests/dev_login_configured.rs` integration suites use it to drive the offline and dev-build contracts against a real scratch database.
 - **`tests/common/`** (the `dev` feature) — the shared helpers both integration suites drive: `dev_login_app(provider_config, db_name, populate)` (the once-per-process provider init, a clean scratch database, the `db-populate` prep step (`tb_sqlx::snapshot::populate`) when asked to populate, the `Registry` over it, and the `dev_test_router` app) and `run(app, method, uri, cookie)` (the `oneshot` roundtrip).
 - **`run` / `run_json` / `run_raw`** — `tower::ServiceExt::oneshot` roundtrip; returns `(StatusCode, HeaderMap, Vec<u8>)`. `run_raw` is the multipart/raw-body helper (raw bytes plus an explicit content type — `run_json` cannot carry one), and `run`/`run_json` are refactored on top of it.
 - **`run_sse` / `read_sse_frames`** — GET a long-lived SSE endpoint and keep the body open (collecting it would hang); read frames with a per-frame timeout.

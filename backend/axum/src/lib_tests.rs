@@ -1,5 +1,5 @@
 //! The axum contract suite (spec #558 §8): pure HTTP contract tests against
-//! a `mockall`-generated `MockServiceApi` — no loop, no in-memory store,
+//! a `mockall`-generated `MockDomainService` — no loop, no in-memory store,
 //! no executor tokio plumbing.
 //!
 //! The pre-agreed seam (spec #558 §8, the coverage split's axum row): every
@@ -34,7 +34,7 @@ use tb_domain::{
     ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId, SubscriptionStatus, Summary,
     TbResult, UsageId, User, UserId, UserPublic, UserState, WriteOutcome,
 };
-use tb_exec::{ExecutorStatus, MockServiceApi, ServiceApi};
+use tb_exec::{DomainService, ExecutorStatus, MockDomainService};
 use tb_provider::{MockProviderService, Provider, ProviderService};
 use time::macros::datetime;
 use tower::ServiceExt;
@@ -66,17 +66,17 @@ fn init_test_config_once() {
     });
 }
 
-/// Builds the production routes over the service API and a `MemoryStore`
+/// Builds the production routes over the domain service and a `MemoryStore`
 /// session layer.
 fn test_app(
     store: MemoryStore,
-    api: Arc<dyn ServiceApi>,
+    domain: Arc<dyn DomainService>,
     provider: Arc<dyn ProviderService>,
 ) -> Router {
     init_test_config_once();
     let session_layer = SessionManagerLayer::new(store);
     routes(
-        AppState::new(api, provider, Duration::from_millis(100)),
+        AppState::new(domain, provider, Duration::from_millis(100)),
         None,
     )
     .layer(session_layer)
@@ -459,28 +459,32 @@ fn user_state_reply() -> impl Fn(Box<dyn TbSession>, ApiRead) -> TbResult<ReadOu
     }
 }
 
-/// One contract test's fixture: the session store, the generic service API
+/// One contract test's fixture: the session store, the domain service
 /// mock, and the provider-agnostic (neutral) provider mock. The test sets up
 /// expectations on the mocks, then calls [`build_app`] to get the production
 /// router.
-fn mock_ctx() -> (MemoryStore, MockServiceApi, MockProviderService) {
+fn mock_ctx() -> (MemoryStore, MockDomainService, MockProviderService) {
     (
         MemoryStore::default(),
-        MockServiceApi::new(),
+        MockDomainService::new(),
         MockProviderService::new(),
     )
 }
 
 /// Build the production router over the mocks (call after setting up
 /// expectations).
-fn build_app(store: &MemoryStore, mock: MockServiceApi, provider: MockProviderService) -> Router {
-    let api: Arc<dyn tb_exec::ServiceApi> = Arc::new(mock);
+fn build_app(
+    store: &MemoryStore,
+    mock: MockDomainService,
+    provider: MockProviderService,
+) -> Router {
+    let domain: Arc<dyn tb_exec::DomainService> = Arc::new(mock);
     let provider: Arc<dyn ProviderService> = Arc::new(provider);
-    test_app(store.clone(), api, provider)
+    test_app(store.clone(), domain, provider)
 }
 
 /// An unauthenticated request to an authenticated route answers `401` with
-/// the login body — and never reaches the service API (the session
+/// the login body — and never reaches the domain service (the session
 /// extractor rejects it first; the mock has no expectations, so any call
 /// would panic).
 async fn expect_unauth(method: Method, uri: &str) {
@@ -492,7 +496,7 @@ async fn expect_unauth(method: Method, uri: &str) {
 }
 
 /// An authenticated non-admin request to an admin route answers `404`
-/// (hidden, not forbidden) — and never reaches the service API.
+/// (hidden, not forbidden) — and never reaches the domain service.
 async fn expect_hidden_from_non_admin(method: Method, uri: &str) {
     let (store, mock, provider) = mock_ctx();
     let app = build_app(&store, mock, provider);
@@ -501,7 +505,7 @@ async fn expect_hidden_from_non_admin(method: Method, uri: &str) {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
-// ─── Static routes (no service API) ───────────────────────────────────────
+// ─── Static routes (no domain service) ─────────────────────────────────────
 
 #[tokio::test]
 async fn types_part_returns_part_types() {
@@ -861,7 +865,7 @@ async fn icu_token_submits_the_verifier_matching_the_authorize_challenge() {
     assert_eq!(expected.as_str(), challenge);
 }
 
-// ─── Auth gates (401/404 before the service API) ──────────────────────────
+// ─── Auth gates (401/404 before the domain service) ────────────────────────
 
 #[tokio::test]
 async fn user_requires_auth() {
@@ -3049,7 +3053,7 @@ async fn write_conflict_maps_to_409() {
 /// Returns the frame sender (push `Summary` frames) and the fate sender
 /// (flip `ExecutorStatus`), plus the mock ready for [`build_app`].
 fn mock_sse(
-    mock: &mut MockServiceApi,
+    mock: &mut MockDomainService,
 ) -> (
     tokio::sync::broadcast::Sender<Summary>,
     tokio::sync::watch::Sender<ExecutorStatus>,
@@ -3070,10 +3074,11 @@ fn mock_sse(
 /// (the shop stream is a standalone channel — no `ExecutorStatus`, spec
 /// #517). Returns the frame sender (push `Summary` frames) and
 /// the mock ready for [`build_app`].
-fn mock_sse_shop(api: &mut MockServiceApi) -> tokio::sync::broadcast::Sender<Summary> {
+fn mock_sse_shop(domain: &mut MockDomainService) -> tokio::sync::broadcast::Sender<Summary> {
     let (frame_tx, _) = tokio::sync::broadcast::channel(16);
     let frame_tx_inner = frame_tx.clone();
-    api.expect_subscribe_shop()
+    domain
+        .expect_subscribe_shop()
         .times(1..)
         .returning(move |_uid, _sid| Ok(frame_tx_inner.subscribe()));
     frame_tx
@@ -3319,11 +3324,11 @@ async fn spa_fallback_serves_entry_document() {
     std::fs::create_dir_all(&content_dir).unwrap();
     std::fs::write(content_dir.join("about.md"), "# About page").unwrap();
 
-    let api: Arc<dyn ServiceApi> = Arc::new(mock);
+    let domain: Arc<dyn DomainService> = Arc::new(mock);
     let provider: Arc<dyn ProviderService> = Arc::new(provider);
     let session_layer = SessionManagerLayer::new(store);
     let app = routes(
-        AppState::new(api, provider, Duration::from_millis(100)),
+        AppState::new(domain, provider, Duration::from_millis(100)),
         Some(temp_dir.clone()),
     )
     .layer(session_layer);
