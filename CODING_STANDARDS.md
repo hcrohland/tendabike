@@ -11,6 +11,7 @@ Comments describe what the code **does**, not what **changed**. The commit messa
 - No issue references in comments (`issue #717`, `Closes #N`, etc.). Deliberately a reviewer judgement call, not a lint candidate: the ref is the *tell* for change-language, and acting on it rewords the "what changed" prose — a bigger fix than deleting the ref. A grep treats the symptom (drops the ref, keeps the change-language) and is evadable, so the reviewer is the gate. Spec references (`spec #795`, `spec #795 §2.1`) carry design rationale and are allowed
 - No change-language: "no longer", "previously", "now carries", "was removed", "moved to"
 - No restating the diff: if the code says `message: None`, the comment doesn't need to say "the message is no longer stored here"
+- Minimal diff: an edit to a comment touches only the lines the change alters — no reflows and no rewording of surrounding text, even when the wrap looks stale
 
 ## User-facing strings
 

@@ -33,6 +33,7 @@ Every suite runs the crate's own logic for real and scripts only its I/O seams, 
 ## Gotchas
 
 - **mockall 0.15:** an `expect_*()` with no `.times(n)` is satisfied by zero calls — pin `.times(n)` to assert a call happens (or `.times(0)` that it doesn't), else a test passes without the behaviour it gates.
+- **Worktrees:** `backend/sqlx/.env` is untracked, so a fresh worktree runs the seam suites off the devcontainer's `SCRATCH_DATABASE_URL` instead. Builds can reuse the main checkout's warm cache with `CARGO_TARGET_DIR=<main-checkout>/target` — cargo locks per artifact, so concurrent use is safe.
 
 ## The shared provider kit
 
