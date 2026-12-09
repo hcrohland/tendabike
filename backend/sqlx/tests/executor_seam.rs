@@ -63,6 +63,12 @@
 //! test. Each test therefore starts from a truncated-and-re-seeded scratch
 //! database (`tb_sqlx::scratch::fresh_fixture`), the same state the unit
 //! tests see.
+//!
+//! The Strava seam is hermetic per test as well (issue #1136): the
+//! process-wide `CANNED_STRAVA` map is cleared under the lock in `ready()`,
+//! so a canned script one test registers never reaches the next — a leaked
+//! script once masked a production regression for three weeks. The guard is
+//! `canned_scripts_do_not_leak_across_tests`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -85,7 +91,7 @@ use tb_provider::strava::StravaSpec;
 use tb_provider::strava::event::Event as StravaEvent;
 use tb_provider::strava::{
     StravaId,
-    test_support::{canned_strava, seed_token_cache},
+    test_support::{canned_strava, clear_canned_strava, global_canned_response, seed_token_cache},
 };
 use tb_provider::{EntityFacadeImpl, ProviderLaneImpl, UnifiedLaneImpl};
 use tb_sqlx::scratch::{
@@ -225,9 +231,12 @@ struct ExecSeam {
 
 /// Open one test's seam: take the run's lock, wait for this suite's
 /// one-time setup (the suffixed scratch database), build this test's pool,
-/// and reset the database to the pristine fixture (truncate + re-seed +
+/// reset the database to the pristine fixture (truncate + re-seed +
 /// re-point the sequences — the committed-write model's per-test cleanup;
-/// the seam suite's rolled-back model only needs the sequence reset).
+/// the seam suite's rolled-back model only needs the sequence reset), and
+/// clear the process-wide `CANNED_STRAVA` map (the hermetic seam — issue
+/// #1136: a script one test registered never reaches the next; the guard is
+/// `canned_scripts_do_not_leak_across_tests`).
 ///
 /// Also initializes the provider config (the `Once` makes it idempotent):
 /// the direct ops and the lane's `process` read the enabled set
@@ -235,6 +244,11 @@ struct ExecSeam {
 /// would panic whichever test reaches the provider layer first.
 async fn ready() -> ExecSeam {
     let _lock = LOCK.lock().await;
+    // Hermetic seam (issue #1136): the process-wide `CANNED_STRAVA` map is
+    // cleared under the lock, so a script one test registered never reaches
+    // the next. The lock serializes every test's database work (and this
+    // clear), so no other test can be mid-request while the map is empty.
+    clear_canned_strava();
     init_provider_config_once();
     install_notice_capture();
     let url = match suffixed_scratch_url(DB_SUFFIX) {
@@ -306,6 +320,29 @@ async fn canary(url: Option<String>) {
 #[ignore]
 async fn database_is_reachable() {
     canary(suffixed_scratch_url(DB_SUFFIX)).await;
+}
+
+/// The hermeticity guard (issue #1136): a canned script never leaks across
+/// tests. The test registers a canary script — standing in for the leak a
+/// previous test left in the process-wide map — then runs this suite's
+/// per-test setup, and asserts the canary is gone. If the setup stops
+/// resetting the seam, the canary survives and this test fails: the suite
+/// cannot pass while order-dependent masking exists (a leaked script once
+/// masked a production regression for three weeks).
+#[tokio::test]
+#[ignore]
+async fn canned_scripts_do_not_leak_across_tests() {
+    // The "previous test's leak": a script in the process-wide map, the
+    // shape `trigger_processing_drains_each_queued_user` leaves behind.
+    canned_strava("/guard/canned-script-leak", "[]");
+    // The suite's per-test setup: under the lock, it must hand this test an
+    // empty map — the canary is gone by the time this test's body runs.
+    let _seam = ready().await;
+    assert!(
+        global_canned_response("/guard/canned-script-leak").is_none(),
+        "a canned script leaked across tests — the per-test setup must \
+         clear the CANNED_STRAVA map"
+    );
 }
 
 // ---------------------------------------------------------------------------
