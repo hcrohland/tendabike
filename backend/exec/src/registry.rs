@@ -206,6 +206,38 @@ where
         Self::new(source, facade, lane, ops, IDLE_TIMEOUT)
     }
 
+    /// The registry's transaction shape — begin → run → commit (spec #1135):
+    /// open a transaction on the source, hand the connection to `f`, and
+    /// commit when `f`'s outcome is `Ok`. `f` returns the outcome together
+    /// with the connection — the connection moves through the closure, so
+    /// nothing is borrowed across the commit (the executor loop's
+    /// `run_message` uses the same by-value shape for its own transactions).
+    /// On a failing outcome the helper propagates without committing — the
+    /// connection drops and the transaction rolls back through the existing
+    /// drop semantics, exactly as the per-op inlined shape did.
+    ///
+    /// Post-commit work (the wake, the spawn, the stop-all) stays at the call
+    /// site: the helper returns the op's result and the caller runs its
+    /// after-commit step, so the commit-before-wake ordering stays visible
+    /// per op and cannot slip inside the transaction by accident — the DB
+    /// queue is the source of truth and a wake is only a signal (the
+    /// glossary's `wake`). The helper bounds on the transaction source alone
+    /// (the [`TxnSource`] plus its `Conn`'s [`Txn`] lifecycle), so each impl
+    /// block keeps its existing bounds and a future same-shaped site — the
+    /// admin stats read, the admin rescan, the shop-stream subscribe — adopts
+    /// it without redesign.
+    async fn with_txn<R, F, Fut>(&self, f: F) -> TbResult<R>
+    where
+        F: FnOnce(S::Conn) -> Fut,
+        Fut: std::future::Future<Output = (TbResult<R>, S::Conn)>,
+    {
+        let store = self.source.begin().await?;
+        let (outcome, store) = f(store).await;
+        let result = outcome?;
+        store.commit().await?;
+        Ok(result)
+    }
+
     /// Fire the wake signal for the user's executor (spec §4.4/§4.6): a
     /// pure signal to a **running** executor — it interrupts the loop's
     /// idle wait so a just-queued provider event is processed at once. It
@@ -496,11 +528,20 @@ where
         user_id: Option<UserId>,
         event_time: i64,
     ) -> TbResult<()> {
-        let mut store = self.source.begin().await?;
-        let queued =
-            tb_provider::dispatch::sync_users(&mut *session, user_id, event_time, &mut store)
-                .await?;
-        store.commit().await?;
+        let queued = self
+            .with_txn(|mut conn| async move {
+                (
+                    tb_provider::dispatch::sync_users(
+                        &mut *session,
+                        user_id,
+                        event_time,
+                        &mut conn,
+                    )
+                    .await,
+                    conn,
+                )
+            })
+            .await?;
         // Per queued user: spawn the executor (a no-op if it is already
         // running) so it drains the queued Sync even when the user is
         // offline, then wake it (interrupt its idle wait so the Sync is
@@ -514,13 +555,19 @@ where
 }
 
 /// The provider-agnostic provider service's impl for the registry (ADR-0014):
-/// the thirteen direct ops are a thin forward — each opens the transaction,
-/// hands the connection to the provider layer's direct ops through the
-/// [`ProviderOps`] seam (the concrete impl lives in the provider layer itself
-/// and forwards to its free functions — the dispatch module's single
-/// `match provider`, or the onboarding module's op), and commits. No provider
-/// dispatch and no driver naming in this crate. The registry owns the store
-/// (the transaction boundary, ADR-0012); the ops seam carries the store bound
+/// the direct ops are thin forwards — each runs the provider layer's op in
+/// one transaction through the [`ProviderOps`] seam (the concrete impl lives
+/// in the provider layer itself and forwards to its free functions — the
+/// dispatch module's single `match provider`, or the onboarding module's op),
+/// and commits. No provider dispatch and no driver naming in this crate.
+/// The begin → run → commit shape of the ADR-0014 ops is the registry's
+/// private `with_txn` helper (spec #1135) — its single home across the
+/// registry's two trait impls (`DomainService::trigger_processing` rides it
+/// too) — and post-commit work (the wake per queued user in `accept_event`)
+/// stays at the call site, after the helper returns: the DB queue is the
+/// source of truth and a wake is only a signal, so the commit-before-wake
+/// ordering cannot break by accident. The registry owns the store (the
+/// transaction boundary, ADR-0012); the ops seam carries the store bound
 /// (the `DomainFacade` precedent: the trait is provider-agnostic, the
 /// concrete bound rides on the impl).
 #[async_trait::async_trait]
@@ -541,13 +588,15 @@ where
         scope: &'a str,
         verifier: Option<&'a str>,
     ) -> TbResult<(UserId, bool)> {
-        let mut store = self.source.begin().await?;
-        let result = self
-            .ops
-            .login(provider, code, scope, verifier, &mut store)
-            .await?;
-        store.commit().await?;
-        Ok(result)
+        self.with_txn(|mut conn| async move {
+            (
+                self.ops
+                    .login(provider, code, scope, verifier, &mut conn)
+                    .await,
+                conn,
+            )
+        })
+        .await
     }
 
     /// The webhook intake (ADR-0014): one transaction — the ops seam runs
@@ -555,9 +604,11 @@ where
     /// verification, the event filtering, the timestamp parse, and the
     /// queue insert), then the wake per queued user (fire-and-forget).
     async fn accept_event(&self, provider: Provider, body: &str) -> TbResult<()> {
-        let mut store = self.source.begin().await?;
-        let queued = self.ops.accept_event(provider, body, &mut store).await?;
-        store.commit().await?;
+        let queued = self
+            .with_txn(|mut conn| async move {
+                (self.ops.accept_event(provider, body, &mut conn).await, conn)
+            })
+            .await?;
         // Fire the in-memory wake signal (spec §4.4) per queued user: a pure
         // signal to a running executor — it never spawns one, and the DB
         // queue is the source of truth, so a missed wake only delays the
@@ -577,34 +628,36 @@ where
         user_id: UserId,
         event_time: i64,
     ) -> TbResult<()> {
-        let mut store = self.source.begin().await?;
-        self.ops.sync(user_id, event_time, &mut store).await?;
-        store.commit().await?;
-        Ok(())
+        self.with_txn(|mut conn| async move {
+            (self.ops.sync(user_id, event_time, &mut conn).await, conn)
+        })
+        .await
     }
 
     /// The deauthorization (ADR-0014): one transaction — the ops seam
     /// resolves the target's provider in-transaction, builds their session
     /// in-txn, then deauthorizes.
     async fn deauthorize(&self, mut session: Box<dyn Session>, tbid: UserId) -> TbResult<()> {
-        let mut store = self.source.begin().await?;
-        self.ops
-            .deauthorize(&mut *session, tbid, &mut store)
-            .await?;
-        store.commit().await?;
-        Ok(())
+        self.with_txn(|mut conn| async move {
+            (
+                self.ops.deauthorize(&mut *session, tbid, &mut conn).await,
+                conn,
+            )
+        })
+        .await
     }
 
     /// The user delete (ADR-0014): one transaction — the ops seam resolves
     /// the target's provider in-transaction, builds their session in-txn,
     /// then deletes.
     async fn delete_user(&self, mut session: Box<dyn Session>, tbid: UserId) -> TbResult<()> {
-        let mut store = self.source.begin().await?;
-        self.ops
-            .delete_user(&mut *session, tbid, &mut store)
-            .await?;
-        store.commit().await?;
-        Ok(())
+        self.with_txn(|mut conn| async move {
+            (
+                self.ops.delete_user(&mut *session, tbid, &mut conn).await,
+                conn,
+            )
+        })
+        .await
     }
 
     /// The activity redirect URL (ADR-0014): one transaction — the ops seam
@@ -612,10 +665,10 @@ where
     /// parsed from the activity id's prefix, which checks the activity's
     /// ownership), then the provider URL.
     async fn activity_url(&self, session: Box<dyn Session>, id: ActivityId) -> TbResult<String> {
-        let mut store = self.source.begin().await?;
-        let uri = self.ops.activity_url(session, id, &mut store).await?;
-        store.commit().await?;
-        Ok(uri)
+        self.with_txn(|mut conn| async move {
+            (self.ops.activity_url(session, id, &mut conn).await, conn)
+        })
+        .await
     }
 
     /// The gear redirect URL (ADR-0014): one transaction — the ops seam
@@ -623,30 +676,26 @@ where
     /// ownership). The one non-total op: the provider without a gear URL is
     /// the typed absence (`None`).
     async fn gear_url(&self, session: Box<dyn Session>, id: PartId) -> TbResult<Option<String>> {
-        let mut store = self.source.begin().await?;
-        let uri = self.ops.gear_url(session, id, &mut store).await?;
-        store.commit().await?;
-        Ok(uri)
+        self.with_txn(
+            |mut conn| async move { (self.ops.gear_url(session, id, &mut conn).await, conn) },
+        )
+        .await
     }
 
     /// The user redirect URL (ADR-0014): one transaction — the ops seam runs
     /// the provider layer's `user_url` op for the target's tbid (no
     /// session); each provider builds its own public profile page.
     async fn user_url(&self, id: UserId) -> TbResult<String> {
-        let mut store = self.source.begin().await?;
-        let uri = self.ops.user_url(id, &mut store).await?;
-        store.commit().await?;
-        Ok(uri)
+        self.with_txn(|mut conn| async move { (self.ops.user_url(id, &mut conn).await, conn) })
+            .await
     }
 
     /// The user's provider identity (ADR-0014): one transaction — the ops
     /// seam runs the provider layer's `provider_of` lookup, derived from the
     /// provider-internal user data (the domain stores no provider).
     async fn user_provider(&self, id: UserId) -> TbResult<Provider> {
-        let mut store = self.source.begin().await?;
-        let provider = self.ops.provider_of(id, &mut store).await?;
-        store.commit().await?;
-        Ok(provider)
+        self.with_txn(|mut conn| async move { (self.ops.provider_of(id, &mut conn).await, conn) })
+            .await
     }
 
     /// The onboarding gear import (spec #1131): one transaction — the ops
