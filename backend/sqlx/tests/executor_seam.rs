@@ -85,7 +85,7 @@ use tb_provider::strava::StravaSpec;
 use tb_provider::strava::event::Event as StravaEvent;
 use tb_provider::strava::{
     StravaId,
-    test_support::{canned_strava, seed_token_cache},
+    test_support::{canned_strava, clear_canned_strava, global_canned_response, seed_token_cache},
 };
 use tb_provider::{EntityFacadeImpl, ProviderLaneImpl, UnifiedLaneImpl};
 use tb_sqlx::scratch::{
@@ -227,7 +227,8 @@ struct ExecSeam {
 /// one-time setup (the suffixed scratch database), build this test's pool,
 /// and reset the database to the pristine fixture (truncate + re-seed +
 /// re-point the sequences — the committed-write model's per-test cleanup;
-/// the seam suite's rolled-back model only needs the sequence reset).
+/// the seam suite's rolled-back model only needs the sequence reset), and
+/// clear the `CANNED_STRAVA` map.
 ///
 /// Also initializes the provider config (the `Once` makes it idempotent):
 /// the direct ops and the lane's `process` read the enabled set
@@ -235,6 +236,7 @@ struct ExecSeam {
 /// would panic whichever test reaches the provider layer first.
 async fn ready() -> ExecSeam {
     let _lock = LOCK.lock().await;
+    clear_canned_strava();
     init_provider_config_once();
     install_notice_capture();
     let url = match suffixed_scratch_url(DB_SUFFIX) {
@@ -306,6 +308,21 @@ async fn canary(url: Option<String>) {
 #[ignore]
 async fn database_is_reachable() {
     canary(suffixed_scratch_url(DB_SUFFIX)).await;
+}
+
+/// The hermeticity guard: register a canary script, run the per-test
+/// setup, and assert the setup cleared it — the suite must not pass while
+/// order-dependent masking exists.
+#[tokio::test]
+#[ignore]
+async fn canned_scripts_do_not_leak_across_tests() {
+    canned_strava("/guard/canned-script-leak", "[]");
+    let _seam = ready().await;
+    assert!(
+        global_canned_response("/guard/canned-script-leak").is_none(),
+        "a canned script leaked across tests — the per-test setup must \
+         clear the CANNED_STRAVA map"
+    );
 }
 
 // ---------------------------------------------------------------------------

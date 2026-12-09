@@ -206,6 +206,15 @@ pub fn canned_strava(uri: &str, json: &str) {
         .insert(uri.to_string(), json.to_string());
 }
 
+/// Clears the process-wide canned-response map (test-only): a script one
+/// test registers never reaches the next.
+pub fn clear_canned_strava() {
+    CANNED_STRAVA
+        .lock()
+        .expect("the canned Strava responses are not poisoned")
+        .clear();
+}
+
 /// The process-wide canned response for `uri`, if one is mapped (test-only,
 /// the seam-suite's global seam — distinct from the thread-local
 /// [`pop_test_canned`]).
