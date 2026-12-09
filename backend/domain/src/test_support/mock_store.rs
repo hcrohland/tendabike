@@ -23,9 +23,9 @@
 
 use crate::{
     ActTypeId, Activity, ActivityId, ActivityStore, Attachment, AttachmentStore, Notification,
-    NotificationId, NotificationKind, NotificationLifecycle, NotificationStore, OnboardingStatus,
-    Part, PartId, PartNote, PartNoteId, PartNoteStore, PartStore, PartTypeId, Position, Service,
-    ServiceId, ServicePlan, ServicePlanId, ServicePlanStore, ServiceStore, Shop, ShopId, ShopStore,
+    NotificationId, NotificationKind, NotificationLifecycle, NotificationStore, Part, PartId,
+    PartNote, PartNoteId, PartNoteStore, PartStore, PartTypeId, Position, Service, ServiceId,
+    ServicePlan, ServicePlanId, ServicePlanStore, ServiceStore, Shop, ShopId, ShopStore,
     ShopSubscription, Store, SubscriptionId, SubscriptionStatus, TbResult, Usage, UsageId,
     UsageStore, User, UserId, UserStore,
 };
@@ -81,11 +81,6 @@ mockall::mock! {
         ) -> TbResult<User>;
         async fn user_delete(&mut self, user: &UserId) -> TbResult<usize>;
         async fn user_setadmin(&mut self, uid: &UserId, is_admin: bool) -> TbResult<User>;
-        async fn update_onboarding_status(
-            &mut self,
-            uid: &UserId,
-            status: OnboardingStatus,
-        ) -> TbResult<User>;
     }
 
     #[async_trait::async_trait]

@@ -73,6 +73,8 @@ mod domain;
 
 mod icu;
 
+mod provider;
+
 mod source;
 
 mod session;
@@ -142,6 +144,11 @@ fn blank_dev_credentials(config: &mut tb_provider::ProviderConfig) -> Vec<&str> 
 fn routes(app_state: AppState, static_path: Option<std::path::PathBuf>) -> Router {
     let mut router = Router::new()
         .nest("/api", domain::router())
+        // The provider routes (spec #1131): the provider availability list
+        // (ADR-0016) and the onboarding direct ops (ADR-0022) — they
+        // forward to the provider service; the domain stores no onboarding
+        // state.
+        .nest("/api", provider::router())
         .nest("/admin", admin::router())
         .nest("/source", source::router())
         .route("/logout", get(oauth_common::logout))

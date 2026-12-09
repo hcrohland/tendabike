@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE strava_users\n             SET refresh_token = $2\n             WHERE id = $1\n             RETURNING *",
+  "query": "SELECT id, tendabike_id, refresh_token FROM strava_users WHERE tendabike_id = $1",
   "describe": {
     "columns": [
       {
@@ -21,8 +21,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Text"
+        "Int4"
       ]
     },
     "nullable": [
@@ -31,5 +30,5 @@
       true
     ]
   },
-  "hash": "b9c5d1a438e51a57443c40e099fca33751aa5ecdbad578d645495743ee02af49"
+  "hash": "fbf1ca45628eed399422f31344ce50741076d2af65d6f746117e427d837c0a04"
 }

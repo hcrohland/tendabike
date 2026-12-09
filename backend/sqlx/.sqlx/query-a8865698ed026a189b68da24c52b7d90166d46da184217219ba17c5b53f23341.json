@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, firstname, is_admin, avatar, onboarding_status FROM users WHERE id = $1",
+  "query": "UPDATE users\n             SET is_admin = $2\n             WHERE id = $1\n             RETURNING id, name, firstname, is_admin, avatar",
   "describe": {
     "columns": [
       {
@@ -27,16 +27,12 @@
         "ordinal": 4,
         "name": "avatar",
         "type_info": "Text"
-      },
-      {
-        "ordinal": 5,
-        "name": "onboarding_status",
-        "type_info": "Int4"
       }
     ],
     "parameters": {
       "Left": [
-        "Int4"
+        "Int4",
+        "Bool"
       ]
     },
     "nullable": [
@@ -44,9 +40,8 @@
       false,
       false,
       false,
-      true,
-      false
+      true
     ]
   },
-  "hash": "512d9fc4ef27118491218e1d91fc77ae55cb607e142a7acc792f821c0ea31c7d"
+  "hash": "a8865698ed026a189b68da24c52b7d90166d46da184217219ba17c5b53f23341"
 }

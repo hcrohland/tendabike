@@ -3,9 +3,12 @@
 //! marker.
 //!
 //! [`Store`] carries the user-row operations (get-all, get-by-tbid,
-//! get-by-provider-id, create, update-token, delete, disable, event-count) and
-//! the event-row operations (get-next, get-later, delete-batch, delete, create,
-//! the rate-limit gate). The database crate implements it once per provider, as
+//! get-by-provider-id, create, update-token, delete, disable, event-count,
+//! the onboarding-status read/write) and the event-row operations (get-next,
+//! get-later, delete-batch, delete, create, the rate-limit gate). The
+//! onboarding status rides the per-driver markers because the column lives on
+//! the driver's user table (spec #1131's amendment: physical placement follows
+//! logical ownership). The database crate implements it once per provider, as
 //! thin forwards to the existing per-provider SQL operations. It is
 //! app-internal — not part of the driver author's surface.
 //!
@@ -14,6 +17,7 @@
 
 use crate::ProviderSpec;
 use crate::facade::{TbResult, UserId};
+use crate::onboarding::OnboardingStatus;
 
 /// The provider-agnostic store (spec #1029): the single uniform store
 /// interface, generic over the [`ProviderSpec`](crate::ProviderSpec) marker.
@@ -60,6 +64,22 @@ pub trait Store<P: ProviderSpec>: Send + Sync {
     /// The number of queued events for `owner`.
     async fn user_event_count(&mut self, owner: &P::Owner) -> TbResult<i64>;
 
+    /// The user's onboarding status (the provider-owned lifecycle state,
+    /// spec #1131): the driver user row's `onboarding_status`, keyed by the
+    /// TendaBike user id — the column lives on the driver's table (physical
+    /// placement follows logical ownership), so the read rides this driver's
+    /// marker.
+    async fn user_get_onboarding_status(&mut self, user: UserId) -> TbResult<OnboardingStatus>;
+
+    /// Set the user's onboarding status on the driver user row (the
+    /// transitions: completed on the sync, initial-sync-postponed on the
+    /// dialog's Skip).
+    async fn user_set_onboarding_status(
+        &mut self,
+        user: UserId,
+        status: OnboardingStatus,
+    ) -> TbResult<()>;
+
     // ── event-row operations ───────────────────────────────────────────────
     /// The oldest queued event for `owner` (the queue's partition key), if any.
     async fn event_get_next(&mut self, owner: P::Owner) -> TbResult<Option<P::Event>>;
@@ -94,13 +114,23 @@ pub trait Store<P: ProviderSpec>: Send + Sync {
 /// `ProviderService` impl all bound on this one stable trait; a new provider
 /// is a marker added here, in this layer only.
 ///
-/// A supertrait: any type carrying the per-provider [`Store`] markers and the
-/// `Send + Sync` liveness implements it with an empty body (the composite
-/// test doubles already do — the executor's `ProviderService` impl is testable
-/// with such a mock store).
+/// A supertrait with no methods of its own, satisfied by any type carrying the
+/// per-provider [`Store`] markers (the blanket impl below): the onboarding
+/// status seam lives on the per-driver markers (spec #1131's amendment —
+/// physical placement follows logical ownership), so the bound composes the
+/// markers and nothing else.
 #[cfg(all(feature = "strava", feature = "icu"))]
 pub trait ProviderStore:
     Store<crate::strava::StravaSpec> + Store<crate::icu::IcuSpec> + Send + Sync
+{
+}
+
+/// Any type carrying both providers' [`Store`] markers and the `Send + Sync`
+/// liveness implements the bound — the composite test doubles and the database
+/// crate's `SqlxConn` get it for free.
+#[cfg(all(feature = "strava", feature = "icu"))]
+impl<P> ProviderStore for P where
+    P: Store<crate::strava::StravaSpec> + Store<crate::icu::IcuSpec> + Send + Sync
 {
 }
 

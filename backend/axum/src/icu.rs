@@ -2,8 +2,8 @@
 //! using the Axum web framework. It mirrors the Strava driver's `strava`
 //! module: the OAuth connect flow (`/icu/login`, `/icu/token`) and the
 //! webhook (`/icu/callback`, spec #764). The onboarding routes are
-//! provider-neutral (`/api/onboarding/…`, spec #977) and live in the domain
-//! route table.
+//! provider-neutral (`/api/onboarding/…`, spec #977) and live in the
+//! `provider` module.
 
 use axum::{
     Router,

@@ -15,8 +15,12 @@
     Select,
   } from "flowbite-svelte";
   import { handleError, myfetch } from "./lib/utils";
-  import { refresh, getUser, setUser } from "./lib/user.svelte";
+  import { refresh, getUser } from "./lib/user.svelte";
   import { onboardingSyncUrl } from "./lib/provider.svelte";
+  import {
+    getOnboardingStatus,
+    setOnboardingStatus,
+  } from "./lib/onboarding.svelte";
   import { markHydrated, startStream, stopStream } from "./lib/stream";
   import { activities } from "./lib/activity";
   import { stateValues } from "./lib/mapable.svelte";
@@ -59,8 +63,10 @@
 
   async function triggerHistoricSync() {
     try {
-      const updatedUser = await myfetch(onboardingSyncUrl, "POST");
-      setUser(updatedUser);
+      // The route answers 204 (spec #1131): the status transition to
+      // completed is the client's to record.
+      await myfetch(onboardingSyncUrl, "POST");
+      setOnboardingStatus("completed");
       fullrefresh();
     } catch (e) {
       handleError(e as Error);
@@ -97,7 +103,7 @@
   </NavBrand>
   {#if getUser()}
     <div class="flex items-center gap-4 md:order-2">
-      {#if (getUser()?.onboarding_status === "pending" || getUser()?.onboarding_status === "initial_sync_postponed") && stateValues(activities).length === 0}
+      {#if (getOnboardingStatus() === "pending" || getOnboardingStatus() === "initial_sync_postponed") && stateValues(activities).length === 0}
         <button
           class="text-white bg-blue-700 hover:bg-blue-800 focus:ring-4 focus:ring-blue-300 font-medium rounded-lg text-sm px-4 py-2"
           onclick={triggerHistoricSync}
@@ -135,7 +141,7 @@
           <DropdownItem onclick={() => (openGarmin = true)}>
             {m.header_csv()}
           </DropdownItem>
-          {#if getUser()?.onboarding_status === "initial_sync_postponed"}
+          {#if getOnboardingStatus() === "initial_sync_postponed"}
             <DropdownDivider />
             <DropdownItem onclick={triggerHistoricSync}>
               {m.header_import_historic()}

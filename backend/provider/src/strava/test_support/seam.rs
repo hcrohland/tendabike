@@ -21,9 +21,7 @@ use std::collections::HashMap;
 use oauth2::RefreshToken;
 use time::OffsetDateTime;
 
-use crate::facade::{
-    MockSession, OnboardingStatus, UsageId, User, mock_session, mock_session_admin,
-};
+use crate::facade::{MockSession, UsageId, User, mock_session, mock_session_admin};
 
 use super::super::{ActTypeId, Activity, Part, PartId, PartTypeId, StravaId, StravaUser, UserId};
 use crate::facade::ActivityId;
@@ -163,7 +161,6 @@ pub fn user(id: UserId) -> User {
         firstname: "Test".to_string(),
         avatar: None,
         is_admin: false,
-        onboarding_status: OnboardingStatus::Completed,
     }
 }
 

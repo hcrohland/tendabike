@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE users\n             SET firstname = $2, name = $3, avatar = $4\n             WHERE id = $1\n             RETURNING *",
+  "query": "WITH first AS (SELECT pg_advisory_xact_lock(9050001))\n             INSERT INTO users (firstname, name, is_admin, avatar)\n             SELECT $1, $2, NOT EXISTS (SELECT 1 FROM users), $3\n             FROM first\n             RETURNING id, name, firstname, is_admin, avatar",
   "describe": {
     "columns": [
       {
@@ -27,16 +27,10 @@
         "ordinal": 4,
         "name": "avatar",
         "type_info": "Text"
-      },
-      {
-        "ordinal": 5,
-        "name": "onboarding_status",
-        "type_info": "Int4"
       }
     ],
     "parameters": {
       "Left": [
-        "Int4",
         "Text",
         "Text",
         "Text"
@@ -47,9 +41,8 @@
       false,
       false,
       false,
-      true,
-      false
+      true
     ]
   },
-  "hash": "600ebc54076554439d3f84368b16ad09650148cfa18f648a453b2b2c365fea68"
+  "hash": "aa6a822796df6c83a9c7f1e93c5a179e312334949bc4dbe0a81da5becf82c68f"
 }

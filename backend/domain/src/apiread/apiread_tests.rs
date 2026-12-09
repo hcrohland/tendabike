@@ -20,15 +20,15 @@ use crate::test_support::{
     part_type_ids::{BIKE, CHAIN},
 };
 use crate::{
-    ActTypeId, Activity, ActivityId, Error, OnboardingStatus, Part, PartId, PartNote, PartNoteId,
-    PartTypeId, Shop, ShopId, ShopSubscription, SubscriptionId, SubscriptionStatus, Usage, UsageId,
-    User, UserId, UserPublic,
+    ActTypeId, Activity, ActivityId, Error, Part, PartId, PartNote, PartNoteId, PartTypeId, Shop,
+    ShopId, ShopSubscription, SubscriptionId, SubscriptionStatus, Usage, UsageId, User, UserId,
+    UserPublic,
 };
 use time::macros::datetime;
 
 // --- Canned rows: the minimal shape the domain logic needs ---
 
-/// A canned `User` row: the test user ("Tenda"/"Bike"), not admin, onboarding pending.
+/// A canned `User` row: the test user ("Tenda"/"Bike"), not admin.
 fn user_row(id: UserId) -> User {
     User {
         id,
@@ -36,7 +36,6 @@ fn user_row(id: UserId) -> User {
         firstname: "Tenda".to_string(),
         avatar: None,
         is_admin: false,
-        onboarding_status: OnboardingStatus::Pending,
     }
 }
 

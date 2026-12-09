@@ -25,7 +25,7 @@ pub(crate) use tb_domain::{
 /// `#[cfg(test)]` alike (the gate covers both) — re-exported per ADR-0015.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use tb_domain::{
-    MockSession, OnboardingStatus, UsageId, User,
+    MockSession, UsageId, User,
     test_support::{mock_session, mock_session_admin},
 };
 

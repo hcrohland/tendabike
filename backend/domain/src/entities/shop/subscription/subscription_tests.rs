@@ -2,8 +2,8 @@ use super::*;
 use crate::test_support::MockStore;
 use crate::test_support::fixtures::sample_purchase_date;
 use crate::{
-    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
-    OnboardingStatus, Part, PartId, PartTypeId, Summary, UsageId, User,
+    Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState, Part,
+    PartId, PartTypeId, Summary, UsageId, User,
 };
 
 /// A canned `Shop` row: the minimal shape the domain logic needs (id, owner,
@@ -824,7 +824,6 @@ async fn subscription_get_pending_for_shop() -> TbResult<()> {
             firstname: "Test".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: OnboardingStatus::Pending,
         })
     });
 
@@ -858,7 +857,6 @@ async fn subscription_with_shop_details() -> TbResult<()> {
             firstname: "Test".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: OnboardingStatus::Pending,
         })
     });
 

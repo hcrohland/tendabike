@@ -11,7 +11,6 @@ const user = {
   name: "Max Mustermann",
   avatar: undefined,
   is_admin: false,
-  onboarding_status: "completed",
   provider: "strava",
 } as const;
 

@@ -51,6 +51,7 @@ async fn main() -> anyhow::Result<()> {
                 tb_provider::EntityFacadeImpl,
             ),
         ),
+        std::sync::Arc::new(tb_exec::ProviderOpsImpl::new(tb_provider::EntityFacadeImpl)),
     );
     let api = std::sync::Arc::new(registry.clone()) as std::sync::Arc<dyn tb_exec::ServiceApi>;
     let provider =

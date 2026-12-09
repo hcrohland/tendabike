@@ -17,6 +17,7 @@ import { usages } from "./usage";
 import { plans } from "./serviceplan";
 import { shops, Shop, setShop } from "./shop.svelte";
 import { stateValues } from "./mapable.svelte";
+import { getOnboardingStatus } from "./onboarding.svelte";
 import { resp, summary, summaryContent } from "../test/helpers";
 
 const eva = { id: 2, firstname: "Eva", name: "Eva Example", avatar: undefined };
@@ -64,16 +65,20 @@ describe("initData", () => {
       name: "Max Mustermann",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "completed",
     };
     fetchMock.mockResolvedValueOnce(
       resp({ user: userData, summary: summaryContent() }),
     );
+    // The onboarding status read (spec #1131): the gate's source, loaded
+    // with the initial snapshot.
+    fetchMock.mockResolvedValueOnce(resp("pending"));
     await initData();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/user");
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/onboarding/status");
     expect(getUser()).toEqual(userData);
     expect(parts[1]).toBeDefined();
+    expect(getOnboardingStatus()).toBe("pending");
   });
 
   it("does not set a user when the fetch returns null", async () => {

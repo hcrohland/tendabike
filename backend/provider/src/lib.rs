@@ -88,6 +88,19 @@ mod unified;
 #[cfg(all(feature = "strava", feature = "icu"))]
 pub use unified::*;
 
+/// The onboarding machinery (spec #1131, ADR-0022): the provider-owned
+/// first-run lifecycle — the [`OnboardingStatus`] state, its guards, and the
+/// three transitions (the gear import, the sync queueing, the postponement)
+/// the onboarding routes drive, plus the status read the client's gating
+/// uses. Re-exported explicitly (not by glob): the names are specific
+/// (`onboard_gear`, `onboard_sync`, `onboard_postpone`, `onboarding_status`)
+/// and the status type is the crate's own (the domain's `User` carries no
+/// onboarding field).
+mod onboarding;
+pub use onboarding::{
+    OnboardingStatus, onboard_gear, onboard_postpone, onboard_sync, onboarding_status,
+};
+
 /// The provider-agnostic direct-op dispatch (ADR-0014): the eight free
 /// functions the executor's provider-agnostic `ProviderService` impl forwards
 /// to — a sibling of the unified lane seam. A public module (not re-exported

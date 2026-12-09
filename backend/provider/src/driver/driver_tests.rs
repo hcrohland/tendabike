@@ -3,8 +3,8 @@ use std::sync::OnceLock;
 use super::Provider;
 use crate::ProviderSpec;
 use crate::facade::{
-    ActivityId, EntityFacade, MockEntityFacade, OnboardingStatus, Part, PartId, Session, Stat,
-    Summary, TbResult, User, UserId, mock_session, mock_session_admin,
+    ActivityId, EntityFacade, MockEntityFacade, Part, PartId, Session, Stat, Summary, TbResult,
+    User, UserId, mock_session, mock_session_admin,
 };
 use crate::store::Store;
 use crate::strava::client::StravaTokenResponse;
@@ -256,7 +256,6 @@ async fn all_stats_maps_users() -> TbResult<()> {
             firstname: "f".to_string(),
             avatar: None,
             is_admin: false,
-            onboarding_status: OnboardingStatus::default(),
         }))
     });
 

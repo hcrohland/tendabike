@@ -4,6 +4,8 @@
 
 Accepted. The current-state record of the write path and its seams. It consolidates four earlier ADRs (0005, 0007, 0010, 0011), now in [`archive/`](archive/). The human-readable tour of the crate lives in [`backend/docs/exec.md`](../../backend/docs/exec.md).
 
+_Amended: the onboarding lifecycle leaves the write path entirely — the status type, its guards, and its three transitions are provider-owned direct ops with their own status endpoint (spec #1131, ADR-0022). The write path in this ADR is exactly execute-commit-frame with no onboarding branch; the "onboarding 200+User" in the web-layer bullet below is gone with the routes that answered it._
+
 ## Context
 
 A mutation reaches the domain from a presentation layer (today the web layer `tb_axum`; a CLI is a named second driver). The design has to answer four questions: what drives the domain, who owns the transaction, how the Strava event lane is typed, and who may touch a store. Each was settled in turn, and each refined the last. This ADR records the end state so a reader does not have to reconcile four versions.

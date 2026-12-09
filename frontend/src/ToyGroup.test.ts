@@ -36,7 +36,6 @@ describe("ToyGroup", () => {
       name: "Test User",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "completed",
       provider: "strava",
     });
     parts.setMap([]);

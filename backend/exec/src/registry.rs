@@ -43,10 +43,12 @@
 //! lives in the core and is re-exported here so `crate::ExecutorStatus`
 //! resolves unchanged.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{broadcast, oneshot, watch};
 
+use tb_provider::OnboardingStatus;
 use tb_provider::Provider;
 use tb_provider::ProviderLane;
 use tb_provider::ProviderService;
@@ -58,9 +60,13 @@ use crate::facade::{
     UserId, UserStat, WriteOutcome,
 };
 use crate::message::Request;
+use crate::provider::ProviderOps;
 use crate::{DomainFacade, Txn, TxnSource};
 
 mod core;
+
+#[cfg(test)]
+mod registry_tests;
 
 use core::{Core, Executor};
 pub use core::{DeliveryContext, ExecutorStatus};
@@ -88,7 +94,6 @@ pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
 /// Owns the [`TxnSource`] (generic `S`; `DbPool` in production, the seam
 /// suite's doubles in the tests) — the seam is injected at construction and
 /// every method uses it, so the presentation layer never names it.
-#[derive(Clone)]
 pub struct Registry<S, P, D>
 where
     S: TxnSource + Clone + 'static,
@@ -106,11 +111,39 @@ where
     /// internally — the registry never names a concrete provider. The
     /// registry owns it and passes a clone to the core's spawn.
     lane: P,
+    /// The provider direct ops (ADR-0014): the seam the `ProviderService`
+    /// forwards ride — each op opens its transaction here and hands the
+    /// connection to the provider layer through this trait, so the registry
+    /// names no provider dispatch and no driver (the [`ProviderOps`] trait
+    /// carries the store bound on its concrete impl, the `DomainFacade`
+    /// precedent).
+    ops: Arc<dyn ProviderOps<S::Conn>>,
     /// The lifecycle core: the per-user executor map, the per-shop
     /// frame-channel map, and the spawn/reap/wake/stop-all logic. Source-
     /// agnostic — the facade owns the [`TxnSource`] and the `Box<dyn
     /// FramePusher>` it passes to the core's spawn.
     core: Core,
+}
+
+// The `Clone` impl is hand-written, not derived: the derive adds an implicit
+// `S::Conn: Clone` bound (the `ops` field mentions the conn projection), and
+// the connection is not `Clone`. Each field clones on its own — the ops seam
+// is shared through its `Arc`.
+impl<S, P, D> Clone for Registry<S, P, D>
+where
+    S: TxnSource + Clone + 'static,
+    P: ProviderLane<Store = S::Conn> + Clone + Send + Sync + 'static,
+    D: DomainFacade<S::Conn> + Clone + Send + Sync + 'static,
+{
+    fn clone(&self) -> Self {
+        Self {
+            source: self.source.clone(),
+            facade: self.facade.clone(),
+            lane: self.lane.clone(),
+            ops: Arc::clone(&self.ops),
+            core: self.core.clone(),
+        }
+    }
 }
 
 /// The frame push surface the executor loop uses to route a completed
@@ -143,20 +176,34 @@ where
     /// [`HEARTBEAT_INTERVAL`] — the `KeepAlive` wiring uses it directly.
     /// `lane` is the unified provider lane (ADR-0014): the loop for a user
     /// runs the lane, which resolves the user's provider and dispatches to
-    /// the right driver internally (a user has exactly one).
-    pub fn new(source: S, facade: D, lane: P, idle_timeout: Duration) -> Self {
+    /// the right driver internally (a user has exactly one). `ops` is the
+    /// provider direct ops seam (ADR-0014): the `ProviderService` forwards
+    /// ride it.
+    pub fn new(
+        source: S,
+        facade: D,
+        lane: P,
+        ops: Arc<dyn ProviderOps<S::Conn>>,
+        idle_timeout: Duration,
+    ) -> Self {
         Self {
             source,
             facade,
             lane,
+            ops,
             core: Core::new(idle_timeout),
         }
     }
 
     /// The registry with the production default (the 60s idle re-probe
     /// cadence).
-    pub fn with_defaults(source: S, facade: D, lane: P) -> Self {
-        Self::new(source, facade, lane, IDLE_TIMEOUT)
+    pub fn with_defaults(
+        source: S,
+        facade: D,
+        lane: P,
+        ops: Arc<dyn ProviderOps<S::Conn>>,
+    ) -> Self {
+        Self::new(source, facade, lane, ops, IDLE_TIMEOUT)
     }
 
     /// Fire the wake signal for the user's executor (spec §4.4/§4.6): a
@@ -467,23 +514,24 @@ where
 }
 
 /// The provider-agnostic provider service's impl for the registry (ADR-0014):
-/// the nine direct ops are a thin forward — each opens the transaction, hands
-/// the connection (and the concrete entity-op facade) to the provider
-/// layer's dispatch free function (the single `match provider`), and commits.
-/// No provider dispatch and no driver naming in this crate. The registry owns
-/// the store (the transaction boundary, ADR-0012); the impl bounds on the
-/// [`ProviderStore`] supertrait (the "all provider stores" bound) and takes
-/// the facade as a parameter.
+/// the thirteen direct ops are a thin forward — each opens the transaction,
+/// hands the connection to the provider layer's direct ops through the
+/// [`ProviderOps`] seam (the concrete impl forwards to the provider layer's
+/// free functions — the dispatch module's single `match provider`, or the
+/// onboarding module's op), and commits. No provider dispatch and no driver
+/// naming in this crate. The registry owns the store (the transaction
+/// boundary, ADR-0012); the ops seam carries the store bound (the
+/// `DomainFacade` precedent: the trait is provider-agnostic, the concrete
+/// bound rides on the impl).
 #[async_trait::async_trait]
 impl<S, P, D> ProviderService for Registry<S, P, D>
 where
     S: TxnSource + Clone + 'static,
-    S::Conn: ProviderStore + 'static,
     P: ProviderLane<Store = S::Conn> + Clone + Send + Sync + 'static,
     D: DomainFacade<S::Conn> + Clone + Send + Sync + 'static,
 {
-    /// The login (ADR-0014): one transaction — the provider layer's dispatch
-    /// does the provider's login work (the scope check, the token exchange,
+    /// The login (ADR-0014): one transaction — the ops seam runs the
+    /// provider layer's login work (the scope check, the token exchange,
     /// the athlete wire-shape parsing, and the upsert), returning the
     /// identity and the admin flag.
     async fn login<'a>(
@@ -494,26 +542,21 @@ where
         verifier: Option<&'a str>,
     ) -> TbResult<(UserId, bool)> {
         let mut store = self.source.begin().await?;
-        let result = tb_provider::dispatch::login(
-            provider,
-            code,
-            scope,
-            verifier,
-            self.lane.facade(),
-            &mut store,
-        )
-        .await?;
+        let result = self
+            .ops
+            .login(provider, code, scope, verifier, &mut store)
+            .await?;
         store.commit().await?;
         Ok(result)
     }
 
-    /// The webhook intake (ADR-0014): one transaction — the provider
-    /// layer's dispatch does the provider's intake work (the envelope parse,
-    /// the secret verification, the event filtering, the timestamp parse, and
-    /// the queue insert), then the wake per queued user (fire-and-forget).
+    /// The webhook intake (ADR-0014): one transaction — the ops seam runs
+    /// the provider layer's intake work (the envelope parse, the secret
+    /// verification, the event filtering, the timestamp parse, and the
+    /// queue insert), then the wake per queued user (fire-and-forget).
     async fn accept_event(&self, provider: Provider, body: &str) -> TbResult<()> {
         let mut store = self.source.begin().await?;
-        let queued = tb_provider::dispatch::accept_event(provider, body, &mut store).await?;
+        let queued = self.ops.accept_event(provider, body, &mut store).await?;
         store.commit().await?;
         // Fire the in-memory wake signal (spec §4.4) per queued user: a pure
         // signal to a running executor — it never spawns one, and the DB
@@ -525,9 +568,9 @@ where
         Ok(())
     }
 
-    /// The per-user sync (ADR-0014): one transaction — the provider layer's
-    /// dispatch reads the user's real provider in-transaction and enqueues a
-    /// `Sync` event on their provider queue.
+    /// The per-user sync (ADR-0014): one transaction — the ops seam reads
+    /// the user's real provider in-transaction and enqueues a `Sync` event
+    /// on their provider queue.
     async fn sync(
         &self,
         _session: Box<dyn Session>,
@@ -535,74 +578,141 @@ where
         event_time: i64,
     ) -> TbResult<()> {
         let mut store = self.source.begin().await?;
-        tb_provider::dispatch::sync(user_id, event_time, &mut store).await?;
+        self.ops.sync(user_id, event_time, &mut store).await?;
         store.commit().await?;
         Ok(())
     }
 
-    /// The deauthorization (ADR-0014): one transaction — the dispatch
+    /// The deauthorization (ADR-0014): one transaction — the ops seam
     /// resolves the target's provider in-transaction, builds their session
     /// in-txn, then deauthorizes.
     async fn deauthorize(&self, mut session: Box<dyn Session>, tbid: UserId) -> TbResult<()> {
         let mut store = self.source.begin().await?;
-        tb_provider::dispatch::deauthorize(&mut *session, tbid, &mut store).await?;
+        self.ops
+            .deauthorize(&mut *session, tbid, &mut store)
+            .await?;
         store.commit().await?;
         Ok(())
     }
 
-    /// The user delete (ADR-0014): one transaction — the dispatch resolves
+    /// The user delete (ADR-0014): one transaction — the ops seam resolves
     /// the target's provider in-transaction, builds their session in-txn,
     /// then deletes.
     async fn delete_user(&self, mut session: Box<dyn Session>, tbid: UserId) -> TbResult<()> {
         let mut store = self.source.begin().await?;
-        tb_provider::dispatch::delete_user(&mut *session, tbid, self.lane.facade(), &mut store)
+        self.ops
+            .delete_user(&mut *session, tbid, &mut store)
             .await?;
         store.commit().await?;
         Ok(())
     }
 
-    /// The activity redirect URL (ADR-0014): one transaction — the provider
-    /// layer's `activity_url` op (keyed by the provider parsed from the
-    /// activity id's prefix, which checks the activity's ownership), then the
-    /// provider URL.
+    /// The activity redirect URL (ADR-0014): one transaction — the ops seam
+    /// runs the provider layer's `activity_url` op (keyed by the provider
+    /// parsed from the activity id's prefix, which checks the activity's
+    /// ownership), then the provider URL.
     async fn activity_url(&self, session: Box<dyn Session>, id: ActivityId) -> TbResult<String> {
         let mut store = self.source.begin().await?;
-        let uri = tb_provider::dispatch::activity_url(session, id, self.lane.facade(), &mut store)
-            .await?;
+        let uri = self.ops.activity_url(session, id, &mut store).await?;
         store.commit().await?;
         Ok(uri)
     }
 
-    /// The gear redirect URL (ADR-0014): one transaction — the provider
-    /// layer's `gear_url` op (which checks the part's ownership). The one
-    /// non-total op: the provider without a gear URL is the typed absence
-    /// (`None`).
+    /// The gear redirect URL (ADR-0014): one transaction — the ops seam
+    /// runs the provider layer's `gear_url` op (which checks the part's
+    /// ownership). The one non-total op: the provider without a gear URL is
+    /// the typed absence (`None`).
     async fn gear_url(&self, session: Box<dyn Session>, id: PartId) -> TbResult<Option<String>> {
         let mut store = self.source.begin().await?;
-        let uri =
-            tb_provider::dispatch::gear_url(session, id, self.lane.facade(), &mut store).await?;
+        let uri = self.ops.gear_url(session, id, &mut store).await?;
         store.commit().await?;
         Ok(uri)
     }
 
-    /// The user redirect URL (ADR-0014): one transaction — the provider
-    /// layer's `user_url` op for the target's tbid (no session); each
-    /// provider builds its own public profile page.
+    /// The user redirect URL (ADR-0014): one transaction — the ops seam runs
+    /// the provider layer's `user_url` op for the target's tbid (no
+    /// session); each provider builds its own public profile page.
     async fn user_url(&self, id: UserId) -> TbResult<String> {
         let mut store = self.source.begin().await?;
-        let uri = tb_provider::dispatch::user_url(id, &mut store).await?;
+        let uri = self.ops.user_url(id, &mut store).await?;
         store.commit().await?;
         Ok(uri)
     }
 
-    /// The user's provider identity (ADR-0014): one transaction — the
-    /// provider layer's `provider_of` lookup, derived from the
+    /// The user's provider identity (ADR-0014): one transaction — the ops
+    /// seam runs the provider layer's `provider_of` lookup, derived from the
     /// provider-internal user data (the domain stores no provider).
     async fn user_provider(&self, id: UserId) -> TbResult<Provider> {
         let mut store = self.source.begin().await?;
-        let provider = tb_provider::provider_of(&mut store, id).await?;
+        let provider = self.ops.provider_of(id, &mut store).await?;
         store.commit().await?;
         Ok(provider)
+    }
+
+    /// The onboarding gear import (spec #1131): one transaction — the ops
+    /// seam runs the provider layer's onboarding op (the guards, the
+    /// in-transaction provider resolve, the driver's gear import, and the
+    /// created parts read back as the `Summary`); the frame rides the
+    /// delivery machinery after the commit (the route answers 204 — the
+    /// chips arrive by frame).
+    async fn onboard_gear(&self, session: Box<dyn Session>) -> TbResult<Summary> {
+        // The acting rider's identity: the op acts on the session's user,
+        // and the delivery context routes the frame.
+        let user_id = session.user_id();
+        let shop = session.shop();
+        let mut store = self.source.begin().await?;
+        let summary = self.ops.onboard_gear(user_id, &mut store).await?;
+        store.commit().await?;
+        // The onboarding parts are the rider's own gear by construction:
+        // the delivery context's part owner is the acting user (no owner
+        // lookup).
+        self.core
+            .deliver(
+                DeliveryContext {
+                    user_id,
+                    shop,
+                    part_owner: shop.map(|_| user_id),
+                },
+                summary.clone(),
+            )
+            .await;
+        Ok(summary)
+    }
+
+    /// The onboarding activity sync (spec #1131): one transaction — the ops
+    /// seam runs the provider layer's onboarding op (the guards, the status
+    /// transition to completed, and the sync queued through the kit's
+    /// sync-enqueue op — both halves commit together: no stuck state).
+    async fn onboard_sync(&self, session: Box<dyn Session>, time: i64) -> TbResult<()> {
+        let user_id = session.user_id();
+        let mut store = self.source.begin().await?;
+        self.ops.onboard_sync(user_id, time, &mut store).await?;
+        store.commit().await?;
+        Ok(())
+    }
+
+    /// The onboarding postponement (spec #1131): one transaction — the ops
+    /// seam runs the provider layer's onboarding op (the uniform preamble:
+    /// the in-transaction provider resolve plus the freeze gate, then the
+    /// guards and the status transition to initial-sync-postponed).
+    async fn onboard_postpone(&self, session: Box<dyn Session>) -> TbResult<()> {
+        let user_id = session.user_id();
+        let mut store = self.source.begin().await?;
+        self.ops.onboard_postpone(user_id, &mut store).await?;
+        store.commit().await?;
+        Ok(())
+    }
+
+    /// The onboarding status (spec #1131): one transaction — the ops seam
+    /// runs the provider layer's status read (the `user_provider`
+    /// precedent): the op resolves the provider and reads the resolved
+    /// driver's status row; the client's gating source for the dialog and
+    /// the header.
+    async fn onboarding_status(&self, user_id: UserId) -> TbResult<OnboardingStatus> {
+        let mut store = self.source.begin().await?;
+        let status = self.ops.onboarding_status(user_id, &mut store).await?;
+        store.commit().await?;
+        Ok(status)
     }
 
     /// The enabled providers (ADR-0016): the provider layer's config-derived

@@ -10,6 +10,7 @@
   import { Type } from "../src/lib/types.svelte";
   import { Shop, shops } from "../src/lib/shop.svelte";
   import { setUser } from "../src/lib/user.svelte";
+  import { setOnboardingStatus } from "../src/lib/onboarding.svelte";
   import { deleteShop } from "../src/Shop/DeleteShop.svelte";
 
   // The harness has no backend: stub the app's /api/* fetches with empty
@@ -89,16 +90,17 @@
     auto_approve: true,
     created_at: "2023-01-01T00:00:00Z",
   });
-  // A pending icu user: the initial-sync dialog opens for them on mount.
+  // A pending icu user: the initial-sync dialog opens for them on mount —
+  // the gate's source is the status store (spec #1131).
   setUser({
     id: 1,
     firstname: "Max",
     name: "Max Mustermann",
     avatar: undefined,
     is_admin: false,
-    onboarding_status: "pending",
     provider: "icu",
   });
+  setOnboardingStatus("pending");
   // Open the shop-delete modal so its footer buttons render.
   deleteShop(shops[10] as Shop);
   usages.setMap([
@@ -179,7 +181,6 @@
       name: "Mustermann",
       avatar: undefined,
       is_admin: false,
-      onboarding_status: "completed",
       provider: "strava",
     },
     parts: 2,

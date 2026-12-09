@@ -21,6 +21,8 @@ The **activity id-mismatch** check (path id must equal the body's id) is a prese
 
 The onboarding status guards are deliberately **not** moved: they stay inline in the dispatch. They have no existing domain op to land in, and the Strava sync event they guard must stay loop-side (the domain cannot depend on the Strava driver), so extracting them would be a net-new op for a small win.
 
+_Amended: the onboarding guards moved after all — out of the dispatch and into the provider layer's onboarding module, where the lifecycle they guard now lives whole (spec #1131, ADR-0022). The scope argument above no longer holds there: the guards' new home is the provider ops themselves, not a domain op, and the sync queueing rides the provider layer's own driver. This ADR's rule ("a guard lives at the layer that owns the invariant") is what decided it._
+
 ## Rejected alternatives
 
 - **Move the id-mismatch into `Activity::update` by adding a path-id parameter.** Rejected: the domain op would then take a presentation-level value (the path id) it has no business knowing, breaking the method-on-the-entity shape. The invariant (path id == body id) is a property of the request, so it belongs in the presentation.

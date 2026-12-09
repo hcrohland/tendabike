@@ -39,57 +39,15 @@ use log::debug;
 use serde_derive::{Deserialize, Serialize};
 
 use crate::{
-    Activity, ActivityStore, Attachment, AttachmentStore, Error, IdKeyed, Notification, Part,
-    PartNote, PartNoteStore, PartStore, Service, ServicePlan, ServicePlanStore, ServiceStore, Shop,
-    ShopId, Store, Summary, TbResult, Usage, UsageStore, UserStore,
+    Activity, ActivityStore, Attachment, AttachmentStore, IdKeyed, Notification, Part, PartNote,
+    PartNoteStore, PartStore, Service, ServicePlan, ServicePlanStore, ServiceStore, Shop, ShopId,
+    Store, Summary, TbResult, Usage, UsageStore, UserStore,
 };
 
 #[derive(
     Clone, Copy, Debug, Default, Hash, PartialEq, Eq, Serialize, Deserialize, From, Into, Display,
 )]
 pub struct UserId(i32);
-
-/// Onboarding status enum for tracking user setup progress
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-#[repr(i32)]
-pub enum OnboardingStatus {
-    /// User has not completed initial activity sync
-    #[default]
-    Pending = 0,
-    /// User chose to postpone initial activity sync
-    InitialSyncPostponed = 2,
-    /// User has completed onboarding
-    Completed = 99,
-}
-
-impl std::convert::TryFrom<i32> for OnboardingStatus {
-    type Error = Error;
-
-    fn try_from(value: i32) -> Result<Self, Self::Error> {
-        match value {
-            0 => Ok(Self::Pending),
-            2 => Ok(Self::InitialSyncPostponed),
-            99 => Ok(Self::Completed),
-            _ => Err(Error::BadRequest(format!(
-                "Invalid onboarding status: {}",
-                value
-            ))),
-        }
-    }
-}
-
-impl From<OnboardingStatus> for i32 {
-    fn from(status: OnboardingStatus) -> i32 {
-        status as i32
-    }
-}
-
-impl OnboardingStatus {
-    pub(crate) fn is_initial_sync_completed(&self) -> bool {
-        matches!(self, Self::Completed)
-    }
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct User {
@@ -98,7 +56,6 @@ pub struct User {
     pub firstname: String,
     pub avatar: Option<String>,
     pub is_admin: bool,
-    pub onboarding_status: OnboardingStatus,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -125,8 +82,8 @@ impl IdKeyed for UserPublic {
 /// returns it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct UserState {
-    /// The full user record (admin flag and onboarding status included —
-    /// the `Summary`'s `UserPublic` entries carry neither).
+    /// The full user record (the admin flag included — the `Summary`'s
+    /// `UserPublic` entries carry neither).
     pub user: User,
     /// The user's state, as `UserId::get_summary` computes it.
     pub summary: Summary,
@@ -208,14 +165,6 @@ impl UserId {
         Ok(UserState { user, summary })
     }
 
-    /// The lightweight record-only read: the bare [`User`] row, no [`Summary`].
-    /// For callers that need only the record — the onboarding guard, the
-    /// `ApiRead::UserRecord` webhook read — and must not pay for the full
-    /// [`UserState`] composite (spec #558 §3.5).
-    pub(crate) async fn record(&self, store: &mut impl UserStore) -> TbResult<User> {
-        UserStore::user_get(store, *self).await
-    }
-
     pub(crate) async fn get_public(self, store: &mut impl UserStore) -> TbResult<UserPublic> {
         let User {
             id,
@@ -293,17 +242,6 @@ impl UserId {
         // The lightweight single-row read: one bool, no `UserState`
         // composite (this runs at every login and every session build).
         UserStore::user_get(store, *self).await.map(|u| u.is_admin)
-    }
-
-    /// Sets the user's onboarding status. The single door for the status
-    /// transitions the write dispatch performs (ADR-0012) — it calls this
-    /// instead of the store directly.
-    pub(crate) async fn set_onboarding_status(
-        &self,
-        status: OnboardingStatus,
-        store: &mut impl UserStore,
-    ) -> TbResult<User> {
-        store.update_onboarding_status(self, status).await
     }
 
     /// get all parts, attachments and activities for the user

@@ -63,7 +63,40 @@ pub fn disabled(provider: Provider) -> Error {
 /// The graceful-freeze check (ADR-0016): `true` when the provider is
 /// disabled on this server (its client id unset).
 pub(crate) fn is_disabled(provider: Provider) -> bool {
+    #[cfg(test)]
+    if let Some(enabled) = test_enabled_set() {
+        return !enabled.contains(&provider);
+    }
     !enabled_providers().contains(&provider)
+}
+
+// The per-thread test override of the enabled set (ADR-0016): scripts
+// which providers count as enabled for the calling test thread only, so
+// the freeze path (`require_enabled`/`is_disabled`) can be exercised per
+// test despite the process-wide `ENABLED` static. `None` (the default)
+// reads the process-wide enabled set — production behavior is unchanged.
+//
+// Test seam only: each test runs on its own thread, so the override cannot
+// leak between tests (the same isolation the rate-limit kit's override
+// rides).
+#[cfg(test)]
+thread_local! {
+    static TEST_ENABLED: std::cell::RefCell<Option<Vec<Provider>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+// The calling thread's enabled-set override, if one is set.
+#[cfg(test)]
+fn test_enabled_set() -> Option<Vec<Provider>> {
+    TEST_ENABLED.with(|o| o.borrow().clone())
+}
+
+// Scripts the calling thread's enabled-set override (the `is_disabled`
+// test seam): `Some` replaces the enabled set for this thread, `None`
+// clears the override (back to the process-wide set).
+#[cfg(test)]
+pub(crate) fn test_set_enabled(providers: Option<Vec<Provider>>) {
+    TEST_ENABLED.with(|o| *o.borrow_mut() = providers);
 }
 
 /// The graceful-freeze guard (ADR-0016): `Ok(())` when the provider is

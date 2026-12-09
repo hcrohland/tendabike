@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT * FROM strava_users",
+  "query": "SELECT id, tendabike_id, refresh_token FROM strava_users",
   "describe": {
     "columns": [
       {
@@ -28,5 +28,5 @@
       true
     ]
   },
-  "hash": "b8e050e6583afc767269a7e0fc15589e78f9ab7d8213f6dd2a799a480dbe0845"
+  "hash": "6a94c2a25534960127b1503ba668c4c53b0caf4771c483a551cdca61ce7519b3"
 }

@@ -35,8 +35,8 @@
 /// directly. The trait, its impl, and the mock below keep their own
 /// `tb_domain` imports — this module is the edge's single door.
 pub(crate) use tb_domain::{
-    Activity, ActivityId, ApiRead, ApiWrite, Error, GearItem, Part, PartId, ReadOutcome, Session,
-    Shop, ShopId, Store, Summary, TbResult, UserId, UserStat, WriteOutcome,
+    Activity, ActivityId, ApiRead, ApiWrite, Error, Part, PartId, ReadOutcome, Session, Shop,
+    ShopId, Store, Summary, TbResult, UserId, UserStat, WriteOutcome,
 };
 
 /// The domain types the crate's test modules need, re-exported under
@@ -49,11 +49,9 @@ pub(crate) use tb_domain::{
 #[cfg(test)]
 pub(crate) use tb_domain::{
     Notification, NotificationId, NotificationKind, NotificationLifecycle, NotificationState,
-    OnboardingStatus, PartTypeId, Service, ServiceId, SubscriptionId, Usage, UsageId, User,
-    UserState,
+    PartTypeId, Service, ServiceId, SubscriptionId, Usage, UsageId, User, UserState,
     test_support::{
         fixtures::sample_purchase_date, mock_session, mock_session_with_shop, part_type_ids::CHAIN,
-        sole_live,
     },
 };
 

@@ -80,7 +80,8 @@ use tb_domain::{
     ServicePlanStore, UsageId, UsageStore, UserId, UserStore,
 };
 use tb_provider::Store;
-use tb_provider::icu::{IcuEvent, IcuId, IcuObjectType, IcuSpec};
+use tb_provider::icu::{IcuEvent, IcuId, IcuObjectType, IcuSpec, IcuUser};
+use tb_provider::strava::{StravaId, StravaSpec, StravaUser as ProviderStravaUser};
 use tb_sqlx::SqlxConn;
 use tb_sqlx::scratch::{
     LOCK, NO_SCRATCH_URL, SETUP, Setup, build_workshop_store, db_err, fresh_fixture, pool,
@@ -291,7 +292,6 @@ async fn fixture_roundtrip() -> tb_domain::TbResult<()> {
         assert_eq!(user.firstname, snap.users[0].firstname);
         assert_eq!(user.is_admin, snap.users[0].is_admin);
         assert_eq!(user.avatar, snap.users[0].avatar);
-        assert_eq!(user.onboarding_status, snap.users[0].onboarding_status);
 
         // parts
         for part in &snap.parts {
@@ -375,6 +375,274 @@ async fn first_user_in_empty_table_is_admin() -> tb_domain::TbResult<()> {
         let second = UserStore::user_create(&mut store, "Bob", "Bike", &None).await?;
         assert!(!second.is_admin, "the second user is not the admin");
 
+        Ok(())
+    })
+    .await
+}
+
+/// A created driver user row starts the provider lifecycle at pending (spec
+/// #1131's amendment, ADR-0022): the `onboarding_status` column lives on the
+/// driver tables now, and its DEFAULT (0 = pending) carries the initial state
+/// — the login upsert's driver-row create names no status, and the seam
+/// reads it back per driver.
+#[tokio::test]
+#[ignore]
+async fn driver_user_create_starts_onboarding_pending() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        // A fresh rider with a row in each driver table (the two tables are
+        // the per-driver status homes; the test drives both markers).
+        let strava_rider = UserStore::user_create(&mut store, "Str", "Ava", &None).await?;
+        Store::<StravaSpec>::user_create(
+            &mut store,
+            ProviderStravaUser {
+                id: StravaId::from(999),
+                tendabike_id: strava_rider.id,
+                refresh_token: None,
+            },
+        )
+        .await?;
+        let status =
+            Store::<StravaSpec>::user_get_onboarding_status(&mut store, strava_rider.id).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::Pending,
+            "a created strava driver row starts the lifecycle at pending"
+        );
+
+        let icu_rider = UserStore::user_create(&mut store, "Icu", "Rider", &None).await?;
+        Store::<IcuSpec>::user_create(
+            &mut store,
+            IcuUser {
+                id: IcuId::from("a-seam"),
+                tendabike_id: icu_rider.id,
+                access_token: None,
+            },
+        )
+        .await?;
+        let status = Store::<IcuSpec>::user_get_onboarding_status(&mut store, icu_rider.id).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::Pending,
+            "a created icu driver row starts the lifecycle at pending"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// The per-driver status seam round-trips on real Postgres (spec #1131's
+/// amendment): the fixture's dev user reads as `Completed` through the
+/// Strava driver's seam (the fixture's driver row carries it), a transition
+/// written through either driver's seam reads back — the driver tables'
+/// integer encoding, unchanged.
+#[tokio::test]
+#[ignore]
+async fn onboarding_status_seam_reads_and_writes() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let uid = UserId::from(1);
+        let status = Store::<StravaSpec>::user_get_onboarding_status(&mut store, uid).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::Completed,
+            "the fixture's dev user is past first-run (the driver row carries it)"
+        );
+
+        Store::<StravaSpec>::user_set_onboarding_status(
+            &mut store,
+            uid,
+            tb_provider::OnboardingStatus::InitialSyncPostponed,
+        )
+        .await?;
+        let status = Store::<StravaSpec>::user_get_onboarding_status(&mut store, uid).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::InitialSyncPostponed,
+            "the written transition reads back"
+        );
+
+        // The icu driver's seam: a fresh driver row round-trips the same way.
+        let rider = UserStore::user_create(&mut store, "Icu", "Rider", &None).await?;
+        Store::<IcuSpec>::user_create(
+            &mut store,
+            IcuUser {
+                id: IcuId::from("a-seam-write"),
+                tendabike_id: rider.id,
+                access_token: None,
+            },
+        )
+        .await?;
+        Store::<IcuSpec>::user_set_onboarding_status(
+            &mut store,
+            rider.id,
+            tb_provider::OnboardingStatus::Completed,
+        )
+        .await?;
+        let status = Store::<IcuSpec>::user_get_onboarding_status(&mut store, rider.id).await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::Completed,
+            "the icu driver's written transition reads back"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// The migration's backfill (spec #1131's amendment): the backfill statement
+/// copies the users table's status onto the driver row keyed by the tendabike
+/// id. The seam replays the migration's statements against a simulated
+/// pre-migration state inside the rolled-back transaction — the migration is
+/// frozen once applied, so the replayed statements cannot drift from it.
+#[tokio::test]
+#[ignore]
+async fn migration_backfills_the_driver_status_from_users() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        // The pre-migration shape: the users column back, the dev user
+        // postponed on it, and the driver rows at their DEFAULT (as if
+        // freshly created, never backfilled).
+        sqlx::query("ALTER TABLE users ADD COLUMN onboarding_status integer NOT NULL DEFAULT 0")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query("UPDATE users SET onboarding_status = 2 WHERE id = 1")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query("UPDATE strava_users SET onboarding_status = 0 WHERE tendabike_id = 1")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query(
+            "INSERT INTO icu_users (tbid, icu_athlete_id, access_token) VALUES (1, 'a-backfill', NULL)",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+
+        // The migration's backfill statements, verbatim.
+        sqlx::query(
+            "UPDATE strava_users su
+             SET onboarding_status = u.onboarding_status
+             FROM users u
+             WHERE u.id = su.tendabike_id",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query(
+            "UPDATE icu_users iu
+             SET onboarding_status = u.onboarding_status
+             FROM users u
+             WHERE u.id = iu.tbid",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+
+        // The seam reads the backfilled values through the driver markers.
+        let status = Store::<StravaSpec>::user_get_onboarding_status(&mut store, UserId::from(1))
+            .await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::InitialSyncPostponed,
+            "the strava driver row carries the backfilled status"
+        );
+        let status = Store::<IcuSpec>::user_get_onboarding_status(&mut store, UserId::from(1))
+            .await?;
+        assert_eq!(
+            status,
+            tb_provider::OnboardingStatus::InitialSyncPostponed,
+            "the icu driver row carries the backfilled status"
+        );
+        Ok(())
+    })
+    .await
+}
+
+/// The migration's rollback (down): re-adds the users column and restores
+/// the values best-effort from the driver tables — the COALESCE takes the
+/// Strava row's status, then the icu row's, then pending for a user with
+/// neither. The seam replays the down statements against a post-migration
+/// state with data inside the rolled-back transaction — the migration is
+/// frozen once applied, so the replayed statements cannot drift from it.
+#[tokio::test]
+#[ignore]
+async fn migration_down_restores_the_users_status_from_the_drivers() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        // A post-migration state with data: the dev user's strava row
+        // postponed, a second rider's icu row completed, and a third user
+        // with no driver row at all.
+        Store::<StravaSpec>::user_set_onboarding_status(
+            &mut store,
+            UserId::from(1),
+            tb_provider::OnboardingStatus::InitialSyncPostponed,
+        )
+        .await?;
+        let icu_rider = UserStore::user_create(&mut store, "Icu", "Rider", &None).await?;
+        Store::<IcuSpec>::user_create(
+            &mut store,
+            IcuUser {
+                id: IcuId::from("a-down"),
+                tendabike_id: icu_rider.id,
+                access_token: None,
+            },
+        )
+        .await?;
+        Store::<IcuSpec>::user_set_onboarding_status(
+            &mut store,
+            icu_rider.id,
+            tb_provider::OnboardingStatus::Completed,
+        )
+        .await?;
+        let orphan = UserStore::user_create(&mut store, "No", "Driver", &None).await?;
+
+        // The down migration's statements, verbatim.
+        sqlx::query("ALTER TABLE users ADD COLUMN onboarding_status integer NOT NULL DEFAULT 0")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query(
+            "UPDATE users u
+             SET onboarding_status = COALESCE(
+                 (SELECT su.onboarding_status FROM strava_users su WHERE su.tendabike_id = u.id),
+                 (SELECT iu.onboarding_status FROM icu_users iu WHERE iu.tbid = u.id),
+                 0
+             )",
+        )
+        .execute(&mut **store)
+        .await
+        .map_err(db_err)?;
+        sqlx::query("ALTER TABLE strava_users DROP COLUMN onboarding_status")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+        sqlx::query("ALTER TABLE icu_users DROP COLUMN onboarding_status")
+            .execute(&mut **store)
+            .await
+            .map_err(db_err)?;
+
+        // The restored values read back through the users table.
+        let dev: i32 = sqlx::query_scalar("SELECT onboarding_status FROM users WHERE id = 1")
+            .fetch_one(&mut **store)
+            .await
+            .map_err(db_err)?;
+        assert_eq!(dev, 2, "the dev user's status restores from its strava row");
+        let icu: i32 = sqlx::query_scalar("SELECT onboarding_status FROM users WHERE id = $1")
+            .bind(i32::from(icu_rider.id))
+            .fetch_one(&mut **store)
+            .await
+            .map_err(db_err)?;
+        assert_eq!(icu, 99, "the icu rider's status restores from its icu row");
+        let orphan_status: i32 =
+            sqlx::query_scalar("SELECT onboarding_status FROM users WHERE id = $1")
+                .bind(i32::from(orphan.id))
+                .fetch_one(&mut **store)
+                .await
+                .map_err(db_err)?;
+        assert_eq!(
+            orphan_status, 0,
+            "a user with no driver row restores to pending"
+        );
         Ok(())
     })
     .await

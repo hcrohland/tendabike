@@ -6,18 +6,11 @@
 //! This module also defines the `RUser` struct, which represents a user in the system and is used throughout the module.
 //! Additionally, it defines the `AxumAdmin` struct, which is used as a marker type for routes that require admin privileges.
 
-use axum::{
-    Json, Router,
-    extract::{Query, State},
-    http::StatusCode,
-    routing::get,
-};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde::Serialize;
 
 use crate::{ApiResult, AxumAdmin, RequestSession, appstate::AppState, domain::result_mismatch};
-use tb_domain::{
-    ApiRead, ApiWrite, Error, GearItem, ReadOutcome, Session, Summary, User, WriteOutcome,
-};
+use tb_domain::{ApiRead, Error, ReadOutcome, Session, Summary, User};
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
@@ -106,88 +99,13 @@ struct Export {
     pub shops: Vec<tb_domain::Shop>,
 }
 
-/// The onboarding gear import response (spec #829, the first step): the list
-/// of gear items the provider import discovered (name + type), so the
-/// onboarding dialog can present them.
-#[derive(Serialize, Debug)]
-pub(crate) struct OnboardingGearResponse {
-    pub gear: Vec<GearItem>,
-}
-
-/// The onboarding sync's query (the `time`, 0 = "now").
+/// The onboarding sync's query (the `time`, 0 = "now") — the wire query
+/// shared by the rider's onboarding sync trigger and the admin per-user
+/// sync.
 #[derive(serde::Deserialize)]
 pub(crate) struct InitialSyncQuery {
     #[serde(default)]
     pub(crate) time: i64,
-}
-
-/// `POST /api/onboarding/gear` (spec #829, the first step): import the
-/// user's gear from the provider and return the discovered gear items. No
-/// activity sync is queued — the user decides on that next (the second step,
-/// [`trigger_initial_sync`]). The route is provider-neutral (spec #977) —
-/// the provider is derived from the user's identity in-transaction. The
-/// domain's status guard runs on the user's executor; the gear import is the
-/// provider's work in the same transaction.
-pub(crate) async fn trigger_gear_import(
-    user: RequestSession,
-    State(state): State<AppState>,
-) -> ApiResult<OnboardingGearResponse> {
-    let outcome = state
-        .api
-        .write(Box::new(user), ApiWrite::UserOnboardingGear)
-        .await?;
-    let gear = match outcome {
-        WriteOutcome::OnboardingGear { gear, .. } => gear,
-        _ => return Err(result_mismatch("onboarding gear import", "gear list")),
-    };
-    Ok(Json(OnboardingGearResponse { gear }))
-}
-
-/// `POST /api/onboarding/sync` (spec #829, the second step): queue the
-/// activity sync and return the updated user. No gear import — that was the
-/// first step ([`trigger_gear_import`]). The route is provider-neutral
-/// (spec #977) — the provider is derived from the user's identity
-/// in-transaction. The domain's status guard and
-/// completion update run on the user's executor in one loop-owned transaction
-/// alongside the provider-side `queue_sync`. The 200 body reads the `User`
-/// record back (the light record-only read — no `Summary` computation needed).
-pub(crate) async fn trigger_initial_sync(
-    user: RequestSession,
-    State(state): State<AppState>,
-    Query(query): Query<InitialSyncQuery>,
-) -> ApiResult<tb_domain::User> {
-    state
-        .api
-        .write(
-            Box::new(user.clone()),
-            ApiWrite::UserOnboardingSync { time: query.time },
-        )
-        .await?;
-    match state.api.read(Box::new(user), ApiRead::UserRecord).await? {
-        ReadOutcome::UserRecord(user) => Ok(Json(user)),
-        _ => Err(result_mismatch("user", "user record")),
-    }
-}
-
-/// `POST /api/onboarding/postpone` (spec #974): postpone the initial
-/// activity sync and return the updated user. Provider-agnostic (spec #977)
-/// — mounted once at the provider-neutral path; the provider is derived from
-/// the user's identity in-transaction. The domain's status guard and
-/// postponement run on the user's executor (spec §6.2); the 200 body reads
-/// the `User` record back (the light record-only read — no `Summary`
-/// computation needed).
-pub(crate) async fn postpone_initial_sync(
-    user: RequestSession,
-    State(state): State<AppState>,
-) -> ApiResult<tb_domain::User> {
-    state
-        .api
-        .write(Box::new(user.clone()), ApiWrite::UserOnboardingPostpone)
-        .await?;
-    match state.api.read(Box::new(user), ApiRead::UserRecord).await? {
-        ReadOutcome::UserRecord(user) => Ok(Json(user)),
-        _ => Err(result_mismatch("user", "user record")),
-    }
 }
 
 async fn export(user: RequestSession, State(state): State<AppState>) -> ApiResult<Export> {
