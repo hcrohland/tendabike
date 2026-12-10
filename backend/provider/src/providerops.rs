@@ -20,10 +20,12 @@
 
 //! The provider layer's direct ops as a seam (the
 //! [`DomainFacade`](crate::DomainFacade) precedent applied to the provider
-//! side): the thirteen direct ops the executor's registry `ProviderService`
-//! impl forwards, each a one-line forward to the corresponding free function
-//! (the `dispatch` module's single `match provider`, or the onboarding
-//! module's op), generic over the store.
+//! side): the fifteen direct ops the executor's registry forwards — the
+//! thirteen through its `ProviderService` impl and the two batched admin ops
+//! (`all_stats`, `sync_users`) through its domain-service impl — each a
+//! one-line forward to the corresponding free function (the `dispatch`
+//! module's single `match provider`, or the onboarding module's op), generic
+//! over the store.
 //!
 //! The trait carries no `Store<…>` bound (the `DomainFacade` precedent): the
 //! seam is provider-agnostic, and the concrete bound rides on the impl —
@@ -34,16 +36,16 @@
 
 use crate::OnboardingStatus;
 use crate::Provider;
-use crate::facade::{ActivityId, PartId, Session, Summary, TbResult, UserId};
+use crate::facade::{ActivityId, PartId, Session, Summary, TbResult, UserId, UserStat};
 
 #[cfg(all(feature = "strava", feature = "icu"))]
 use crate::EntityFacade;
 #[cfg(all(feature = "strava", feature = "icu"))]
 use crate::ProviderStore;
 
-/// The provider layer's direct ops as a seam (ADR-0014): the registry's
-/// `ProviderService` impl opens each op's transaction and forwards the
-/// connection through this trait — the concrete impl runs the provider
+/// The provider layer's direct ops as a seam (ADR-0014): the registry
+/// opens each op's transaction and forwards the connection through this
+/// trait — the concrete impl runs the provider
 /// layer's free functions, so the registry names no provider dispatch and no
 /// driver. The trait carries no `Store<…>` bound (the `DomainFacade`
 /// precedent): the seam is provider-agnostic, and the concrete bound rides
@@ -150,6 +152,25 @@ pub trait ProviderOps<C: Send + Sync>: Send + Sync {
     /// through the resolved driver's table — the client's gating source.
     async fn onboarding_status(&self, user_id: UserId, store: &mut C)
     -> TbResult<OnboardingStatus>;
+
+    /// The admin all-user stat read (spec #558 §3.3): every enabled
+    /// provider's users as provider-neutral [`UserStat`]s, the two lanes
+    /// driven in one transaction (the canonical global direct-op — a
+    /// disabled provider's lane is skipped, ADR-0016).
+    async fn all_stats(&self, store: &mut C) -> TbResult<Vec<UserStat>>;
+
+    /// The admin trigger (spec #855): a pure activity re-sync — queue a
+    /// sync for every non-disabled user on their own provider's lane
+    /// (admin-only — the session must be an admin), `user_id` narrowing
+    /// the trigger to one user — returning the tbids of the users a sync
+    /// was queued for (the caller's per-user wake list).
+    async fn sync_users(
+        &self,
+        session: &mut dyn Session,
+        user_id: Option<UserId>,
+        time: i64,
+        store: &mut C,
+    ) -> TbResult<Vec<UserId>>;
 }
 
 /// The concrete [`ProviderOps`]: a stateless forward to the provider layer's
@@ -263,5 +284,19 @@ where
         store: &mut C,
     ) -> TbResult<OnboardingStatus> {
         crate::onboarding_status(user_id, store).await
+    }
+
+    async fn all_stats(&self, store: &mut C) -> TbResult<Vec<UserStat>> {
+        crate::dispatch::all_stats(&self.facade, store).await
+    }
+
+    async fn sync_users(
+        &self,
+        session: &mut dyn Session,
+        user_id: Option<UserId>,
+        time: i64,
+        store: &mut C,
+    ) -> TbResult<Vec<UserId>> {
+        crate::dispatch::sync_users(session, user_id, time, store).await
     }
 }

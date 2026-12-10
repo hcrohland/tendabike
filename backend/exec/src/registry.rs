@@ -391,9 +391,10 @@ where
     // `subscribe_shop`, `trigger_processing`, ADR-0014) own their own
     // transactions — the rescan's `rescan_all` and the shop-ownership check
     // ride the domain facade (no store bound), and the `all_stats` and
-    // `sync_users` ops ride the provider-agnostic [`ProviderStore`] supertrait
-    // (the single home for the "all provider stores" bound) — so this impl
-    // carries the `ProviderStore + Txn` bound.
+    // `sync_users` ops ride the [`ProviderOps`] seam (whose concrete impl
+    // carries the provider-agnostic [`ProviderStore`] bound, the single home
+    // for the "all provider stores" bound) — this impl carries the
+    // `ProviderStore + Txn` bound.
     S: TxnSource + Clone + 'static,
     S::Conn: ProviderStore + Txn,
     P: ProviderLane<Store = S::Conn> + Clone + Send + Sync + 'static,
@@ -441,7 +442,7 @@ where
     }
 
     /// The admin all-user stat read (spec #558 §3.3): one transaction (the
-    /// provider-agnostic `all_stats` dispatch) — the list is
+    /// provider-agnostic `all_stats` op) — the list is
     /// provider-agnostic (an admin of one provider sees the other
     /// providers' users too), so it
     /// reads every enabled provider's users in its own transaction, not
@@ -449,7 +450,7 @@ where
     /// `rescan` and `trigger_processing`).
     async fn all_stats(&self, _session: Box<dyn Session>) -> TbResult<Vec<UserStat>> {
         let mut store = self.source.begin().await?;
-        let stats = tb_provider::dispatch::all_stats(self.lane.facade(), &mut store).await?;
+        let stats = self.ops.all_stats(&mut store).await?;
         store.commit().await?;
         Ok(stats)
     }
@@ -497,9 +498,10 @@ where
         event_time: i64,
     ) -> TbResult<()> {
         let mut store = self.source.begin().await?;
-        let queued =
-            tb_provider::dispatch::sync_users(&mut *session, user_id, event_time, &mut store)
-                .await?;
+        let queued = self
+            .ops
+            .sync_users(&mut *session, user_id, event_time, &mut store)
+            .await?;
         store.commit().await?;
         // Per queued user: spawn the executor (a no-op if it is already
         // running) so it drains the queued Sync even when the user is
