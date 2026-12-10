@@ -1,8 +1,8 @@
 //! The provider-neutral admin direct ops (ADR-0014): the manual sync trigger
 //! (batched and per-user), the deauthorization, and the user delete.
 //!
-//! Each acts on a user of *either* provider: the provider layer's ops read
-//! the target's real provider in-transaction (`provider_of`) and do
+//! Each acts on a user of *either* provider: the provider layer's ops
+//! read the target's real provider in-transaction (`provider_of`) and do
 //! the provider's work, so the route carries no provider of its own. They were
 //! mounted under `/strava/…` historically (Strava was the first provider); the
 //! `/admin` prefix makes the provider-neutrality explicit.

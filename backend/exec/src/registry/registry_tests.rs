@@ -16,11 +16,10 @@
 //! providerops suite.
 //!
 //! The webhook intake, the admin stat read and trigger, the rescan, and the
-//! shop-subscribe policy moved here from the executor-seam suite (the
-//! delivery path — the transaction, the per-user wake/spawn, the stream
-//! delivery — is the registry's own control flow; the ops' behaviour is
-//! `tb_provider`'s). The executor-seam suite keeps what only a real
-//! Postgres can prove.
+//! shop-subscribe policy are pinned here: the delivery path — the
+//! transaction, the per-user wake/spawn, the stream delivery — is the
+//! registry's own control flow; the ops' behaviour is `tb_provider`'s. The
+//! executor-seam suite keeps what only a real Postgres can prove.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -136,9 +135,6 @@ async fn onboard_gear_delivers_the_imported_parts_on_the_user_stream() -> TbResu
 /// transaction commits, and the forward answers `Ok`. The per-queued-user
 /// wake is a pure signal (the core's `wake` pins its semantics); the DB
 /// queue is the source of truth, so the wake never gates the delivery.
-/// (Moved from the executor-seam suite, whose `accept_event_queues_the_event`
-/// asserted the queued row against real Postgres — a SQL effect; the op's
-/// queue insert is the providerops suite's.)
 #[tokio::test]
 async fn accept_event_runs_the_intake_in_a_transaction() -> TbResult<()> {
     // The webhook's provider, derived through the provider layer's typed
@@ -176,9 +172,7 @@ async fn accept_event_runs_the_intake_in_a_transaction() -> TbResult<()> {
 /// are canned — the op's internals are the provider layer's concern), the
 /// transaction commits, and the op's rows are the forward's answer. The
 /// read is not the admin's own lane: it rides the ops seam like every other
-/// direct op. (Moved from the executor-seam suite, whose
-/// `all_stats_lists_users_of_both_providers` asserted the merged list
-/// against real Postgres — the op's merge is the providerops suite's.)
+/// direct op.
 #[tokio::test]
 async fn all_stats_returns_the_ops_seams_rows() -> TbResult<()> {
     let mut ops = MockProviderOps::<MockConn>::new();
@@ -223,7 +217,7 @@ async fn all_stats_returns_the_ops_seams_rows() -> TbResult<()> {
 /// facade's `rescan_all` (canned) — then `stop_all`: the live executor is
 /// aborted (the watchdog records `Dead` on the abort `JoinError`), its frame
 /// channel closed, so the open stream ends (the client's native reconnect +
-/// catch-up snapshot re-hydrates it). (Moved from the executor-seam suite.)
+/// catch-up snapshot re-hydrates it).
 #[tokio::test]
 async fn rescan_stops_the_executors() -> TbResult<()> {
     // The rescan's transaction and the spawned executor's first probe both
@@ -283,10 +277,7 @@ async fn rescan_stops_the_executors() -> TbResult<()> {
 /// user, the executor is spawned (a no-op if already running) and woken.
 /// The DB-free witness: both queued users' executors are running afterwards
 /// (the spawn is the forward's delivery; the wake's signal semantics are the
-/// core's, and the queue drain itself is the loop's + the DB's). (Moved from
-/// the executor-seam suite, whose
-/// `trigger_processing_drains_each_queued_user` asserted the drained queues
-/// against real Postgres.)
+/// core's, and the queue drain itself is the loop's + the DB's).
 #[tokio::test]
 async fn trigger_processing_spawns_an_executor_per_queued_user() -> TbResult<()> {
     let mut ops = MockProviderOps::<MockConn>::new();
@@ -330,8 +321,7 @@ async fn trigger_processing_spawns_an_executor_per_queued_user() -> TbResult<()>
 /// gate — a non-owner's connect is `Forbidden` (the ownership read is the
 /// domain facade's, canned; its SQL is the store seam's concern), the
 /// owner's connect returns a stream receiver, and a shop-context `deliver`
-/// reaches the open shop stream. (Moved from the executor-seam suite, where
-/// the ownership read ran against real Postgres.)
+/// reaches the open shop stream.
 #[tokio::test]
 async fn shop_subscribe_policy() -> TbResult<()> {
     let shop = ShopId::from(7);
@@ -405,8 +395,7 @@ async fn shop_subscribe_policy() -> TbResult<()> {
 /// done — no streams attached is the only reap rule — and a stream
 /// connecting to the reaped executor respawns it and settles: the stream
 /// stays alive and a later frame is forwarded (no further reap: the
-/// attached stream keeps the executor alive). (Moved from the
-/// executor-seam suite.)
+/// attached stream keeps the executor alive).
 #[tokio::test]
 async fn stream_survives_executor_reap() -> TbResult<()> {
     // The write's transaction and the probes before and after the reap.

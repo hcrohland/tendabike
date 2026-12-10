@@ -20,14 +20,13 @@
 //! the web layer will use) — against real Postgres, with a stubbed
 //! `Session`: the loop's transaction lifecycle is what this suite verifies.
 //!
-//! The tier contract (the ProviderOps door refactor, issue #1149): this
-//! suite keeps **only what a mocked `TxnSource` cannot prove** — the
-//! transaction semantics, the SQL effects, and the canary. Everything
-//! mockable moved to the DB-free tier: the direct ops' behaviour to
-//! `tb_provider`'s providerops suite (the registry's delivery path pinned in
-//! `tb_exec`'s registry suite against `MockProviderOps`), and the loop's
-//! control flow to `tb_exec`'s executor suite (`MockDomainFacade`,
-//! `FakeSource`, `MockLane`).
+//! The tier contract: this suite keeps **only what a mocked `TxnSource`
+//! cannot prove** — the transaction semantics, the SQL effects, and the
+//! canary. Everything a mock can prove lives in the DB-free tier: the direct
+//! ops' behaviour in `tb_provider`'s providerops suite (the registry's
+//! delivery path pinned in `tb_exec`'s registry suite against
+//! `MockProviderOps`), and the loop's control flow in `tb_exec`'s executor
+//! suite (`MockDomainFacade`, `FakeSource`, `MockLane`).
 //!
 //! What the surviving seam tests verify, end to end on the live adapter:
 //!

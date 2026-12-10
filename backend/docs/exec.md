@@ -126,7 +126,7 @@ deauthorize, delete, the redirect URLs, the onboarding trio — gear,
 sync, postpone — and the onboarding status read) live in
 **`ProviderService`** — the provider-agnostic surface (ADR-0014) that the
 `Registry` implements as a thin forward: each op opens its transaction and
-hands the connection to the provider layer's dispatch through the
+hands the connection to the provider layer's ops through the
 **`ProviderOps`** seam (the `DomainFacade` pattern applied to the provider
 side). The seam trait lives in the provider layer (`tb_provider::ProviderOps`
 — as does `ProviderService` itself: provider concepts, not executor

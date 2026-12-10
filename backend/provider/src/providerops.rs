@@ -224,12 +224,10 @@ impl<F> ProviderOpsImpl<F> {
         Self { facade }
     }
 
-    // The dispatch bodies (the former `dispatch` module's free functions,
-    // moved verbatim): the `match provider` routing and the driver
-    // delegation. The trait impl's one-line forwards resolve here —
-    // inherent methods take precedence over trait methods of the same
-    // name — so the trait methods stay thin and the provider knowledge
-    // lives in this impl.
+    // The dispatch bodies: the `match provider` routing and the driver
+    // delegation. The trait impl's one-line forwards resolve here, so the
+    // trait methods stay thin and the provider knowledge lives in this
+    // impl.
 
     /// The provider-agnostic `login` dispatch (ADR-0014): the provider's
     /// login work — the scope check, the token exchange, the athlete
@@ -241,7 +239,7 @@ impl<F> ProviderOpsImpl<F> {
     /// authorization-code exchange and ignores it); the icu arm requires it
     /// (the web layer always recovers it from the signed state, so its
     /// absence is a protocol violation).
-    async fn login<S>(
+    async fn dispatch_login<S>(
         &self,
         provider: Provider,
         code: &str,
@@ -270,7 +268,7 @@ impl<F> ProviderOpsImpl<F> {
     /// the URL); `body` is the raw webhook body (no driver wire type crosses
     /// the seam). A pure queue-intake op: it drives no domain work, so it
     /// takes no facade.
-    async fn accept_event<S>(
+    async fn dispatch_accept_event<S>(
         &self,
         provider: Provider,
         body: &str,
@@ -292,12 +290,17 @@ impl<F> ProviderOpsImpl<F> {
 
     /// The provider-agnostic `sync` dispatch (ADR-0014): enqueue a `Sync`
     /// event on the user's provider queue — the single form of the batched
-    /// admin trigger ([`sync_users`](Self::sync_users)): the user's real
+    /// admin trigger ([`sync_users`](Self::dispatch_sync_users)): the user's real
     /// provider, read in-transaction, then the marker's driver's
     /// [`insert_sync`](Driver::insert_sync) — the kit's one sync-enqueue op.
     /// No gear import: gear import is an onboarding-only concern. A pure
     /// queue-intake op: it drives no domain work, so it takes no facade.
-    async fn sync<S>(&self, user_id: UserId, event_time: i64, store: &mut S) -> TbResult<()>
+    async fn dispatch_sync<S>(
+        &self,
+        user_id: UserId,
+        event_time: i64,
+        store: &mut S,
+    ) -> TbResult<()>
     where
         S: ProviderStore,
     {
@@ -321,7 +324,7 @@ impl<F> ProviderOpsImpl<F> {
     /// regardless of provider (a user with no row in either table is a
     /// `NotFound`). Returns the tbids of the users a sync was queued for —
     /// the caller's per-user wake list.
-    async fn sync_users<S>(
+    async fn dispatch_sync_users<S>(
         &self,
         session: &mut dyn Session,
         user_id: Option<UserId>,
@@ -372,7 +375,7 @@ impl<F> ProviderOpsImpl<F> {
     /// not a per-user [`ProviderLane`](crate::ProviderLane) op: the lane
     /// seam is the executor's per-user loop, and a global admin read does
     /// not fit it.
-    async fn all_stats<S>(&self, store: &mut S) -> TbResult<Vec<UserStat>>
+    async fn dispatch_all_stats<S>(&self, store: &mut S) -> TbResult<Vec<UserStat>>
     where
         S: ProviderStore,
         F: EntityFacade<S>,
@@ -397,7 +400,7 @@ impl<F> ProviderOpsImpl<F> {
     /// driver verifies the acting session is an admin). The provider is the
     /// target's real one, derived in-transaction from the provider-internal
     /// user data.
-    async fn deauthorize<S>(
+    async fn dispatch_deauthorize<S>(
         &self,
         session: &mut dyn Session,
         tbid: UserId,
@@ -416,7 +419,7 @@ impl<F> ProviderOpsImpl<F> {
     /// The provider-agnostic `delete_user` dispatch (ADR-0014): deauthorize
     /// the target (admin-only) plus delete their provider and domain rows.
     /// The provider is the target's real one, read in-transaction.
-    async fn delete_user<S>(
+    async fn dispatch_delete_user<S>(
         &self,
         session: &mut dyn Session,
         tbid: UserId,
@@ -438,7 +441,7 @@ impl<F> ProviderOpsImpl<F> {
     /// read is the ownership check). The provider is the activity id's own —
     /// parsed from its prefix (the single home for the prefix knowledge,
     /// ADR-0013), not the route.
-    async fn activity_url<S>(
+    async fn dispatch_activity_url<S>(
         &self,
         session: Box<dyn Session>,
         id: ActivityId,
@@ -461,7 +464,7 @@ impl<F> ProviderOpsImpl<F> {
     /// [`provider_of`](crate::provider_of) lookup). The one non-total op: icu
     /// gear is a private settings item with no public page, so the icu arm is
     /// the typed absence (`None`) — the route maps it to a no-op.
-    async fn gear_url<S>(
+    async fn dispatch_gear_url<S>(
         &self,
         session: Box<dyn Session>,
         id: PartId,
@@ -490,7 +493,7 @@ impl<F> ProviderOpsImpl<F> {
     /// lookup). The icu arm builds the public athlete profile page from the
     /// icu user row's athlete id. A pure data-store read: it drives no domain
     /// work, so it takes no facade.
-    async fn user_url<S>(&self, id: UserId, store: &mut S) -> TbResult<String>
+    async fn dispatch_user_url<S>(&self, id: UserId, store: &mut S) -> TbResult<String>
     where
         S: ProviderStore,
     {
@@ -555,7 +558,8 @@ where
         verifier: Option<&'a str>,
         store: &mut C,
     ) -> TbResult<(UserId, bool)> {
-        self.login(provider, code, scope, verifier, store).await
+        self.dispatch_login(provider, code, scope, verifier, store)
+            .await
     }
 
     async fn accept_event(
@@ -564,11 +568,11 @@ where
         body: &str,
         store: &mut C,
     ) -> TbResult<Vec<UserId>> {
-        self.accept_event(provider, body, store).await
+        self.dispatch_accept_event(provider, body, store).await
     }
 
     async fn sync(&self, user_id: UserId, event_time: i64, store: &mut C) -> TbResult<()> {
-        self.sync(user_id, event_time, store).await
+        self.dispatch_sync(user_id, event_time, store).await
     }
 
     async fn deauthorize(
@@ -577,7 +581,7 @@ where
         tbid: UserId,
         store: &mut C,
     ) -> TbResult<()> {
-        self.deauthorize(session, tbid, store).await
+        self.dispatch_deauthorize(session, tbid, store).await
     }
 
     async fn delete_user(
@@ -586,7 +590,7 @@ where
         tbid: UserId,
         store: &mut C,
     ) -> TbResult<()> {
-        self.delete_user(session, tbid, store).await
+        self.dispatch_delete_user(session, tbid, store).await
     }
 
     async fn activity_url(
@@ -595,7 +599,7 @@ where
         id: ActivityId,
         store: &mut C,
     ) -> TbResult<String> {
-        self.activity_url(session, id, store).await
+        self.dispatch_activity_url(session, id, store).await
     }
 
     async fn gear_url(
@@ -604,11 +608,11 @@ where
         id: PartId,
         store: &mut C,
     ) -> TbResult<Option<String>> {
-        self.gear_url(session, id, store).await
+        self.dispatch_gear_url(session, id, store).await
     }
 
     async fn user_url(&self, id: UserId, store: &mut C) -> TbResult<String> {
-        self.user_url(id, store).await
+        self.dispatch_user_url(id, store).await
     }
 
     async fn provider_of(&self, id: UserId, store: &mut C) -> TbResult<Provider> {
@@ -636,7 +640,7 @@ where
     }
 
     async fn all_stats(&self, store: &mut C) -> TbResult<Vec<UserStat>> {
-        self.all_stats(store).await
+        self.dispatch_all_stats(store).await
     }
 
     async fn sync_users(
@@ -646,7 +650,8 @@ where
         time: i64,
         store: &mut C,
     ) -> TbResult<Vec<UserId>> {
-        self.sync_users(session, user_id, time, store).await
+        self.dispatch_sync_users(session, user_id, time, store)
+            .await
     }
 }
 

@@ -1295,16 +1295,14 @@ async fn personal_write_delivers_the_personal_delivery_context() {
     );
 }
 
-// --- The loop end to end: the run-level control flow (moved from the
-// executor-seam suite) ---
+// --- The loop end to end: the run-level control flow ---
 //
-// The seam suite's loop control-flow tests drove the real loop over the real
-// pool; the loop's control flow is DB-free, so they live here: the real
+// The run-level control flow is DB-free, so these tests drive the real
 // [`LoopContext::run`] over the `FakeSource` / [`MockDomainFacade`] /
 // [`MockLane`] doubles, asserting the loop's own behavior — the reap
 // decision, the read's transaction + reply + no-frame, the idle-window
 // discipline, the cancellation of an in-flight probe. The store behavior
-// they used to stand in for is `tb_sqlx`'s.
+// the doubles stand in for is `tb_sqlx`'s.
 
 /// An idle loop — empty queue, no streams attached — reaps: `run` returns
 /// `Ok` promptly (the web layer respawns on it), not a hang and not an
@@ -1351,8 +1349,8 @@ async fn idle_loop_reclaims() {
 /// `Request::Read` travels the in-memory channel, runs in one loop-owned
 /// transaction, resolves the route's oneshot with the `ReadOutcome`, and
 /// pushes **no** stream frame (a read produces no `Summary`). The idle loop
-/// then reaps and `run` returns `Ok`. (Moved from the executor-seam suite;
-/// the canned read outcome stands in for the domain's.)
+/// then reaps and `run` returns `Ok`. The canned read outcome stands in for
+/// the domain's.
 #[tokio::test]
 async fn read_as_message_round_trip() {
     // The read's transaction, then the empty-queue probes until the reap:
@@ -1426,9 +1424,7 @@ async fn read_as_message_round_trip() {
 /// #558 §4.4, amended — #446): the idle window is the cadence at which the
 /// idle loop re-probes the queue, not a reap trigger. Well past the window
 /// the loop is still running (it has not reaped); when the stream
-/// disconnects (the receiver drops), the no-streams rule reaps it. (Moved
-/// from the executor-seam suite, where the frame-forwarding half was the
-/// registry's `send_frame` pin; the loop's half is the survival.)
+/// disconnects (the receiver drops), the no-streams rule reaps it.
 #[tokio::test]
 async fn attached_stream_keeps_the_executor_alive() {
     // A probe per idle cycle (the channel stays open, so every cycle reaches
@@ -1482,13 +1478,10 @@ async fn attached_stream_keeps_the_executor_alive() {
 /// moment it is ready — the biased select takes the request branch and
 /// **cancels** the probe (its future dropped mid-`begin`) — and the loop
 /// survives the cancellation: the read's transaction commits and its oneshot
-/// resolves, and the loop continues to reap. (Moved from the executor-seam
-/// suite's request-burst test — the loop's half of the cancellation
-/// discipline the `GET /api/user/summary` burst exercised. The Postgres
-/// half — the "there is already a transaction in progress" notice a
-/// cancelled `begin` used to fire on a pooled connection — is a real-driver
-/// property the DB-free tier cannot witness; it is reported, not pinned
-/// here.)
+/// resolves, and the loop continues to reap. The Postgres half — the "there
+/// is already a transaction in progress" notice a dangling transaction fires
+/// on a pooled connection — is a real-driver property the DB-free tier
+/// cannot witness.
 #[tokio::test]
 async fn a_read_arriving_mid_probe_begin_is_taken_and_the_loop_survives() {
     // The probe's `begin` parks forever (the in-flight window); the later
@@ -1586,12 +1579,10 @@ impl TxnSource for SlowSource {
 /// wire-level `BEGIN` is read and the transaction is dropped cleanly (never
 /// left dangling on a pooled connection inside a server-side transaction).
 ///
-/// This is the mechanism pin for the pool-poisoning fix. The old
-/// executor-seam suite pinned it symptomatically —
-/// `request_burst_does_not_fire_transaction_notice` (retired: the Postgres
-/// notice is a real-DB symptom the DB-free tier cannot witness, a
-/// symptom-level duplicate no longer pinned anywhere, #1146) — so the
-/// mechanism the notice guarded is pinned here.
+/// This is the mechanism pin for the pool-poisoning fix: the Postgres
+/// notice a dangling transaction fires is a real-DB symptom the DB-free
+/// tier cannot witness, so the mechanism the notice signalled is pinned
+/// here.
 #[tokio::test]
 async fn detached_begin_runs_the_inner_begin_to_completion_despite_cancellation() {
     let started = Arc::new(AtomicBool::new(false));

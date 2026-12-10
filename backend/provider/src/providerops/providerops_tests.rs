@@ -32,7 +32,7 @@ use crate::test_support::{
 };
 use crate::{onboard_gear, onboard_postpone, onboard_sync, onboarding_status};
 
-use super::ProviderOpsImpl;
+use super::{ProviderOps, ProviderOpsImpl};
 
 // ─── The composite store double ─────────────────────────────────────────────
 //
@@ -55,14 +55,14 @@ use super::ProviderOpsImpl;
 /// precondition), scripted per test. A user has one provider row by
 /// convention, so the cell stands for whichever driver the test resolves.
 #[derive(Default)]
-pub(crate) struct DispatchStore {
+pub(crate) struct OpsStore {
     pub(crate) strava: MockStore<StravaSpec>,
     pub(crate) icu: MockStore<IcuSpec>,
     pub(crate) status: Mutex<OnboardingStatus>,
 }
 
 #[async_trait::async_trait]
-impl Store<StravaSpec> for DispatchStore {
+impl Store<StravaSpec> for OpsStore {
     async fn user_get_all(&mut self) -> TbResult<Vec<StravaUser>> {
         self.strava.user_get_all().await
     }
@@ -126,7 +126,7 @@ impl Store<StravaSpec> for DispatchStore {
 }
 
 #[async_trait::async_trait]
-impl Store<IcuSpec> for DispatchStore {
+impl Store<IcuSpec> for OpsStore {
     async fn user_get_all(&mut self) -> TbResult<Vec<IcuUser>> {
         self.icu.user_get_all().await
     }
@@ -231,7 +231,7 @@ fn icu_event_json_no_activity(athlete: &str, typ: &str, timestamp: &str) -> Stri
 #[tokio::test]
 async fn accept_event_strava_queues_an_activity_event() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let user = strava_user(UserId::from(7), 42, true);
     store
         .strava
@@ -244,7 +244,7 @@ async fn accept_event_strava_queues_an_activity_event() -> TbResult<()> {
         Ok(())
     });
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let queued = ops
         .accept_event(Provider::Strava, &strava_activity_body(42), &mut store)
         .await?;
@@ -266,7 +266,7 @@ async fn accept_event_strava_queues_an_activity_event() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_strava_athlete_deauth_disables_the_user() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let user = strava_user(UserId::from(7), 42, true);
     let lookup = user.clone();
     store
@@ -278,7 +278,7 @@ async fn accept_event_strava_athlete_deauth_disables_the_user() -> TbResult<()> 
         .expect_user_disable()
         .returning(|_owner| Ok(()));
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let queued = ops
         .accept_event(Provider::Strava, &strava_deauth_body(42), &mut store)
         .await?;
@@ -292,13 +292,13 @@ async fn accept_event_strava_athlete_deauth_disables_the_user() -> TbResult<()> 
 #[tokio::test]
 async fn accept_event_strava_unknown_owner_is_rejected() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     store
         .strava
         .expect_user_get_by_provider_id()
         .returning(|_id| Ok(None));
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let err = ops
         .accept_event(Provider::Strava, &strava_activity_body(42), &mut store)
         .await
@@ -312,9 +312,9 @@ async fn accept_event_strava_unknown_owner_is_rejected() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_strava_malformed_body_is_rejected() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let err = ops
         .accept_event(Provider::Strava, "not a json body", &mut store)
         .await
@@ -331,7 +331,7 @@ async fn accept_event_strava_malformed_body_is_rejected() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_icu_queues_subscribed_events_only() -> TbResult<()> {
     let secret = icu_webhook_secret();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let user = icu_user(UserId::from(9), "a1", true);
     store
         .icu
@@ -365,7 +365,7 @@ async fn accept_event_icu_queues_subscribed_events_only() -> TbResult<()> {
             )
         ),
     );
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     // Only the subscribed event was queued (the other type is not subscribed).
@@ -383,7 +383,7 @@ async fn accept_event_icu_queues_subscribed_events_only() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_icu_rejects_a_bad_secret() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let body = icu_body(
         "a-different-secret",
         &icu_event_json(
@@ -394,7 +394,7 @@ async fn accept_event_icu_rejects_a_bad_secret() -> TbResult<()> {
         ),
     );
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let err = ops
         .accept_event(Provider::Icu, &body, &mut store)
         .await
@@ -408,9 +408,9 @@ async fn accept_event_icu_rejects_a_bad_secret() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_icu_malformed_body_is_rejected() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let err = ops
         .accept_event(Provider::Icu, "not a json body", &mut store)
         .await
@@ -424,13 +424,13 @@ async fn accept_event_icu_malformed_body_is_rejected() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_icu_rejects_an_invalid_timestamp() -> TbResult<()> {
     let secret = icu_webhook_secret();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let body = icu_body(
         &secret,
         &icu_event_json("a1", "ACTIVITY_UPLOADED", "act-1", "not-a-timestamp"),
     );
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let err = ops
         .accept_event(Provider::Icu, &body, &mut store)
         .await
@@ -446,13 +446,13 @@ async fn accept_event_icu_rejects_an_invalid_timestamp() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_icu_test_delivery_is_accepted_and_queues_nothing() -> TbResult<()> {
     let secret = icu_webhook_secret();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let body = icu_body(
         &secret,
         &icu_event_json_no_activity("a1", "TEST", "2024-12-06T06:40:47.011+00:00"),
     );
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     assert!(
@@ -468,7 +468,7 @@ async fn accept_event_icu_test_delivery_is_accepted_and_queues_nothing() -> TbRe
 #[tokio::test]
 async fn accept_event_icu_queues_a_deleted_event() -> TbResult<()> {
     let secret = icu_webhook_secret();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let user = icu_user(UserId::from(9), "a1", true);
     store
         .icu
@@ -493,7 +493,7 @@ async fn accept_event_icu_queues_a_deleted_event() -> TbResult<()> {
             "2024-12-06T06:40:47.011+00:00",
         ),
     );
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     // The deleted event is subscribed and queued (the wake list).
@@ -513,7 +513,7 @@ async fn accept_event_icu_queues_a_deleted_event() -> TbResult<()> {
 #[tokio::test]
 async fn accept_event_icu_non_subscribed_event_is_skipped() -> TbResult<()> {
     let secret = icu_webhook_secret();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let body = icu_body(
         &secret,
         &icu_event_json(
@@ -524,7 +524,7 @@ async fn accept_event_icu_non_subscribed_event_is_skipped() -> TbResult<()> {
         ),
     );
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     assert!(
@@ -548,7 +548,7 @@ async fn deauthorize_strava_disables_the_user() -> TbResult<()> {
     // real refresh, which needs Strava credentials the test runner doesn't
     // have).
     seed_token_cache(UserId::from(7), StravaId::from(42), "test-access-token");
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The `provider_of` lookup and the driver's deauth read resolve the
     // Strava row.
     let strava = strava_user(UserId::from(7), 42, true);
@@ -565,7 +565,7 @@ async fn deauthorize_strava_disables_the_user() -> TbResult<()> {
         .returning(|_owner| Ok(()));
 
     let mut session = mock_session_admin(UserId::from(1));
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     ops.deauthorize(&mut session, UserId::from(7), &mut store)
         .await?;
 
@@ -587,7 +587,7 @@ async fn delete_user_strava_deletes_the_user() -> TbResult<()> {
     // As the deauth test: the delete's deauthorization half revokes the
     // token (the warm cache entry; in test mode the revocation is recorded).
     seed_token_cache(UserId::from(7), StravaId::from(42), "test-access-token");
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let mut facade = MockEntityFacade::new();
     // The domain delete is the entity-op facade's work (ADR-0012).
     facade.expect_delete_user().returning(|_, _| Ok(()));
@@ -624,7 +624,7 @@ async fn delete_user_strava_deletes_the_user() -> TbResult<()> {
 /// `todo!()`-panic for icu users.
 #[tokio::test]
 async fn deauthorize_icu_disables_the_user() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The provider lookup: no Strava row, an icu row → the icu arm.
     store
         .strava
@@ -639,7 +639,7 @@ async fn deauthorize_icu_disables_the_user() -> TbResult<()> {
     store.icu.expect_user_disable().returning(|_owner| Ok(()));
 
     let mut session = mock_session_admin(UserId::from(1));
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     ops.deauthorize(&mut session, UserId::from(9), &mut store)
         .await?;
     Ok(())
@@ -650,7 +650,7 @@ async fn deauthorize_icu_disables_the_user() -> TbResult<()> {
 /// `todo!()`-panic for icu users.
 #[tokio::test]
 async fn delete_user_icu_deletes_the_user() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let mut facade = MockEntityFacade::new();
     // The domain delete is the entity-op facade's work (ADR-0012).
     facade.expect_delete_user().returning(|_, _| Ok(()));
@@ -683,7 +683,7 @@ async fn delete_user_icu_deletes_the_user() -> TbResult<()> {
 #[tokio::test]
 async fn login_strava_rejects_an_insufficient_scope() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let facade = MockEntityFacade::new();
 
     let ops = ProviderOpsImpl::new(facade);
@@ -700,7 +700,7 @@ async fn login_strava_rejects_an_insufficient_scope() -> TbResult<()> {
 #[tokio::test]
 async fn login_icu_rejects_an_insufficient_scope() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let facade = MockEntityFacade::new();
 
     let ops = ProviderOpsImpl::new(facade);
@@ -723,7 +723,7 @@ async fn login_icu_rejects_an_insufficient_scope() -> TbResult<()> {
 /// from the signed state, so its absence is a protocol violation.
 #[tokio::test]
 async fn login_icu_rejects_a_missing_code_verifier() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let facade = MockEntityFacade::new();
 
     let ops = ProviderOpsImpl::new(facade);
@@ -745,7 +745,7 @@ async fn login_icu_rejects_a_missing_code_verifier() -> TbResult<()> {
 /// checked first).
 #[tokio::test]
 async fn provider_of_strava_when_a_strava_row_exists() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let strava = strava_user(UserId::from(7), 42, true);
     store
         .strava
@@ -760,7 +760,7 @@ async fn provider_of_strava_when_a_strava_row_exists() -> TbResult<()> {
 /// No Strava row but an icu row → the provider is icu.
 #[tokio::test]
 async fn provider_of_icu_when_only_an_icu_row_exists() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     store
         .strava
         .expect_user_get_by_tbid()
@@ -779,7 +779,7 @@ async fn provider_of_icu_when_only_an_icu_row_exists() -> TbResult<()> {
 /// No row in either table → a `NotFound` (the caller propagates it).
 #[tokio::test]
 async fn provider_of_not_found_when_no_row_exists() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     store
         .strava
         .expect_user_get_by_tbid()
@@ -807,7 +807,7 @@ async fn provider_of_not_found_when_no_row_exists() -> TbResult<()> {
 /// builds the Strava gear URL.
 #[tokio::test]
 async fn gear_url_strava_owner_builds_the_strava_url() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let mut facade = MockEntityFacade::new();
     // The part read (the ownership check) returns the sourced part; the
     // owner's provider lookup finds the Strava row.
@@ -845,7 +845,7 @@ async fn gear_url_strava_owner_builds_the_strava_url() -> TbResult<()> {
 /// (`None`): icu gear is a private settings item with no public page.
 #[tokio::test]
 async fn gear_url_icu_owner_is_the_typed_absence() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let mut facade = MockEntityFacade::new();
     let part = part(
         PartId::from(7),
@@ -887,7 +887,7 @@ async fn gear_url_icu_owner_is_the_typed_absence() -> TbResult<()> {
 /// route maps a failed op to home (`/`).
 #[tokio::test]
 async fn gear_url_propagates_a_failed_part_read() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let mut facade = MockEntityFacade::new();
     facade
         .expect_part()
@@ -916,7 +916,7 @@ async fn gear_url_propagates_a_failed_part_read() -> TbResult<()> {
 /// A Strava target takes the Strava arm — the public athlete profile URL.
 #[tokio::test]
 async fn user_url_strava_target_builds_the_strava_url() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     let strava = strava_user(UserId::from(3), 42, true);
     // The user row is read twice: the `provider_of` lookup, then the driver's
     // `strava_url` (the athlete id for the public profile URL).
@@ -926,7 +926,7 @@ async fn user_url_strava_target_builds_the_strava_url() -> TbResult<()> {
         .times(2)
         .returning(move |_| Ok(strava.clone()));
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let url = ops.user_url(UserId::from(3), &mut store).await?;
     assert_eq!(url, "https://strava.com/athletes/42");
     Ok(())
@@ -936,7 +936,7 @@ async fn user_url_strava_target_builds_the_strava_url() -> TbResult<()> {
 /// from the athlete id in the icu user row.
 #[tokio::test]
 async fn user_url_icu_target_builds_the_icu_url() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The target's provider lookup: no Strava row, an icu row → icu.
     store
         .strava
@@ -952,7 +952,7 @@ async fn user_url_icu_target_builds_the_icu_url() -> TbResult<()> {
         .times(2)
         .returning(move |_| Ok(icu.clone()));
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let url = ops.user_url(UserId::from(3), &mut store).await?;
     assert_eq!(url, "https://intervals.icu/athletes/a1");
     Ok(())
@@ -970,8 +970,8 @@ async fn user_url_icu_target_builds_the_icu_url() -> TbResult<()> {
 #[tokio::test]
 async fn sync_users_queues_icu_users() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
-    let mut facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let mut store = OpsStore::default();
+    let mut facade: MockEntityFacade<OpsStore> = MockEntityFacade::new();
     // The icu HTTP seam in test mode: the gear list is non-empty, so a gear
     // import WOULD call the gear store — the re-trigger must not.
     begin_test();
@@ -1040,7 +1040,7 @@ async fn sync_users_queues_icu_users() -> TbResult<()> {
 #[tokio::test]
 async fn sync_users_queues_strava_users() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The all-users Strava read; no icu users.
     store
         .strava
@@ -1060,7 +1060,7 @@ async fn sync_users_queues_strava_users() -> TbResult<()> {
         Ok(())
     });
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
     let queued = ops
         .sync_users(&mut session, None, 1_700_000_000, &mut store)
@@ -1078,7 +1078,7 @@ async fn sync_users_queues_strava_users() -> TbResult<()> {
 #[tokio::test]
 async fn sync_users_skips_disabled() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // A disabled Strava user and a disabled icu user.
     store
         .strava
@@ -1089,7 +1089,7 @@ async fn sync_users_skips_disabled() -> TbResult<()> {
         .expect_user_get_all()
         .returning(|| Ok(vec![icu_user(UserId::from(9), "a1", false)]));
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
     let queued = ops
         .sync_users(&mut session, None, 1_700_000_000, &mut store)
@@ -1104,7 +1104,7 @@ async fn sync_users_skips_disabled() -> TbResult<()> {
 #[tokio::test]
 async fn sync_users_single_strava() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The provider lookup, the lane read, and the `insert_sync`'s read all
     // resolve the Strava user.
     let strava = strava_user(UserId::from(7), 42, true);
@@ -1119,7 +1119,7 @@ async fn sync_users_single_strava() -> TbResult<()> {
         Ok(())
     });
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
     let queued = ops
         .sync_users(
@@ -1143,7 +1143,7 @@ async fn sync_users_single_strava() -> TbResult<()> {
 /// `NotFound` (the `provider_of` lookup).
 #[tokio::test]
 async fn sync_users_unknown_user() {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     store
         .strava
         .expect_user_get_by_tbid()
@@ -1153,7 +1153,7 @@ async fn sync_users_unknown_user() {
         .expect_user_get_by_tbid()
         .returning(|_| Err(Error::NotFound("no icu user".into())));
 
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
     let res = ops
         .sync_users(
@@ -1170,8 +1170,8 @@ async fn sync_users_unknown_user() {
 /// store work.
 #[tokio::test]
 async fn sync_users_forbidden_for_non_admin() {
-    let mut store = DispatchStore::default();
-    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let mut store = OpsStore::default();
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     let mut session = crate::facade::mock_session(UserId::from(1));
 
     let res = ops
@@ -1194,8 +1194,8 @@ async fn sync_users_forbidden_for_non_admin() {
 #[tokio::test]
 async fn all_stats_lists_users_of_both_providers() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
-    let mut facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let mut store = OpsStore::default();
+    let mut facade: MockEntityFacade<OpsStore> = MockEntityFacade::new();
     // The all-user reads: one Strava user, one icu user.
     store
         .strava
@@ -1257,8 +1257,8 @@ async fn all_stats_lists_users_of_both_providers() -> TbResult<()> {
 #[tokio::test]
 async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
-    let mut facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let mut store = OpsStore::default();
+    let mut facade: MockEntityFacade<OpsStore> = MockEntityFacade::new();
     // A disabled Strava user; no icu users.
     store
         .strava
@@ -1327,8 +1327,8 @@ async fn onboard_gear_imports_and_reports_the_parts() -> TbResult<()> {
         "/gear/b-seam",
         &crate::strava::test_support::gear_json("b-seam", Some(0)),
     );
-    let mut store = DispatchStore::default();
-    let mut facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let mut store = OpsStore::default();
+    let mut facade: MockEntityFacade<OpsStore> = MockEntityFacade::new();
     // The provider resolution reads the Strava user row.
     store
         .strava
@@ -1394,8 +1394,8 @@ async fn onboard_gear_resolves_the_icu_provider() -> TbResult<()> {
         "/athlete/a1/gear",
         &format!("[{}]", gear_json("g1", "Bike")),
     );
-    let mut store = DispatchStore::default();
-    let mut facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let mut store = OpsStore::default();
+    let mut facade: MockEntityFacade<OpsStore> = MockEntityFacade::new();
     // No Strava row → the `provider_of` lookup resolves icu; the icu import's
     // athlete-id read resolves the same row.
     store
@@ -1445,14 +1445,14 @@ async fn onboard_gear_resolves_the_icu_provider() -> TbResult<()> {
 #[tokio::test]
 async fn onboard_gear_rejects_when_not_pending() {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The preamble's provider resolution reads the Strava row; the guard
     // fires before any facade work (no facade expectations to set).
     store
         .strava
         .expect_user_get_by_tbid()
         .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
-    let facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let facade: MockEntityFacade<OpsStore> = MockEntityFacade::new();
     for status in [
         OnboardingStatus::Completed,
         OnboardingStatus::InitialSyncPostponed,
@@ -1479,7 +1479,7 @@ async fn onboard_gear_rejects_when_not_pending() {
 #[tokio::test]
 async fn onboard_sync_queues_and_completes() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The provider resolution and the kit op's owner lookup read the same row.
     let strava = strava_user(UserId::from(7), 42, true);
     store
@@ -1513,7 +1513,7 @@ async fn onboard_sync_queues_and_completes() -> TbResult<()> {
 #[tokio::test]
 async fn onboard_sync_from_postponed_completes() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     *store.status.lock().unwrap() = OnboardingStatus::InitialSyncPostponed;
     let strava = strava_user(UserId::from(7), 42, true);
     store
@@ -1544,7 +1544,7 @@ async fn onboard_sync_from_postponed_completes() -> TbResult<()> {
 #[tokio::test]
 async fn onboard_sync_rejects_when_completed() {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     *store.status.lock().unwrap() = OnboardingStatus::Completed;
     // The preamble's provider resolution reads the Strava row.
     store
@@ -1571,7 +1571,7 @@ async fn onboard_sync_rejects_when_completed() {
 #[tokio::test]
 async fn onboard_postpone_transitions_to_postponed() -> TbResult<()> {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The preamble's provider resolution reads the Strava row.
     store
         .strava
@@ -1592,7 +1592,7 @@ async fn onboard_postpone_transitions_to_postponed() -> TbResult<()> {
 #[tokio::test]
 async fn onboard_postpone_rejects_when_not_pending() {
     init_test_config_once();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The preamble's provider resolution reads the Strava row.
     store
         .strava
@@ -1634,14 +1634,14 @@ async fn onboard_gear_declines_when_provider_disabled() {
     // dies with the test thread either way (the suite's per-thread isolation).
     crate::config::test_set_enabled(Some(vec![Provider::Icu]));
     begin_test();
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The guard passes (pending); the provider resolution reads the Strava
     // row; the freeze declines before the driver runs.
     store
         .strava
         .expect_user_get_by_tbid()
         .returning(|_| Ok(strava_user(UserId::from(7), 42, true)));
-    let facade: MockEntityFacade<DispatchStore> = MockEntityFacade::new();
+    let facade: MockEntityFacade<OpsStore> = MockEntityFacade::new();
     let res = onboard_gear(UserId::from(7), &facade, &mut store).await;
     crate::config::test_set_enabled(None);
     assert!(
@@ -1670,7 +1670,7 @@ async fn onboard_gear_declines_when_provider_disabled() {
 async fn onboard_sync_declines_when_provider_disabled() {
     init_test_config_once();
     crate::config::test_set_enabled(Some(vec![Provider::Icu]));
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     store
         .strava
         .expect_user_get_by_tbid()
@@ -1700,7 +1700,7 @@ async fn onboard_postpone_declines_when_provider_disabled() {
     // Strava is disabled on this thread: only icu is enabled. The override
     // dies with the test thread either way (the suite's per-thread isolation).
     crate::config::test_set_enabled(Some(vec![Provider::Icu]));
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     // The preamble's provider resolution reads the Strava row; the freeze
     // declines before the guard and the transition.
     store
@@ -1728,7 +1728,7 @@ async fn onboard_postpone_declines_when_provider_disabled() {
 /// to pin that the read passes the stored value through).
 #[tokio::test]
 async fn onboarding_status_reads_through_the_resolved_driver() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     *store.status.lock().unwrap() = OnboardingStatus::InitialSyncPostponed;
     store
         .strava
@@ -1745,7 +1745,7 @@ async fn onboarding_status_reads_through_the_resolved_driver() -> TbResult<()> {
 /// `provider_of` resolution), reading the icu driver's status row.
 #[tokio::test]
 async fn onboarding_status_falls_through_to_the_icu_driver() -> TbResult<()> {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     *store.status.lock().unwrap() = OnboardingStatus::Completed;
     store
         .strava
@@ -1767,7 +1767,7 @@ async fn onboarding_status_falls_through_to_the_icu_driver() -> TbResult<()> {
 /// failure names the absence.
 #[tokio::test]
 async fn onboarding_status_surfaces_a_missing_driver_row() {
-    let mut store = DispatchStore::default();
+    let mut store = OpsStore::default();
     store
         .strava
         .expect_user_get_by_tbid()

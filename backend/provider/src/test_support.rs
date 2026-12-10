@@ -211,12 +211,10 @@ mod tests {
     use super::{begin_test, pop_test_canned, queue, requests};
     use crate::facade::Error;
 
-    /// The hermeticity guard (the executor-seam suite's
-    /// `canned_scripts_do_not_leak_across_tests`, migrated here when the
-    /// seam suite's canned scripts moved out): a canned script never leaks
-    /// into the next test — the per-test scope opener ([`begin_test`])
-    /// resets the thread-local map, so a URI the new test never scripted
-    /// yields the unexpected-request error, not the previous test's body.
+    /// The hermeticity guard: a canned script never leaks into the next
+    /// test — the per-test scope opener ([`begin_test`]) resets the
+    /// thread-local map, so a URI the new test never scripted yields the
+    /// unexpected-request error, not the previous test's body.
     #[test]
     fn canned_scripts_do_not_leak_across_tests() {
         begin_test();

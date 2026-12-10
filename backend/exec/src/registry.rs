@@ -393,8 +393,8 @@ where
     // ride the domain facade (no store bound), and the `all_stats` and
     // `sync_users` ops ride the [`ProviderOps`] seam (whose concrete impl
     // carries the provider-agnostic [`ProviderStore`] bound, the single home
-    // for the "all provider stores" bound) — this impl carries the
-    // `ProviderStore + Txn` bound.
+    // for the "all provider stores" bound) — so this impl
+    // carries the `ProviderStore + Txn` bound.
     S: TxnSource + Clone + 'static,
     S::Conn: ProviderStore + Txn,
     P: ProviderLane<Store = S::Conn> + Clone + Send + Sync + 'static,
@@ -521,7 +521,8 @@ where
 /// [`ProviderOps`] seam (the concrete impl lives in the provider layer itself
 /// — it runs the dispatch bodies as private methods, and forwards
 /// `provider_of` and the onboarding ops to their modules' functions), and
-/// commits. No provider dispatch and no driver naming in this crate. The registry owns the store
+/// commits. No provider
+/// dispatch and no driver naming in this crate. The registry owns the store
 /// (the transaction boundary, ADR-0012); the ops seam carries the store bound
 /// (the `DomainFacade` precedent: the trait is provider-agnostic, the
 /// concrete bound rides on the impl).
