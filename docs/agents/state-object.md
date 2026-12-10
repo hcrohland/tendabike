@@ -7,8 +7,8 @@ How the Tendabike client holds shared state: Svelte 5 state objects in `.svelte.
 Pick by what the value is:
 
 1. **Collection keyed by id** — the `mapableState` factory (`frontend/src/lib/mapable.svelte.ts`): a `$state` record of entities by id with `setMap`/`updateMap`/`deleteItem` attached. Reference: `part.ts`.
-2. **Object, always defined** — `export const x = $state({...})` in `x.svelte.ts`; writes are property mutation. Reference: `message.svelte.ts`; `utils.ts` re-exports the state.
-3. **Object, nullable or replaced wholesale** — a module-private `let x = $state(...)` in `x.svelte.ts`, exposed through `getX()`/`setX()`; the entity module re-exports the accessors. Reference: `user.svelte.ts`; `user.ts` re-exports the accessors.
+2. **Object, always defined** — `export const x = $state({...})` in `x.svelte.ts`; writes are property mutation.
+3. **Object, nullable or replaced wholesale** — a module-private `let x = $state(...)` in `x.svelte.ts`, exposed through `getX()`/`setX()`. Reference: `user.svelte.ts`.
 
 **Not a state object: `types` is a plain `Map` carrying configuration** — the type vocabulary, fetched once at startup by `getTypes()` and never mutated in-session. It is deliberately non-reactive and belongs to none of the three shapes (ADR-0004).
 
@@ -17,7 +17,6 @@ Pick by what the value is:
 ## Mechanics
 
 - **The `.svelte.ts` suffix is the contract**: only `.svelte.ts`/`.svelte.js` files are compiled by Svelte, so `$state` only works there. Import without the `.ts` stub: `import { ... } from "./user.svelte"` resolves to `user.svelte.ts`.
-- **The entity module re-exports** (`user.ts`: `export { getUser, setUser };`) so readers keep one import source per entity.
 - **Reader sites** — read the value where it is exposed, keeping each site's null style (`?.` / `!` / gate) on every property read (no narrowing across calls in the accessor shape):
   - state object: `x`, `x.prop`.
   - accessor shape: `getUser()`, `getUser()?.id`, `getUser()!.id`.
