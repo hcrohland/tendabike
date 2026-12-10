@@ -48,7 +48,7 @@ use crate::facade::{
     ServiceId, Session, Shop, ShopId, SubscriptionId, Summary, TbResult, Usage, UsageId, User,
     UserId, UserState, WriteOutcome, mock_session, mock_session_with_shop, sample_purchase_date,
 };
-use tb_provider::{OnboardingStatus, Probe, ProviderLane, ProviderSpec, Store};
+use tb_provider::{Probe, ProviderLane};
 use time::OffsetDateTime;
 use tokio::sync::{broadcast, oneshot};
 use uuid::Uuid;
@@ -123,82 +123,6 @@ impl Clone for MockLane {
 impl Clone for MockDomainFacade<MockConn> {
     fn clone(&self) -> Self {
         Self::new()
-    }
-}
-
-// --- The provider store markers the `DomainService` direct ops carry ---
-//
-// The registry's `DomainService` impl bounds the connection on
-// `ProviderStore + Txn` (the "all provider stores" supertrait — the bound
-// the batched admin ops ride). The registry's DB-free direct-op pins drive
-// those forwards over `MockConn`: the forwards hand the connection to the
-// mocked ops seam and the domain facade, never to the provider store, so
-// every marker method is an unscriptable stub — a call is a test bug (the
-// store's behavior is `tb_sqlx`'s, verified against real Postgres). The
-// impl is generic over the marker (the crate never names a provider's
-// marker — ADR-0014): it satisfies the supertrait's blanket impl for every
-// marker at once.
-
-#[async_trait::async_trait]
-impl<P: ProviderSpec> Store<P> for MockConn {
-    async fn user_get_all(&mut self) -> TbResult<Vec<P::User>> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_get_by_tbid(&mut self, _id: UserId) -> TbResult<P::User> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_get_by_provider_id(&mut self, _id: &P::Owner) -> TbResult<Option<P::User>> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_create(&mut self, _user: P::User) -> TbResult<P::User> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_update_token(
-        &mut self,
-        _owner: P::Owner,
-        _token: Option<String>,
-    ) -> TbResult<P::User> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_delete(&mut self, _user: UserId) -> TbResult<usize> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_disable(&mut self, _owner: P::Owner) -> TbResult<()> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_event_count(&mut self, _owner: &P::Owner) -> TbResult<i64> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_get_onboarding_status(&mut self, _user: UserId) -> TbResult<OnboardingStatus> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn user_set_onboarding_status(
-        &mut self,
-        _user: UserId,
-        _status: OnboardingStatus,
-    ) -> TbResult<()> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn event_get_next(&mut self, _owner: P::Owner) -> TbResult<Option<P::Event>> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn event_get_later(&mut self, _key: P::Key, _owner: P::Owner) -> TbResult<Vec<P::Event>> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn event_delete_batch(&mut self, _values: Vec<Option<i32>>) -> TbResult<()> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn event_delete(&mut self, _event_id: Option<i32>) -> TbResult<()> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn event_set_time(&mut self, _event_id: Option<i32>, _time: i64) -> TbResult<()> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    async fn event_create(&mut self, _e: P::Event) -> TbResult<()> {
-        panic!("the direct-op forwards never reach the provider store")
-    }
-    fn limited_until(&self) -> Option<i64> {
-        panic!("the direct-op forwards never reach the provider store")
     }
 }
 

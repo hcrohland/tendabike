@@ -37,8 +37,6 @@ async fn my_test() -> TbResult<()> {
 }
 ```
 
-- The thread-local kit is the one canned seam: the process-wide global that once served the `tb_sqlx` executor-seam suite's spawned-thread session is retired (#1150, [ADR-0023](../../../docs/adr/0023-the-db-test-tier-proves-only-what-mocks-cannot.md)) — the seam suite scripts no canned responses, and the hermeticity guard (a script cannot leak across tests; the per-test scope opener clears the map) is pinned in the kit's own suite (`test_support.rs`).
-
 **Gotchas:** `refresh_token().map(|t| t.secret())` borrows a local — use `.map(|t| t.secret().to_string())`. Test fn names must not shadow module functions under test. `42.into().method(...)` is ambiguous — use `StravaId::from(42)`.
 
 ## ICU driver

@@ -26,7 +26,7 @@ cargo test -q -p tb_sqlx --test store_seam -- --ignored
 
 ## The executor-seam integration suite (`tests/executor_seam.rs`)
 
-The tier contract ([ADR-0023](../../../docs/adr/0023-the-db-test-tier-proves-only-what-mocks-cannot.md)): `executor_seam.rs` owns **only what a mocked `TxnSource` cannot prove** — the transaction semantics, the SQL effects, and the canary (8 tests). It drives the real executor stack — the `Registry` and `LoopContext` over the real `DbPool` (`TxnSource`/`Txn` implemented on the live `SqlxConn`) — against real Postgres, asserting the fact on the live adapter. Everything mockable moved to the DB-free tier (#1149): the direct ops' behaviour to `tb_provider`'s providerops suite, the registry's delivery path to `tb_exec`'s registry suite (`MockProviderOps`), and the loop's control flow to `tb_exec`'s executor suite (`MockDomainFacade`, `FakeSource`, `MockLane`).
+The tier contract ([ADR-0023](../../../docs/adr/0023-the-db-test-tier-proves-only-what-mocks-cannot.md)): `executor_seam.rs` owns **only what a mocked `TxnSource` cannot prove** — the transaction semantics, the SQL effects, and the canary (8 tests). It drives the real executor stack — the `Registry` and `LoopContext` over the real `DbPool` (`TxnSource`/`Txn` implemented on the live `SqlxConn`) — against real Postgres, asserting the fact on the live adapter.
 
 The survivors, by kind:
 

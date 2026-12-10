@@ -53,7 +53,6 @@ use tb_provider::Provider;
 use tb_provider::ProviderLane;
 use tb_provider::ProviderOps;
 use tb_provider::ProviderService;
-use tb_provider::ProviderStore;
 
 use crate::domain::DomainService;
 use crate::facade::{
@@ -385,18 +384,16 @@ where
 #[async_trait::async_trait]
 impl<S, P, D> DomainService for Registry<S, P, D>
 where
-    // The generic channel ops (`read`/`write`/`subscribe`) ride the executor
-    // and need only `Txn` (their domain work rides the facade and the lane).
-    // The four provider-neutral direct ops (`all_stats`, `rescan`,
-    // `subscribe_shop`, `trigger_processing`, ADR-0014) own their own
-    // transactions — the rescan's `rescan_all` and the shop-ownership check
-    // ride the domain facade (no store bound), and the `all_stats` and
-    // `sync_users` ops ride the [`ProviderOps`] seam (whose concrete impl
-    // carries the provider-agnostic [`ProviderStore`] bound, the single home
-    // for the "all provider stores" bound) — so this impl
-    // carries the `ProviderStore + Txn` bound.
+    // The generic channel ops (`read`/`write`/`subscribe`) ride the
+    // executor, and the four provider-neutral direct ops (`all_stats`,
+    // `rescan`, `subscribe_shop`, `trigger_processing`, ADR-0014) own
+    // their own transactions — the rescan's `rescan_all` and the
+    // shop-ownership check ride the domain facade, and the `all_stats`
+    // and `sync_users` ops ride the [`ProviderOps`] seam. The seam
+    // trait carries no store bound (the `DomainFacade` precedent): the
+    // concrete bound rides on the provider layer's impl, so this impl
+    // names no store shape.
     S: TxnSource + Clone + 'static,
-    S::Conn: ProviderStore + Txn,
     P: ProviderLane<Store = S::Conn> + Clone + Send + Sync + 'static,
     D: DomainFacade<S::Conn> + Clone + Send + Sync + 'static,
 {
