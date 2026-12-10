@@ -21,9 +21,9 @@
 //! The provider-agnostic provider service (ADR-0014): the direct ops a
 //! presentation layer drives the provider's user lifecycle, the rider's
 //! onboarding, and redirect URLs through. The executor's `Registry` implements
-//! it as a thin forward — each op opens the transaction, hands the connection to
-//! the provider layer's dispatch free function (the single `match provider`), and
-//! commits.
+//! it as a thin forward — each op opens the transaction, hands the connection
+//! to the provider layer's direct ops through the [`ProviderOps`](crate::ProviderOps)
+//! seam (the single `match provider` lives in the ops impl), and commits.
 //!
 //! The in-transaction ops. The target-keyed ops (`sync`, `deauthorize`,
 //! `delete_user`, `gear_url`, `user_url`) dispatch on the target's real
@@ -62,17 +62,17 @@ use crate::facade::{ActivityId, PartId, Session, Summary, TbResult, UserId};
 /// provider parsed from the activity id's prefix. The onboarding ops
 /// (`onboard_gear`, `onboard_sync`, `onboard_postpone`, `onboarding_status`,
 /// spec #1131) act on the session's rider. The executor's `Registry`
-/// implements it as a thin forward (each op opens the transaction, calls the
-/// provider layer's dispatch free function, and commits — no provider
-/// dispatch in the executor crate).
+/// implements it as a thin forward (each op opens the transaction, forwards
+/// through the provider layer's [`ProviderOps`](crate::ProviderOps) seam,
+/// and commits — no provider dispatch in the executor crate).
 ///
 /// The trait carries no `Store<…>` bound (the `DomainFacade` precedent): the
 /// seam is provider-agnostic, and the concrete bound rides on the impl.
 #[cfg_attr(feature = "test-support", mockall::automock)]
 #[async_trait::async_trait]
 pub trait ProviderService: Send + Sync {
-    /// The login (ADR-0014): one transaction — the provider layer's dispatch
-    /// does the provider's login work (the scope check, the token exchange,
+    /// The login (ADR-0014): one transaction — the provider layer's ops do
+    /// the provider's login work (the scope check, the token exchange,
     /// the athlete wire-shape parsing, and the upsert), returning the
     /// identity and the admin flag. The provider is the route's (it knows it
     /// from the URL); `code`, `scope`, and `verifier` are the opaque callback
@@ -87,7 +87,7 @@ pub trait ProviderService: Send + Sync {
     ) -> TbResult<(UserId, bool)>;
 
     /// The webhook intake (ADR-0014): one transaction — the provider
-    /// layer's dispatch does the provider's intake work (the envelope parse,
+    /// layer's ops do the provider's intake work (the envelope parse,
     /// the secret verification, the event filtering, the timestamp parse, and
     /// the queue insert), then the registry wakes each queued user
     /// (fire-and-forget). `body` is the raw webhook body — no driver wire
@@ -95,8 +95,8 @@ pub trait ProviderService: Send + Sync {
     async fn accept_event(&self, provider: Provider, body: &str) -> TbResult<()>;
 
     /// The per-user sync (ADR-0014): enqueue a `Sync` event on the user's
-    /// provider queue. One transaction — the provider layer's dispatch reads
-    /// the user's real provider in-transaction and enqueues the event (the
+    /// provider queue. One transaction — the provider layer's ops read
+    /// the user's real provider in-transaction and enqueue the event (the
     /// Strava `strava_events` row, the icu onboarding cutover), then commits.
     async fn sync(
         &self,
@@ -106,14 +106,14 @@ pub trait ProviderService: Send + Sync {
     ) -> TbResult<()>;
 
     /// The deauthorization (ADR-0014): one transaction — the provider layer's
-    /// dispatch resolves the target's real provider in-transaction, then
-    /// builds their session and deauthorizes (admin-only — the driver
+    /// ops resolve the target's real provider in-transaction, then
+    /// build their session and deauthorize (admin-only — the driver
     /// verifies the acting session is an admin).
     async fn deauthorize(&self, session: Box<dyn Session>, tbid: UserId) -> TbResult<()>;
 
     /// The user delete (ADR-0014): one transaction — the provider layer's
-    /// dispatch resolves the target's real provider in-transaction, then
-    /// builds their session and deletes (the deauthorization plus the row
+    /// ops resolve the target's real provider in-transaction, then
+    /// build their session and delete (the deauthorization plus the row
     /// deletions).
     async fn delete_user(&self, session: Box<dyn Session>, tbid: UserId) -> TbResult<()>;
 

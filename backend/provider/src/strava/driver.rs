@@ -2,7 +2,7 @@
 //! [`Provider`](crate::driver::Provider) impl for Strava — a thin forward of
 //! the driver's free functions onto the shared skeleton. The free functions
 //! are unchanged; this type is the seam a future provider-agnostic call site
-//! (the lane, the dispatch) drives through.
+//! (the lane, the ops impl) drives through.
 
 use crate::driver::Provider;
 use crate::facade::{ActivityId, EntityFacade, Part, PartId, Session, Summary, TbResult, UserId};

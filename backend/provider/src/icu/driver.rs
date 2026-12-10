@@ -2,7 +2,7 @@
 //! [`Provider`](crate::driver::Provider) impl for intervals.icu — a thin
 //! forward of the driver's free functions onto the shared skeleton. The free
 //! functions are unchanged; this type is the seam a future provider-agnostic
-//! call site (the lane, the dispatch) drives through.
+//! call site (the lane, the ops impl) drives through.
 //!
 //! The token model is the durable access token: `new_user` stores it as-is,
 //! the remote revocation is the trait's default no-op, and there is no

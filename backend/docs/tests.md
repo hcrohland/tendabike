@@ -14,15 +14,15 @@ The run recipe is in [`AGENTS.md`](../AGENTS.md) → *Tests*.
 
 ## The seam model
 
-Every suite runs the crate's own logic for real and scripts only its I/O seams, delegating the behaviour it doesn't own to the suite that does. The real-Postgres behavioral bar is `tb_sqlx`'s `#[ignore]`d seam suites; every other suite is DB-free.
+Every suite runs the crate's own logic for real and scripts only its I/O seams, delegating the behaviour it doesn't own to the suite that does. The DB tier — `tb_sqlx`'s `#[ignore]`d seam suites on real Postgres — proves only what mocks cannot prove: transaction semantics, SQL effects, the canary (the tier contract: [ADR-0023](../../docs/adr/0023-the-db-test-tier-proves-only-what-mocks-cannot.md)). Everything else is DB-free.
 
 | Crate | Owns | Scripts (mocks) | Delegates to |
 |-------|------|-----------------|--------------|
 | `tb_domain` | domain results (`Summary`, `TbResult`) | the store seam (`MockStore`) | store I/O → `tb_sqlx` |
-| `tb_provider` | provider → domain mapping + provider logic | the provider store seam (`MockStore<Spec>`) and the registry forward's provider direct-ops seam (`MockProviderOps`, under `test-support`) | store I/O → `tb_sqlx`; domain results → `tb_domain` |
-| `tb_exec` | frame-push / orchestration | the loop's seams (`MockConn`, `MockDomainFacade`, `MockLane`); the registry forward drives `tb_provider`'s `MockProviderOps` | store I/O → `tb_sqlx`; domain results → `tb_domain`; provider mapping → `tb_provider` |
-| `tb_axum` | the HTTP layer (status, JSON, routing, `Error`→response, SSE) | the domain (`MockDomainService`) | loop + store truth → `tb_sqlx`; dispatch → `tb_domain` |
-| `tb_sqlx` | store I/O + the executor's txn lifecycle, on real Postgres | nothing at the store level | domain results → `tb_domain`; orchestration → `tb_exec` |
+| `tb_provider` | the provider logic: the direct ops (the `ProviderOps` impl), the driver logic, the provider → domain mapping | the provider store seam (`MockStore<Spec>`) and the entity-op facade (`MockEntityFacade`); `MockProviderOps` (under `test-support`) is the seam mock `tb_exec`'s suite scripts | store I/O → `tb_sqlx`; domain results → `tb_domain` |
+| `tb_exec` | frame-push / orchestration: the loop's control flow, the registry's delivery path | the loop's seams (`MockConn`, `MockDomainFacade`, `MockLane`) and the provider direct-ops seam (`MockProviderOps`) | store I/O → `tb_sqlx`; domain results → `tb_domain`; provider mapping and op behaviour → `tb_provider` |
+| `tb_axum` | the HTTP layer (status, JSON, routing, `Error`→response, SSE) | the domain (`MockDomainService`) and the provider service (`MockProviderService`) | loop control flow → `tb_exec`; store + transaction truth → `tb_sqlx`; domain dispatch logic → `tb_domain` |
+| `tb_sqlx` | store I/O + the executor's transaction semantics, SQL effects, and canary, on real Postgres | nothing at the store level | domain results → `tb_domain`; orchestration → `tb_exec` |
 
 ## Writing tests
 
@@ -37,7 +37,7 @@ Every suite runs the crate's own logic for real and scripts only its I/O seams, 
 
 ## The shared provider kit
 
-The provider HTTP seams share one canned-response kit, `tb_provider::test_support` (`provider/src/test_support.rs`): `CannedState`, the single shared per-thread `thread_local` map, and the `begin_test` / `in_test_mode` / `queue` / `queue_error` / `pop_test_canned` / `requests` free functions over it. The kit owns the `thread_local` and the accessors; each driver's seam keeps only its fixture constructors and its provider-specific canned data (e.g. Strava's `CANNED_STRAVA` global and deauthorization recorder). The shared scripting surface:
+The provider HTTP seams share one canned-response kit, `tb_provider::test_support` (`provider/src/test_support.rs`): `CannedState`, the single shared per-thread `thread_local` map, and the `begin_test` / `in_test_mode` / `queue` / `queue_error` / `pop_test_canned` / `requests` free functions over it. The kit is the one canned seam — the thread-local map is the only scripted-response store (the process-wide global that once served the DB suite's spawned-thread session is retired, #1150). The kit owns the `thread_local` and the accessors; each driver's seam keeps only its fixture constructors and its provider-specific extras (e.g. Strava's deauthorization recorder and token-cache seeder). The hermeticity guard — a script cannot leak across tests — is pinned in the kit's own suite. The shared scripting surface:
 
 - `queue(uri, json)` — script a JSON response body for an **exact** request URI (FIFO per URI)
 - `queue_error(uri, error)` — script an error for an exact URI; unscripted URIs yield `Error::BadRequest`

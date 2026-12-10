@@ -6,13 +6,13 @@ Shared conventions (the seam model, writing conventions, the mockall `.times` go
 
 | Module | Responsibility |
 |--------|---------------|
-| `dispatch.rs` | Provider-agnostic dispatch (ADR-0014): the `ProviderService` direct ops (`login`, `accept_event`, `sync`, `deauthorize`, `delete_user`, `activity_url`, `gear_url`, `user_url`) plus the batched `sync_users` and `all_stats` |
+| `providerops.rs` | The provider layer's direct ops as a seam (ADR-0014): the `ProviderOps` trait — the fifteen ops the executor's registry forwards — and `ProviderOpsImpl`, the door's deep module: the `match provider` routing and the driver delegation as its private methods, the onboarding ops and `provider_of` forwarding to their modules' functions |
 | `onboarding.rs` | The provider-owned first-run lifecycle (spec #1131, ADR-0022): the `OnboardingStatus` state (the status column lives on the driver user tables — read and written through the per-driver `Store` markers' status methods), the uniform preamble (resolve → enabled-gate → guard), the three transitions (`onboard_gear`, `onboard_sync`, `onboard_postpone`), and the status read (`onboarding_status`, resolving the provider and reading the resolved driver's row) |
 | `facade.rs` | `EntityFacade` trait — the entity-op door (gear CRUD, user ops); `MockEntityFacade` via `#[automock]` |
 | `queue.rs` | Provider-agnostic event-queue kernel (spec #1029): `get_event` (the read-side rules — rate-limit gate, latest-per-key dedup) and `fail_event` (the four-arm failure policy) — written once, generic over the `ProviderSpec` marker, driven through the single `Store` interface (the event identity is the marker's type-level accessors) |
 | `strava/` | Strava driver: `user` (onboard, gear, stats), `event` (sync enqueue, processing — one event per `process` call), `gear`, `activity`, `session` (token cache) |
 | `icu/` | intervals.icu driver: `user` (onboard, gear, stats), `event` (sync enqueue, processing — one event per `process` call, one `SYNC` batch per call), `gear`, `activity`, `http` |
-| `test_support.rs` | Shared provider kit: canned-response kit (`queue`, `queue_error`, `requests`, `begin_test`) and the dummy oauth client (`DummyClient`, `dummy_client`, `basic_dummy_client`) |
+| `test_support.rs` | Shared provider kit: canned-response kit (`queue`, `queue_error`, `requests`, `begin_test` — the one canned seam), the hermeticity guard (a script cannot leak across tests), and the dummy oauth client (`DummyClient`, `dummy_client`, `basic_dummy_client`) |
 
 ## Shared pattern
 
@@ -37,7 +37,7 @@ async fn my_test() -> TbResult<()> {
 }
 ```
 
-- The `CANNED_STRAVA` global (`canned_strava(uri, json)`, feature `test-support`) is a separate, process-wide seam for the `tb_sqlx` executor-seam suite (whose session runs on a thread the thread-local map never reaches). The thin free functions consult the thread-local map first, then `CANNED_STRAVA`. The executor-seam suite clears the global under its lock in its per-test setup, so a script never leaks across tests.
+- The thread-local kit is the one canned seam: the process-wide global that once served the `tb_sqlx` executor-seam suite's spawned-thread session is retired (#1150, [ADR-0023](../../../docs/adr/0023-the-db-test-tier-proves-only-what-mocks-cannot.md)) — the seam suite scripts no canned responses, and the hermeticity guard (a script cannot leak across tests; the per-test scope opener clears the map) is pinned in the kit's own suite (`test_support.rs`).
 
 **Gotchas:** `refresh_token().map(|t| t.secret())` borrows a local — use `.map(|t| t.secret().to_string())`. Test fn names must not shadow module functions under test. `42.into().method(...)` is ambiguous — use `StravaId::from(42)`.
 
@@ -66,6 +66,8 @@ async fn my_test() -> TbResult<()> {
 
 | File | Covers |
 |------|--------|
+| `providerops/providerops_tests.rs` | The direct ops (ADR-0014): the `match provider` routing and the driver delegation (the `ProviderOpsImpl` private methods) plus the ops forwarding to their modules' functions (`provider_of`, the onboarding ops) — over `DispatchStore` (the two providers' `MockStore`s composed, field by field) and `MockEntityFacade`, the arms' work running for real against the canned store outcomes |
+| `unified/unified_tests.rs` | The unified lane's selection: an icu user's probe reads the **icu** queue (the `provider_of` lookup + the typed switch) — the regression the executor-seam suite once pinned end to end |
 | `queue/queue_tests.rs` | The kit's event-queue kernel (spec #1029): `get_event` (the read-side rules — the rate-limit gate, the latest-per-key dedup, the drop-of-older), `fail_event` (the four-arm failure policy), and `insert_sync` (the one sync-enqueue op, issue #1127 — through both real markers), driven by a single `MockStore` over a test `ProviderSpec` marker — the marker's `Driver` is a `TestDriver` stub that implements the full driver trait (inert stubs for the provider-specific core, never called from the queue ops, plus a dummy client with locally-pointing auth/token URLs — spec #1062) |
 | `activity/activity_tests.rs` | Activity import: JSON → `Activity` mapping, type mapping, stub detection, gear reference |
 | `gear/gear_tests.rs` | Gear import: JSON → `Part` mapping, `into_partid` upsert |

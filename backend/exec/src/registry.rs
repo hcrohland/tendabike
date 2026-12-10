@@ -519,9 +519,9 @@ where
 /// the thirteen direct ops are a thin forward — each opens the transaction,
 /// hands the connection to the provider layer's direct ops through the
 /// [`ProviderOps`] seam (the concrete impl lives in the provider layer itself
-/// and forwards to its free functions — the dispatch module's single
-/// `match provider`, or the onboarding module's op), and commits. No provider
-/// dispatch and no driver naming in this crate. The registry owns the store
+/// — it runs the dispatch bodies as private methods, and forwards
+/// `provider_of` and the onboarding ops to their modules' functions), and
+/// commits. No provider dispatch and no driver naming in this crate. The registry owns the store
 /// (the transaction boundary, ADR-0012); the ops seam carries the store bound
 /// (the `DomainFacade` precedent: the trait is provider-agnostic, the
 /// concrete bound rides on the impl).

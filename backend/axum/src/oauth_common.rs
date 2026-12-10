@@ -117,7 +117,7 @@ pub(crate) fn getpath_and_verifier(state: String) -> TbResult<(String, String)> 
 }
 
 /// Complete the OAuth callback for a provider (ADR-0014): the provider-agnostic
-/// `login` direct op — the provider layer's dispatch does the provider's login
+/// `login` direct op — the provider layer's ops do the provider's login
 /// work (the scope check, the token exchange, the athlete wire-shape parsing,
 /// and the upsert), returning the identity and the admin flag. The web shell
 /// forwards the opaque callback values (plus the PKCE `verifier` the signed

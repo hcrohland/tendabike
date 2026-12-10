@@ -46,7 +46,7 @@ const SESSION_NEXT_UPDATE: &str = "update";
 impl RequestSession {
     /// Write the tower session for a just-logged-in user (spec #558 §5.2):
     /// the identity upsert is the provider service's `login` op (one
-    /// transaction — the provider layer's dispatch does the driver's upsert
+    /// transaction — the provider layer's ops do the driver's upsert
     /// + `is_admin`); this keeps only the tower-session half.
     pub(crate) async fn create_from_token(
         user_id: UserId,

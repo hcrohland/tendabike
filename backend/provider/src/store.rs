@@ -109,10 +109,10 @@ pub trait Store<P: ProviderSpec>: Send + Sync {
 
 /// The "all provider stores" bound (ADR-0014): the single home for the
 /// composition of every provider's [`Store`] marker —
-/// `Store<StravaSpec> + Store<IcuSpec> + Send + Sync`. The direct-op dispatch
-/// fns, [`provider_of`](crate::provider_of), and the executor's
-/// `ProviderService` impl all bound on this one stable trait; a new provider
-/// is a marker added here, in this layer only.
+/// `Store<StravaSpec> + Store<IcuSpec> + Send + Sync`. The direct ops' impl
+/// ([`ProviderOpsImpl`](crate::ProviderOpsImpl)), [`provider_of`](crate::provider_of),
+/// and the executor's `ProviderService` impl all bound on this one stable
+/// trait; a new provider is a marker added here, in this layer only.
 ///
 /// A supertrait with no methods of its own, satisfied by any type carrying the
 /// per-provider [`Store`] markers (the blanket impl below): the onboarding

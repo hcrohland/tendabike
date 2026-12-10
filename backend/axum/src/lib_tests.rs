@@ -11,13 +11,13 @@
 //! `Err(...)` directly — no failing `begin` anywhere.
 //!
 //! What this suite deliberately does not cover (the split's other rows):
-//! loop + real-store truth (reads-as-messages, FIFO, rollback, reap, queue
-//! drain, Registry-level lifecycle, the direct ops' transactions) lives in
-//! `backend/sqlx/tests/executor_seam.rs` on real Postgres; the read/write
-//! dispatch logic lives in the domain suite (`apiread_tests` beside
-//! `apiwrite_tests`). The executor-lifecycle tests (an attached stream
-//! keeps the executor alive; a stream survives the executor's reap; a wake
-//! never spawns) live there too.
+//! the loop's control flow and the registry's delivery pins live in
+//! `tb_exec`'s DB-free suite (an attached stream keeps the executor alive;
+//! a stream survives the executor's reap; a wake never spawns), and the
+//! executor-seam suite (`backend/sqlx/tests/executor_seam.rs`) keeps only
+//! what mocks cannot prove on real Postgres — the transaction semantics,
+//! the SQL effects, the canary (ADR-0023). The read/write dispatch logic
+//! lives in the domain suite (`apiread_tests` beside `apiwrite_tests`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Once};
@@ -1999,7 +1999,8 @@ async fn default_gear_returns_204() {
 /// CSV body) and answers `200` with the match report `{good, bad}` (the
 /// spec §6.2 deviation): the report is an operation
 /// result, not `Summary` state — the matched activity's updated state
-/// arrives as the executor's stream frame (the seam suite's territory).
+/// arrives as the executor's stream frame (the loop's delivery machinery
+/// — `tb_exec`'s territory).
 #[tokio::test]
 async fn descend_answers_with_match_report() {
     let (store, mut mock, provider) = mock_ctx();
@@ -2573,7 +2574,8 @@ async fn provider_prefixed_onboarding_paths_are_not_routed() {
 
 /// `GET /api/activ/rescan` (admin) is the rescan direct op (the spec
 /// §3/§6.4 carve-out) and answers `204`. The op's `stop_all` (the open
-/// streams end, the clients re-hydrate) is the seam suite's territory.
+/// streams end, the clients re-hydrate) is the registry suite's territory
+/// (`tb_exec`'s `registry_tests.rs`).
 #[tokio::test]
 async fn rescan_answers_204() {
     let (store, mut mock, provider) = mock_ctx();
@@ -2586,7 +2588,8 @@ async fn rescan_answers_204() {
 
 /// `GET /admin/sync/{id}` (admin) is the per-user sync direct op (with the
 /// route's `?time=`) and answers `204`. The op's enqueue/wake/await
-/// mechanism is the seam suite's territory.
+/// mechanism is the provider layer's and the registry's territory
+/// (`tb_provider`'s providerops suite, `tb_exec`'s registry suite).
 #[tokio::test]
 async fn admin_sync_returns_204() {
     let (store, mock, mut provider) = mock_ctx();
@@ -2638,7 +2641,8 @@ async fn admin_trigger_processing_returns_200() {
 /// `POST /strava/callback` (the webhook) is the accept direct op (ADR-0014):
 /// the raw body is forwarded opaquely to the provider service's
 /// `accept_event` op, and the answer is `200`. The op's envelope parse +
-/// queue insert + wake is the seam suite's territory.
+/// queue insert + wake is the provider layer's and the registry's territory
+/// (`tb_provider`'s providerops suite, `tb_exec`'s registry suite).
 #[tokio::test]
 async fn webhook_accepts_the_event() {
     let (store, mock, mut provider) = mock_ctx();

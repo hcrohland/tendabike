@@ -1586,10 +1586,12 @@ impl TxnSource for SlowSource {
 /// wire-level `BEGIN` is read and the transaction is dropped cleanly (never
 /// left dangling on a pooled connection inside a server-side transaction).
 ///
-/// This is the mechanism pin for the executor-seam suite's
-/// `request_burst_does_not_fire_transaction_notice`, whose Postgres notice
-/// this prevents: the notice itself is a real-DB symptom the DB-free tier
-/// cannot witness, so the mechanism the notice guarded is pinned here.
+/// This is the mechanism pin for the pool-poisoning fix. The old
+/// executor-seam suite pinned it symptomatically —
+/// `request_burst_does_not_fire_transaction_notice` (retired: the Postgres
+/// notice is a real-DB symptom the DB-free tier cannot witness, a
+/// symptom-level duplicate no longer pinned anywhere, #1146) — so the
+/// mechanism the notice guarded is pinned here.
 #[tokio::test]
 async fn detached_begin_runs_the_inner_begin_to_completion_despite_cancellation() {
     let started = Arc::new(AtomicBool::new(false));
