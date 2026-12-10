@@ -38,7 +38,7 @@
   <!-- The (part, plan) is snoozed when the plan carries an accumulated
   fraction for it; the action is offered only while it is in the warn band
   or overdue, never when it is ok (no pre-snooze). -->
-  {@const snoozed = (plan.snoozes[part.id!] ?? 0) > 0}
+  {@const snoozed = plan.snooze_fraction(part) > 0}
   {@const severity = alertForPlan(plan, part, ActiveService)}
   <div class="rounded-lg border tb-surface-primary p-3">
     <!-- Header -->
@@ -53,7 +53,7 @@
 
         {#if snoozed}
           <Badge color="blue" class="shrink-0">
-            {Math.round((plan.snoozes[part.id!] ?? 0) * 100)}%
+            {Math.round(plan.snooze_fraction(part) * 100)}%
           </Badge>
         {/if}
 
