@@ -41,6 +41,10 @@ A struct field that carries a domain ID is typed as the newtype (`StravaId`, `Us
 
 Each crate's test guide (`backend/docs/tests/<crate>.md`) is the navigation surface for its test infrastructure. When a test double, fixture, or seam is added, renamed, or removed, update the guide in the same commit — a guide pointing at a double that no longer exists is a broken pointer.
 
+## Cross-crate narration
+
+A crate's test suite and its guide narrate only their own crate. Naming another crate's test internals — what its suite covers or skips, how it assembles — leaks that crate's internals into the wrong context: the reader of one crate's tests should not need the other's. An interface reference (a trait import, a seam type) is the dependency stated; narration of the other side's test structure is not.
+
 ## Fixture shapes
 
 A hand-built fixture row (an attachment, a part, a plan) is a claim that the domain can produce that shape. When the fixture's shape is load-bearing for the behaviour under test, ground it in the domain's write path — its tests, the store's writes, the ADR — before encoding it. A test that passes on a row the domain can never write encodes a hypothesis as fact, and the next reader takes the comment at face value.
