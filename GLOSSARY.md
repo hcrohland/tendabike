@@ -112,7 +112,7 @@ A member of the runtime subset of the provider enum that the instance is configu
 _Avoid_: active provider, enabled source
 
 **provider layer**:
-The `tb_provider` crate: the provider-agnostic seams (the `EntityFacade` entity-op door, the `ProviderLane` lane seam, the rate-limit kernel) plus the provider integrations, each a feature module. Today the Strava driver is its `strava` module; a future provider adds its own feature module.
+The `tb_provider` crate: the provider-agnostic seams (the `EntityFacade` entity-op door, the `ProviderOps` direct-ops door, the `ProviderLane` lane seam, the rate-limit kernel) plus the provider integrations, each a feature module. Today the Strava driver is its `strava` module; a future provider adds its own feature module.
 _Avoid_: provider (the external system a user syncs from — not the crate)
 
 **provider kit**:

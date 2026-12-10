@@ -71,7 +71,7 @@ impl TryFrom<ProviderActivityId> for Provider {
 /// The user's provider, derived from the provider-internal user data
 /// (ADR-0014): a row in the Strava user table means Strava, a row in the icu
 /// user table means icu (a user has exactly one). The single home for "which
-/// provider does this user have?" — the direct-op dispatch, the unified lane,
+/// provider does this user have?" — the direct ops, the unified lane,
 /// and the web layer's `GET /user` response all call it. A user with no row in
 /// either table is a `NotFound`; any other read failure is a DB failure the
 /// caller propagates.

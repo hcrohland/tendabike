@@ -94,9 +94,10 @@ pub trait Txn: Send + Sync {
 /// not know about (sqlx increments the depth only after the response, and
 /// its drop guard is a no-op at depth 0) — the next `begin` on that
 /// connection would issue a second, noticed `BEGIN` and its `COMMIT` would
-/// commit the stale work with the new work (regression test
-/// `request_burst_does_not_fire_transaction_notice` in
-/// `tests/executor_seam.rs`).
+/// commit the stale work with the new work (regression tests
+/// `detached_begin_runs_the_inner_begin_to_completion_despite_cancellation`
+/// — the mechanism pin — and `a_read_arriving_mid_probe_begin_is_taken_and_the_loop_survives`
+/// — the behaviour pin — in `tb_exec`'s executor suite).
 ///
 /// This is an executor-level concern (managing the pool's lifecycle and
 /// cancellation safety), not a sqlx-wrapper concern: the spawn lives here,

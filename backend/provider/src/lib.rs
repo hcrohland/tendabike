@@ -101,18 +101,11 @@ pub use onboarding::{
     OnboardingStatus, onboard_gear, onboard_postpone, onboard_sync, onboarding_status,
 };
 
-/// The provider-agnostic direct-op dispatch (ADR-0014): the eight free
-/// functions the executor's provider-agnostic `ProviderService` impl forwards
-/// to — a sibling of the unified lane seam. A public module (not re-exported
-/// at the crate root) so the dispatch's generic names (`sync`, `delete_user`,
-/// …) stay namespaced under `dispatch` rather than polluting the crate root.
-#[cfg(all(feature = "strava", feature = "icu"))]
-pub mod dispatch;
-
 /// The provider layer's direct ops as a seam (ADR-0014): the
-/// [`ProviderOps`] trait — the thirteen direct ops the executor's registry
-/// `ProviderService` impl forwards, generic over the store — and its concrete
-/// [`ProviderOpsImpl`] forward to the dispatch free functions (gated on
+/// [`ProviderOps`] trait — the fifteen direct ops the executor's registry
+/// forwards, generic over the store — and its concrete
+/// [`ProviderOpsImpl`], which holds the dispatch bodies (the `match provider`
+/// routing and the driver delegation) as private methods (gated on
 /// `strava` + `icu`). The mock is a `test-support`-gated automock.
 mod providerops;
 pub use providerops::*;

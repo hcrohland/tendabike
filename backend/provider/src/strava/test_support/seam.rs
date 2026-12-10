@@ -1,11 +1,10 @@
 //! The Strava HTTP test seam: Strava's provider-specific canned data on top
 //! of the kit's canned-response wiring (spec #838) — the `TokenCache` seeder,
-//! the deauthorization recorder, the `CANNED_STRAVA` global, and the test
-//! fixtures.
+//! the deauthorization recorder, and the test fixtures.
 //!
 //! Available in both build modes:
-//! - `test-support` feature: the `tb_exec`/`tb_sqlx` seam suites map canned
-//!   responses for the URIs the real loop asks for.
+//! - `test-support` feature: the `tb_sqlx` seam suite seeds the token cache
+//!   for the loop's session.
 //! - `#[cfg(test)]`: the in-memory Strava-logic tests queue per-thread canned
 //!   responses (through the kit's shared thread-local map) and record the
 //!   deauthorizations they assert on.
@@ -16,7 +15,6 @@
 //! provider-specific extras.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 
 use oauth2::RefreshToken;
 use time::OffsetDateTime;
@@ -183,45 +181,4 @@ pub fn gear_json(id: &str, frame_type: Option<i32>) -> String {
     format!(
         r#"{{"id":"{id}","name":"Test Bike","brand_name":"Test Brand","model_name":"Test Model","frame_type":{ft}}}"#
     )
-}
-
-// ─── Canned Strava responses (feature `test-support`) ──────────────────────
-//
-// The seam suite runs the real loop, whose session is a plain `Session`, so
-// the suite maps canned responses for the URIs the loop asks for — an empty
-// activity list makes the sync's activities fetch succeed offline (no new
-// activities: the loop's processing consumes the event and commits).
-// `request_json` consults [`global_canned_response`] before reaching the
-// Strava API.
-
-/// The canned Strava responses, keyed by URI (see the section docs).
-pub static CANNED_STRAVA: std::sync::LazyLock<std::sync::Mutex<HashMap<String, String>>> =
-    std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
-
-/// Maps a canned response for `uri` (test-only, see [`CANNED_STRAVA`]).
-pub fn canned_strava(uri: &str, json: &str) {
-    CANNED_STRAVA
-        .lock()
-        .expect("the canned Strava responses are not poisoned")
-        .insert(uri.to_string(), json.to_string());
-}
-
-/// Clears the process-wide canned-response map (test-only): a script one
-/// test registers never reaches the next.
-pub fn clear_canned_strava() {
-    CANNED_STRAVA
-        .lock()
-        .expect("the canned Strava responses are not poisoned")
-        .clear();
-}
-
-/// The process-wide canned response for `uri`, if one is mapped (test-only,
-/// the seam-suite's global seam — distinct from the thread-local
-/// [`pop_test_canned`]).
-pub fn global_canned_response(uri: &str) -> Option<String> {
-    CANNED_STRAVA
-        .lock()
-        .expect("the canned Strava responses are not poisoned")
-        .get(uri)
-        .cloned()
 }

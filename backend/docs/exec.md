@@ -126,7 +126,7 @@ deauthorize, delete, the redirect URLs, the onboarding trio — gear,
 sync, postpone — and the onboarding status read) live in
 **`ProviderService`** — the provider-agnostic surface (ADR-0014) that the
 `Registry` implements as a thin forward: each op opens its transaction and
-hands the connection to the provider layer's dispatch through the
+hands the connection to the provider layer's ops through the
 **`ProviderOps`** seam (the `DomainFacade` pattern applied to the provider
 side). The seam trait lives in the provider layer (`tb_provider::ProviderOps`
 — as does `ProviderService` itself: provider concepts, not executor
@@ -147,7 +147,7 @@ one adapter):
 
 | Seam | Role | Adapters |
 |---|---|---|
-| `TxnSource` / `Txn` | The transaction lifecycle the loop drives: `begin` → work → `commit`/`rollback`. The loop is generic over it and names no concrete store. | `DbPool` (in `tb_sqlx`), test doubles in the seam suite |
+| `TxnSource` / `Txn` | The transaction lifecycle the loop drives: `begin` → work → `commit`/`rollback`. The loop is generic over it and names no concrete store. | `DbPool` (in `tb_sqlx`), test doubles in `tb_exec`'s suite |
 | `FramePusher` | One method, `deliver(context, summary)`: route a `Summary` to its delivery targets given the acting session's context. The implementation owns the complete routing policy. | The `Registry` (production), recording/no-op doubles in tests |
 | `DomainService` | The presentation-agnostic domain service (above). | The `Registry` (production), the recording stub in the web layer's suite |
 

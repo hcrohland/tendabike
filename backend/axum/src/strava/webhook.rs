@@ -86,7 +86,7 @@ const VERIFY_TOKEN: &str = "tendabike_strava";
 
 pub(crate) async fn create_event(State(state): State<AppState>, body: String) -> ApiResult<()> {
     // The provider-agnostic direct op (ADR-0014): one transaction — the
-    // provider layer's dispatch does the provider's webhook work (the
+    // provider layer's ops do the provider's webhook work (the
     // envelope parse, the queue insert, or the athlete-deauth branch), then
     // the registry wakes each queued user (fire-and-forget). The web shell
     // forwards the raw body — no driver wire type crosses the seam. A

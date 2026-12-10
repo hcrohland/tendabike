@@ -37,6 +37,7 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -44,8 +45,8 @@ use std::time::Duration;
 use crate::facade::{
     ApiRead, ApiWrite, CHAIN, Error, Notification, NotificationId, NotificationKind,
     NotificationLifecycle, NotificationState, Part, PartId, PartTypeId, ReadOutcome, Service,
-    ServiceId, Shop, ShopId, SubscriptionId, Summary, TbResult, Usage, UsageId, User, UserId,
-    UserState, WriteOutcome, mock_session, mock_session_with_shop, sample_purchase_date,
+    ServiceId, Session, Shop, ShopId, SubscriptionId, Summary, TbResult, Usage, UsageId, User,
+    UserId, UserState, WriteOutcome, mock_session, mock_session_with_shop, sample_purchase_date,
 };
 use tb_provider::{Probe, ProviderLane};
 use time::OffsetDateTime;
@@ -58,7 +59,8 @@ use super::{
 };
 use crate::message::{Request, push_frame};
 use crate::{
-    DeliveryContext, FramePusher, Message, MockDomainFacade, Txn, TxnSource, request_channel,
+    DeliveryContext, DetachedBegin, DomainFacade, FramePusher, Message, MockDomainFacade, Txn,
+    TxnSource, request_channel,
 };
 
 // --- The `mock!` connection witness ---
@@ -129,13 +131,29 @@ impl Clone for MockDomainFacade<MockConn> {
 /// dispatch drives against canned outcomes. `begin` is called exactly once
 /// per `run_request` (one loop-owned transaction), so the mock is taken out
 /// of the `Mutex` on that call.
-#[derive(Clone)]
 pub(crate) struct FakeSource {
     begin_fails: bool,
+    /// The first `begin` parks forever (the probe-`begin`-in-flight window
+    /// a request arrives into): only [`FakeSource::parking_first`] sets it.
+    park_first_begin: bool,
+    /// The `begin` calls served so far (shared across clones — the source
+    /// is cloned into the loop's spawn): the parking flag reads it.
+    begins: Arc<AtomicUsize>,
     /// The conns `begin` hands out, in order (one per call): most tests
     /// install one (one loop-owned transaction per `run_request`); the
     /// `subscribe_shop` tests install one per ownership read.
     conns: Arc<Mutex<VecDeque<MockConn>>>,
+}
+
+impl Clone for FakeSource {
+    fn clone(&self) -> Self {
+        Self {
+            begin_fails: self.begin_fails,
+            park_first_begin: self.park_first_begin,
+            begins: Arc::clone(&self.begins),
+            conns: Arc::clone(&self.conns),
+        }
+    }
 }
 
 impl FakeSource {
@@ -144,6 +162,8 @@ impl FakeSource {
     pub(crate) fn failing() -> Self {
         Self {
             begin_fails: true,
+            park_first_begin: false,
+            begins: Arc::new(AtomicUsize::new(0)),
             conns: Arc::new(Mutex::new(VecDeque::new())),
         }
     }
@@ -154,9 +174,25 @@ impl FakeSource {
     }
 
     /// A source that hands out the given conns in order (one per `begin`).
-    fn with_conns(conns: Vec<MockConn>) -> Self {
+    pub(crate) fn with_conns(conns: Vec<MockConn>) -> Self {
         Self {
             begin_fails: false,
+            park_first_begin: false,
+            begins: Arc::new(AtomicUsize::new(0)),
+            conns: Arc::new(Mutex::new(conns.into_iter().collect())),
+        }
+    }
+
+    /// A source whose **first** `begin` parks forever (never resolves) and
+    /// whose later begins hand out `conns` in order: the queue probe's
+    /// in-flight-`begin` window a request arrives into — the probe branch is
+    /// cancelled (its future dropped mid-`begin`), and the read's
+    /// transaction is the next `begin`.
+    pub(crate) fn parking_first(conns: Vec<MockConn>) -> Self {
+        Self {
+            begin_fails: false,
+            park_first_begin: true,
+            begins: Arc::new(AtomicUsize::new(0)),
             conns: Arc::new(Mutex::new(conns.into_iter().collect())),
         }
     }
@@ -172,10 +208,124 @@ impl TxnSource for FakeSource {
                 "the fake database is down"
             )));
         }
+        let call = self.begins.fetch_add(1, Ordering::SeqCst);
+        if self.park_first_begin && call == 0 {
+            // The probe's `begin` parks forever: the biased select takes a
+            // ready request and **cancels** the probe branch — this future
+            // is dropped mid-poll (the pool-poisoning bug's window: a real
+            // `begin` would have its server-side transaction left active on
+            // a pooled connection).
+            std::future::pending::<()>().await;
+            unreachable!("a parked begin never resolves")
+        }
         self.conns.lock().unwrap().pop_front().ok_or_else(|| {
             Error::DatabaseFailure(anyhow::anyhow!("begin was called more than once"))
         })
     }
+}
+
+/// A [`DomainFacade`] double whose `Clone` **shares** the expectations: the
+/// registry spawns the loop with a facade clone (the core's `ensure_running`
+/// clones it into the task), and the `#[automock]`'s `Clone` is a fresh mock
+/// — a spawned loop's facade would carry no expectations. The wrapper holds
+/// the mock behind an `Arc`, so the clone the loop owns drives the same
+/// canned outcomes the test scripted (the test sets them before wrapping).
+#[derive(Clone)]
+pub(crate) struct SharedFacade(Arc<MockDomainFacade<MockConn>>);
+
+impl SharedFacade {
+    /// Wrap the scripted mock: the expectations are set on the mock before
+    /// it is handed in (the test drives them through it).
+    pub(crate) fn new(facade: MockDomainFacade<MockConn>) -> Self {
+        Self(Arc::new(facade))
+    }
+}
+
+#[async_trait::async_trait]
+impl DomainFacade<MockConn> for SharedFacade {
+    async fn exec(
+        &self,
+        write: ApiWrite,
+        session: &dyn Session,
+        store: &mut MockConn,
+    ) -> TbResult<WriteOutcome> {
+        self.0.exec(write, session, store).await
+    }
+    async fn read(
+        &self,
+        read: ApiRead,
+        session: &dyn Session,
+        store: &mut MockConn,
+    ) -> TbResult<ReadOutcome> {
+        self.0.read(read, session, store).await
+    }
+    async fn part_owner(&self, id: PartId, store: &mut MockConn) -> TbResult<UserId> {
+        self.0.part_owner(id, store).await
+    }
+    async fn part(
+        &self,
+        id: PartId,
+        session: &dyn Session,
+        store: &mut MockConn,
+    ) -> TbResult<Part> {
+        self.0.part(id, session, store).await
+    }
+    async fn rescan_all(&self, store: &mut MockConn) -> TbResult<()> {
+        self.0.rescan_all(store).await
+    }
+    async fn check_owner(&self, id: ShopId, user: UserId, store: &mut MockConn) -> TbResult<Shop> {
+        self.0.check_owner(id, user, store).await
+    }
+}
+
+/// A lane whose probe always reports an **empty** queue: the registry
+/// lifecycle tests spawn real loops (the core clones the lane into the
+/// spawn, and [`MockLane`]'s `Clone` is a fresh mock — no expectations), so
+/// the spawn's lane must be a script that survives the clone. The facade is
+/// a fresh unused mock per clone (the lane-selection path these tests drive
+/// never reaches it).
+pub(crate) struct EmptyLane {
+    facade: tb_provider::MockEntityFacade<MockConn>,
+}
+
+impl EmptyLane {
+    pub(crate) fn new() -> Self {
+        Self {
+            facade: tb_provider::MockEntityFacade::new(),
+        }
+    }
+}
+
+impl Clone for EmptyLane {
+    fn clone(&self) -> Self {
+        Self {
+            facade: tb_provider::MockEntityFacade::new(),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl ProviderLane for EmptyLane {
+    type Event = ();
+    type Store = MockConn;
+    type Facade = tb_provider::MockEntityFacade<MockConn>;
+    fn facade(&self) -> &tb_provider::MockEntityFacade<MockConn> {
+        &self.facade
+    }
+    async fn probe(&self, _user_id: UserId, _store: &mut MockConn) -> Probe<()> {
+        Probe::Empty
+    }
+    async fn process(&self, _user_id: UserId, _store: &mut MockConn) -> Option<Summary> {
+        None
+    }
+}
+
+/// A `MockConn` whose `commit` succeeds: the connection a probe or a
+/// message's transaction closes with.
+pub(crate) fn committing_conn() -> MockConn {
+    let mut conn = MockConn::new();
+    conn.expect_commit().returning(|| Ok(()));
+    conn
 }
 
 /// A future that never resolves: stands in for the queue probe being
@@ -1066,5 +1216,331 @@ async fn personal_write_delivers_the_personal_delivery_context() {
     assert_eq!(
         calls[0].summary, summary,
         "the delivered summary is the write's summary"
+    );
+}
+
+// --- The loop end to end: the run-level control flow ---
+//
+// The run-level control flow is DB-free, so these tests drive the real
+// [`LoopContext::run`] over the `FakeSource` / [`MockDomainFacade`] /
+// [`MockLane`] doubles, asserting the loop's own behavior — the reap
+// decision, the read's transaction + reply + no-frame, the idle-window
+// discipline, the cancellation of an in-flight probe. The store behavior
+// the doubles stand in for is `tb_sqlx`'s.
+
+/// An idle loop — empty queue, no streams attached — reaps: `run` returns
+/// `Ok` promptly (the web layer respawns on it), not a hang and not an
+/// error. The request channel stays open (the API branch is pending), so
+/// every idle cycle reaches the queue probe, which reports the queue empty;
+/// the first idle cycle never reaps (the first-idle flag), the second reaps.
+#[tokio::test]
+async fn idle_loop_reclaims() {
+    // An empty queue: every probe reports `Empty` and commits its housekeeping.
+    let source = FakeSource::with_conns((0..4).map(|_| committing_conn()).collect());
+    let mut lane = MockLane::new();
+    lane.expect_probe()
+        .returning(|_user_id, _store| Probe::Empty);
+    let (frames, frame_rx) = broadcast::channel(8);
+    // No streams attached: the frame receiver must not outlive the loop, or
+    // the no-streams reap rule (spec §4.4, amended — #446) never fires.
+    drop(frame_rx);
+    let (_tx, rx) = request_channel();
+    let ctx = LoopContext::new(
+        source,
+        MockDomainFacade::<MockConn>::new(),
+        UserId::from(1),
+        frames,
+        Box::new(RecordingPusher::new()),
+        lane,
+        broadcast::channel(8).0,
+        Duration::from_millis(50),
+        Arc::new(tokio::sync::Notify::new()),
+    );
+    let started = std::time::Instant::now();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), ctx.run(rx))
+        .await
+        .expect("an idle loop must reap in time");
+    outcome.expect("a reaped loop returns Ok");
+    // The reap came from the no-streams rule (the first idle cycle sleeps,
+    // the second reaps) — certainly far under the test bound.
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the reap must not take the whole test bound"
+    );
+}
+
+/// A read as a message end to end through the loop (spec #558 §3.6/§8): the
+/// `Request::Read` travels the in-memory channel, runs in one loop-owned
+/// transaction, resolves the route's oneshot with the `ReadOutcome`, and
+/// pushes **no** stream frame (a read produces no `Summary`). The idle loop
+/// then reaps and `run` returns `Ok`. The canned read outcome stands in for
+/// the domain's.
+#[tokio::test]
+async fn read_as_message_round_trip() {
+    // The read's transaction, then the empty-queue probes until the reap:
+    // the loop races the test's `drop(frame_rx)`, so the first idle cycle
+    // may still see the stream attached (Sleep) before the no-streams rule
+    // reaps — the first idle cycle never reaps either way. Eight conns cover
+    // every interleaving.
+    let source = FakeSource::with_conns((0..8).map(|_| committing_conn()).collect());
+    let mut lane = MockLane::new();
+    lane.expect_probe()
+        .returning(|_user_id, _store| Probe::Empty);
+    let (frames, mut frame_rx) = broadcast::channel(16);
+    let (tx, rx) = request_channel();
+    let (request, reply) =
+        Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
+    tx.send(request).expect("the channel is open");
+
+    // The canned domain read: the `UserState` composite the loop resolves
+    // the oneshot with.
+    let mut facade = MockDomainFacade::<MockConn>::new();
+    let state = UserState {
+        user: user_record(UserId::from(1)),
+        summary: Summary::default(),
+    };
+    facade.expect_read().returning(move |_r, _s, _st| {
+        let state = state.clone();
+        Box::pin(async move { Ok(ReadOutcome::User(Box::new(state))) })
+    });
+
+    let ctx = LoopContext::new(
+        source,
+        facade,
+        UserId::from(1),
+        frames,
+        Box::new(RecordingPusher::new()),
+        lane,
+        broadcast::channel(16).0,
+        Duration::from_millis(50),
+        Arc::new(tokio::sync::Notify::new()),
+    );
+    let mut loop_task = tokio::spawn(ctx.run(rx));
+
+    // The route's oneshot resolves with the read's data.
+    let outcome = tokio::time::timeout(Duration::from_secs(5), reply)
+        .await
+        .expect("the route's reply must resolve in time")
+        .expect("the loop must resolve the oneshot, not drop it")
+        .expect("the user read must succeed");
+    let ReadOutcome::User(state) = outcome else {
+        panic!("the User read returns the UserState composite");
+    };
+    assert_eq!(state.user.id, UserId::from(1));
+
+    // A read pushes no frame (spec #558 §3.6): the reply resolved after the
+    // loop's committed read, so any frame would already be in the channel.
+    assert!(
+        frame_rx.try_recv().is_err(),
+        "a read must push no stream frame"
+    );
+
+    // No streams left attached: the no-streams rule reaps the loop.
+    drop(frame_rx);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), &mut loop_task)
+        .await
+        .expect("the idle loop must reap in time")
+        .expect("the loop must not panic");
+    outcome.expect("a reaped loop returns Ok");
+}
+
+/// An attached stream keeps the loop alive past the idle window (spec
+/// #558 §4.4, amended — #446): the idle window is the cadence at which the
+/// idle loop re-probes the queue, not a reap trigger. Well past the window
+/// the loop is still running (it has not reaped); when the stream
+/// disconnects (the receiver drops), the no-streams rule reaps it.
+#[tokio::test]
+async fn attached_stream_keeps_the_executor_alive() {
+    // A probe per idle cycle (the channel stays open, so every cycle reaches
+    // the queue probe): 12 cover the test's whole run.
+    let conns: Vec<MockConn> = (0..12).map(|_| committing_conn()).collect();
+    let source = FakeSource::with_conns(conns);
+    let mut lane = MockLane::new();
+    lane.expect_probe()
+        .returning(|_user_id, _store| Probe::Empty);
+    let (frames, frame_rx) = broadcast::channel(8);
+    // The channel stays open (the sender held): the loop's API branch is
+    // pending, so the idle cycles reach the probe.
+    let (_hold, rx) = request_channel();
+    let idle_window = Duration::from_millis(300);
+    let ctx = LoopContext::new(
+        source,
+        MockDomainFacade::<MockConn>::new(),
+        UserId::from(1),
+        frames,
+        Box::new(RecordingPusher::new()),
+        lane,
+        broadcast::channel(8).0,
+        idle_window,
+        Arc::new(tokio::sync::Notify::new()),
+    );
+    let mut loop_task = tokio::spawn(ctx.run(rx));
+
+    // Wait well past the idle window (3× the cadence): under the old
+    // reap-on-idle policy this loop would have been reclaimed by now.
+    tokio::time::sleep(idle_window * 3).await;
+
+    // The loop is still running: no reap — the run task has not finished.
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut loop_task)
+            .await
+            .is_err(),
+        "an attached stream must keep the loop alive past the idle window"
+    );
+
+    // The stream disconnects (the receiver drops): the no-streams rule reaps
+    // the loop on its next idle cycle.
+    drop(frame_rx);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), &mut loop_task)
+        .await
+        .expect("the loop must reap once the stream disconnects")
+        .expect("the loop must not panic");
+    outcome.expect("a reaped loop returns Ok");
+}
+
+/// A read arriving while the queue probe's `begin` is in flight is taken the
+/// moment it is ready — the biased select takes the request branch and
+/// **cancels** the probe (its future dropped mid-`begin`) — and the loop
+/// survives the cancellation: the read's transaction commits and its oneshot
+/// resolves, and the loop continues to reap. The Postgres half — the "there
+/// is already a transaction in progress" notice a dangling transaction fires
+/// on a pooled connection — is a real-driver property the DB-free tier
+/// cannot witness.
+#[tokio::test]
+async fn a_read_arriving_mid_probe_begin_is_taken_and_the_loop_survives() {
+    // The probe's `begin` parks forever (the in-flight window); the later
+    // begins hand out the read's transaction and the two idle probes.
+    let source = FakeSource::parking_first(vec![
+        committing_conn(),
+        committing_conn(),
+        committing_conn(),
+    ]);
+    let mut lane = MockLane::new();
+    lane.expect_probe()
+        .returning(|_user_id, _store| Probe::Empty);
+    let (frames, frame_rx) = broadcast::channel(8);
+    // No streams attached: the loop reaps once the channel closes.
+    drop(frame_rx);
+    let (tx, rx) = request_channel();
+
+    // The canned domain read (the only facade call: the burst's read).
+    let mut facade = MockDomainFacade::<MockConn>::new();
+    let state = UserState {
+        user: user_record(UserId::from(1)),
+        summary: Summary::default(),
+    };
+    facade.expect_read().returning(move |_r, _s, _st| {
+        let state = state.clone();
+        Box::pin(async move { Ok(ReadOutcome::User(Box::new(state))) })
+    });
+
+    let ctx = LoopContext::new(
+        source,
+        facade,
+        UserId::from(1),
+        frames,
+        Box::new(RecordingPusher::new()),
+        lane,
+        broadcast::channel(8).0,
+        Duration::from_millis(50),
+        Arc::new(tokio::sync::Notify::new()),
+    );
+    let mut loop_task = tokio::spawn(ctx.run(rx));
+
+    // Let the loop park in the probe's in-flight `begin` (it never resolves
+    // — the branch is waiting to be cancelled).
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // The read arrives into the window: the select takes it and cancels the
+    // probe branch mid-`begin`.
+    let (request, reply) =
+        Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
+    tx.send(request).expect("the channel is open");
+    let outcome = tokio::time::timeout(Duration::from_secs(5), reply)
+        .await
+        .expect("the route's reply must resolve in time")
+        .expect("the loop must resolve the oneshot, not drop it");
+    outcome.expect("the read must succeed despite the in-flight probe begin");
+
+    // The loop survived the cancelled begin: it continues (the read's
+    // transaction committed) and reaps once the channel closes and no stream
+    // is attached.
+    drop(tx);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), &mut loop_task)
+        .await
+        .expect("the loop must reap in time")
+        .expect("the loop must not panic");
+    outcome.expect("a reaped loop returns Ok");
+}
+
+// --- The cancellation-safe `begin` (DetachedBegin) ---
+
+/// A `TxnSource` whose `begin` takes a measurable moment (the wire
+/// round-trip: the `BEGIN` is sent, the response not yet read) and records
+/// that it started and ran to completion.
+#[derive(Clone)]
+struct SlowSource {
+    started: Arc<AtomicBool>,
+    completed: Arc<AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl TxnSource for SlowSource {
+    type Conn = MockConn;
+    async fn begin(&self) -> TbResult<MockConn> {
+        self.started.store(true, Ordering::SeqCst);
+        // The wire round-trip: long enough that the caller can cancel mid-way.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        self.completed.store(true, Ordering::SeqCst);
+        Ok(MockConn::new())
+    }
+}
+
+/// [`DetachedBegin`]'s cancellation safety (the pool-poisoning fix): a
+/// cancelled `begin` — the future dropped while the inner `begin` is in
+/// flight (the select's probe branch being dropped when a read arrives) —
+/// still runs the inner `begin` to completion in the spawned task, so the
+/// wire-level `BEGIN` is read and the transaction is dropped cleanly (never
+/// left dangling on a pooled connection inside a server-side transaction).
+///
+/// This is the mechanism pin for the pool-poisoning fix: the Postgres
+/// notice a dangling transaction fires is a real-DB symptom the DB-free
+/// tier cannot witness, so the mechanism the notice signalled is pinned
+/// here.
+#[tokio::test]
+async fn detached_begin_runs_the_inner_begin_to_completion_despite_cancellation() {
+    let started = Arc::new(AtomicBool::new(false));
+    let completed = Arc::new(AtomicBool::new(false));
+    let source = DetachedBegin::new(SlowSource {
+        started: started.clone(),
+        completed: completed.clone(),
+    });
+
+    // Cancel the begin while the inner begin is in flight: the select takes
+    // the ready branch (the 10ms sleep) while the inner begin (50ms) is
+    // still running — the exact interleaving the request burst drove.
+    let cancelled = tokio::select! {
+        result = source.begin() => Some(result),
+        _ = tokio::time::sleep(Duration::from_millis(10)) => None,
+    };
+    assert!(
+        cancelled.is_none(),
+        "the begin must be cancelled by the ready branch"
+    );
+    assert!(
+        started.load(Ordering::SeqCst),
+        "the inner begin started (the select polled the begin branch)"
+    );
+
+    // The inner begin's task is separate (DetachedBegin spawns it), so it
+    // runs to completion despite the caller's cancellation.
+    let mut waited = Duration::ZERO;
+    while !completed.load(Ordering::SeqCst) && waited < Duration::from_secs(5) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        waited += Duration::from_millis(5);
+    }
+    assert!(
+        completed.load(Ordering::SeqCst),
+        "the inner begin ran to completion despite the caller's cancellation"
     );
 }

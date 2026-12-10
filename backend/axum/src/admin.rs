@@ -1,8 +1,8 @@
 //! The provider-neutral admin direct ops (ADR-0014): the manual sync trigger
 //! (batched and per-user), the deauthorization, and the user delete.
 //!
-//! Each acts on a user of *either* provider: the provider layer's dispatch
-//! reads the target's real provider in-transaction (`provider_of`) and does
+//! Each acts on a user of *either* provider: the provider layer's ops
+//! read the target's real provider in-transaction (`provider_of`) and do
 //! the provider's work, so the route carries no provider of its own. They were
 //! mounted under `/strava/…` historically (Strava was the first provider); the
 //! `/admin` prefix makes the provider-neutrality explicit.
@@ -59,7 +59,7 @@ pub(crate) async fn sync_one(
 ) -> Result<StatusCode, AppError> {
     let user_id: UserId = tbid.into();
     // The provider-agnostic direct op (ADR-0014): the provider layer's
-    // dispatch reads the target's real provider in-transaction and enqueues a
+    // ops read the target's real provider in-transaction and enqueue a
     // `Sync` event on their provider queue. The admin's acting session rides
     // along (carried for the admin-verification check).
     state
@@ -76,8 +76,8 @@ pub(crate) async fn disable(
     State(state): State<AppState>,
 ) -> ApiResult<()> {
     // The provider-agnostic direct op (ADR-0014): one transaction — the
-    // provider layer's dispatch reads the target's real provider
-    // in-transaction, builds the target's session in-txn, then deauthorizes
+    // provider layer's ops read the target's real provider
+    // in-transaction, build the target's session in-txn, then deauthorize
     // (no wake, no message; the existing queue race is preserved). The
     // admin's acting session rides along (carried for the admin-verification
     // check).
@@ -95,8 +95,8 @@ pub(crate) async fn delete_user(
     State(state): State<AppState>,
 ) -> ApiResult<()> {
     // The provider-agnostic direct op (ADR-0014): one transaction — the
-    // provider layer's dispatch reads the target's real provider
-    // in-transaction, builds the target's session in-txn, then deletes (no
+    // provider layer's ops read the target's real provider
+    // in-transaction, build the target's session in-txn, then delete (no
     // wake, no message; the existing queue race is preserved). The admin's
     // acting session rides along (carried for the admin-verification check).
     state

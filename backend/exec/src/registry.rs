@@ -53,7 +53,6 @@ use tb_provider::Provider;
 use tb_provider::ProviderLane;
 use tb_provider::ProviderOps;
 use tb_provider::ProviderService;
-use tb_provider::ProviderStore;
 
 use crate::domain::DomainService;
 use crate::facade::{
@@ -385,17 +384,16 @@ where
 #[async_trait::async_trait]
 impl<S, P, D> DomainService for Registry<S, P, D>
 where
-    // The generic channel ops (`read`/`write`/`subscribe`) ride the executor
-    // and need only `Txn` (their domain work rides the facade and the lane).
-    // The four provider-neutral direct ops (`all_stats`, `rescan`,
-    // `subscribe_shop`, `trigger_processing`, ADR-0014) own their own
-    // transactions — the rescan's `rescan_all` and the shop-ownership check
-    // ride the domain facade (no store bound), and the `all_stats` and
-    // `sync_users` ops ride the provider-agnostic [`ProviderStore`] supertrait
-    // (the single home for the "all provider stores" bound) — so this impl
-    // carries the `ProviderStore + Txn` bound.
+    // The generic channel ops (`read`/`write`/`subscribe`) ride the
+    // executor, and the four provider-neutral direct ops (`all_stats`,
+    // `rescan`, `subscribe_shop`, `trigger_processing`, ADR-0014) own
+    // their own transactions — the rescan's `rescan_all` and the
+    // shop-ownership check ride the domain facade, and the `all_stats`
+    // and `sync_users` ops ride the [`ProviderOps`] seam. The seam
+    // trait carries no store bound (the `DomainFacade` precedent): the
+    // concrete bound rides on the provider layer's impl, so this impl
+    // names no store shape.
     S: TxnSource + Clone + 'static,
-    S::Conn: ProviderStore + Txn,
     P: ProviderLane<Store = S::Conn> + Clone + Send + Sync + 'static,
     D: DomainFacade<S::Conn> + Clone + Send + Sync + 'static,
 {
@@ -441,7 +439,7 @@ where
     }
 
     /// The admin all-user stat read (spec #558 §3.3): one transaction (the
-    /// provider-agnostic `all_stats` dispatch) — the list is
+    /// provider-agnostic `all_stats` op) — the list is
     /// provider-agnostic (an admin of one provider sees the other
     /// providers' users too), so it
     /// reads every enabled provider's users in its own transaction, not
@@ -449,7 +447,7 @@ where
     /// `rescan` and `trigger_processing`).
     async fn all_stats(&self, _session: Box<dyn Session>) -> TbResult<Vec<UserStat>> {
         let mut store = self.source.begin().await?;
-        let stats = tb_provider::dispatch::all_stats(self.lane.facade(), &mut store).await?;
+        let stats = self.ops.all_stats(&mut store).await?;
         store.commit().await?;
         Ok(stats)
     }
@@ -497,9 +495,10 @@ where
         event_time: i64,
     ) -> TbResult<()> {
         let mut store = self.source.begin().await?;
-        let queued =
-            tb_provider::dispatch::sync_users(&mut *session, user_id, event_time, &mut store)
-                .await?;
+        let queued = self
+            .ops
+            .sync_users(&mut *session, user_id, event_time, &mut store)
+            .await?;
         store.commit().await?;
         // Per queued user: spawn the executor (a no-op if it is already
         // running) so it drains the queued Sync even when the user is
@@ -517,8 +516,9 @@ where
 /// the thirteen direct ops are a thin forward — each opens the transaction,
 /// hands the connection to the provider layer's direct ops through the
 /// [`ProviderOps`] seam (the concrete impl lives in the provider layer itself
-/// and forwards to its free functions — the dispatch module's single
-/// `match provider`, or the onboarding module's op), and commits. No provider
+/// — it runs the dispatch bodies as private methods, and forwards
+/// `provider_of` and the onboarding ops to their modules' functions), and
+/// commits. No provider
 /// dispatch and no driver naming in this crate. The registry owns the store
 /// (the transaction boundary, ADR-0012); the ops seam carries the store bound
 /// (the `DomainFacade` precedent: the trait is provider-agnostic, the
