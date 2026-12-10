@@ -11,7 +11,7 @@
 //! the per-driver [`Store`](crate::store::Store) markers' status methods.
 //!
 //! The three ops are provider direct ops (the registry forwards them, owning
-//! each transaction, like the [`dispatch`](crate::dispatch) ops): each shares
+//! each transaction, like the [`ProviderOps`](crate::ProviderOps) ops): each shares
 //! one uniform preamble — resolve the user's provider in-transaction (the
 //! [`provider_of`] lookup plus the enabled-provider gate — the freeze declines
 //! a disabled provider with a clear error) — then the status guard, then the
@@ -118,8 +118,8 @@ impl OnboardingStatus {
 
 /// The three onboarding transitions (spec #1131): the ops the registry's
 /// `ProviderService` forwards own their transactions. Gated like the
-/// [`dispatch`](crate::dispatch) module — they resolve the user's provider
-/// (the [`provider_of`] lookup) and drive both drivers.
+/// [`ProviderOpsImpl`](crate::ProviderOpsImpl) body — they resolve the
+/// user's provider (the [`provider_of`] lookup) and drive both drivers.
 #[cfg(all(feature = "strava", feature = "icu"))]
 mod ops {
     // The driver trait (`import_gear`, `insert_sync` are its methods) —

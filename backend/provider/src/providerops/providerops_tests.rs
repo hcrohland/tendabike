@@ -1,7 +1,9 @@
-//! The dispatch suite (ADR-0014): the `login` and `accept_event` dispatch
-//! functions and their match arms, against the store mocks.
+//! The providerops suite (ADR-0014): the direct ops — the dispatch bodies
+//! (the `match provider` routing and the driver delegation, private methods
+//! of `ProviderOpsImpl`) and the ops forwarding to other modules' functions
+//! (`provider_of`, the onboarding ops) — against the store mocks.
 //!
-//! The dispatch functions are bounded on the single
+//! The ops are bounded on the single
 //! [`Store`](crate::store::Store) interface over each provider's marker
 //! (`Store<StravaSpec> + Store<IcuSpec>`), so the suite's store double
 //! composes the two providers' [`MockStore`](crate::test_support::MockStore)
@@ -30,19 +32,17 @@ use crate::test_support::{
 };
 use crate::{onboard_gear, onboard_postpone, onboard_sync, onboarding_status};
 
-use super::{
-    accept_event, all_stats, deauthorize, delete_user, gear_url, login, sync_users, user_url,
-};
+use super::ProviderOpsImpl;
 
 // ─── The composite store double ─────────────────────────────────────────────
 //
-// The dispatch's `Store<StravaSpec> + Store<IcuSpec>` bound: the two
+// The ops' `Store<StravaSpec> + Store<IcuSpec>` bound: the two
 // providers' store doubles, delegated field by field. The mocks carry the
 // canned outcomes the tests assert on.
 
-/// The dispatch suite's store double: [`MockStore<StravaSpec>`] plus
+/// The providerops suite's store double: [`MockStore<StravaSpec>`] plus
 /// [`MockStore<IcuSpec>`], delegated field by field — the
-/// `Store<StravaSpec> + Store<IcuSpec>` bound the dispatch functions carry
+/// `Store<StravaSpec> + Store<IcuSpec>` bound the dispatch bodies carry
 /// (the [`ProviderStore`](crate::ProviderStore) supertrait's blanket impl
 /// makes it that bound). The single [`MockStore`](crate::test_support::MockStore)
 /// double stands in for the per-provider data-store mocks (spec #1029, ticket
@@ -243,7 +243,10 @@ async fn accept_event_strava_queues_an_activity_event() -> TbResult<()> {
         Ok(())
     });
 
-    let queued = accept_event(Provider::Strava, &strava_activity_body(42), &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let queued = ops
+        .accept_event(Provider::Strava, &strava_activity_body(42), &mut store)
+        .await?;
 
     assert_eq!(queued, vec![UserId::from(7)]);
     let event = created
@@ -274,7 +277,10 @@ async fn accept_event_strava_athlete_deauth_disables_the_user() -> TbResult<()> 
         .expect_user_disable()
         .returning(|_owner| Ok(()));
 
-    let queued = accept_event(Provider::Strava, &strava_deauth_body(42), &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let queued = ops
+        .accept_event(Provider::Strava, &strava_deauth_body(42), &mut store)
+        .await?;
 
     assert!(queued.is_empty(), "a deauth queues nothing (no wake)");
     Ok(())
@@ -291,7 +297,9 @@ async fn accept_event_strava_unknown_owner_is_rejected() -> TbResult<()> {
         .expect_user_get_by_provider_id()
         .returning(|_id| Ok(None));
 
-    let err = accept_event(Provider::Strava, &strava_activity_body(42), &mut store)
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let err = ops
+        .accept_event(Provider::Strava, &strava_activity_body(42), &mut store)
         .await
         .expect_err("an unknown owner is rejected");
     assert!(matches!(err, Error::BadRequest(_)));
@@ -305,7 +313,9 @@ async fn accept_event_strava_malformed_body_is_rejected() -> TbResult<()> {
     init_test_config_once();
     let mut store = DispatchStore::default();
 
-    let err = accept_event(Provider::Strava, "not a json body", &mut store)
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let err = ops
+        .accept_event(Provider::Strava, "not a json body", &mut store)
         .await
         .expect_err("a malformed body is rejected");
     assert!(matches!(err, Error::BadRequest(_)));
@@ -354,7 +364,8 @@ async fn accept_event_icu_queues_subscribed_events_only() -> TbResult<()> {
             )
         ),
     );
-    let queued = accept_event(Provider::Icu, &body, &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     // Only the subscribed event was queued (the other type is not subscribed).
     assert_eq!(queued, vec![UserId::from(9)]);
@@ -382,7 +393,9 @@ async fn accept_event_icu_rejects_a_bad_secret() -> TbResult<()> {
         ),
     );
 
-    let err = accept_event(Provider::Icu, &body, &mut store)
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let err = ops
+        .accept_event(Provider::Icu, &body, &mut store)
         .await
         .expect_err("a bad secret is rejected");
     assert!(matches!(err, Error::NotAuth(_)));
@@ -396,7 +409,9 @@ async fn accept_event_icu_malformed_body_is_rejected() -> TbResult<()> {
     init_test_config_once();
     let mut store = DispatchStore::default();
 
-    let err = accept_event(Provider::Icu, "not a json body", &mut store)
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let err = ops
+        .accept_event(Provider::Icu, "not a json body", &mut store)
         .await
         .expect_err("a malformed body is rejected");
     assert!(matches!(err, Error::BadRequest(_)));
@@ -414,7 +429,9 @@ async fn accept_event_icu_rejects_an_invalid_timestamp() -> TbResult<()> {
         &icu_event_json("a1", "ACTIVITY_UPLOADED", "act-1", "not-a-timestamp"),
     );
 
-    let err = accept_event(Provider::Icu, &body, &mut store)
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let err = ops
+        .accept_event(Provider::Icu, &body, &mut store)
         .await
         .expect_err("an invalid timestamp is rejected");
     assert!(matches!(err, Error::BadRequest(_)));
@@ -434,7 +451,8 @@ async fn accept_event_icu_test_delivery_is_accepted_and_queues_nothing() -> TbRe
         &icu_event_json_no_activity("a1", "TEST", "2024-12-06T06:40:47.011+00:00"),
     );
 
-    let queued = accept_event(Provider::Icu, &body, &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     assert!(
         queued.is_empty(),
@@ -474,7 +492,8 @@ async fn accept_event_icu_queues_a_deleted_event() -> TbResult<()> {
             "2024-12-06T06:40:47.011+00:00",
         ),
     );
-    let queued = accept_event(Provider::Icu, &body, &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     // The deleted event is subscribed and queued (the wake list).
     assert_eq!(queued, vec![UserId::from(9)]);
@@ -504,7 +523,8 @@ async fn accept_event_icu_non_subscribed_event_is_skipped() -> TbResult<()> {
         ),
     );
 
-    let queued = accept_event(Provider::Icu, &body, &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let queued = ops.accept_event(Provider::Icu, &body, &mut store).await?;
 
     assert!(
         queued.is_empty(),
@@ -535,7 +555,9 @@ async fn deauthorize_icu_disables_the_user() -> TbResult<()> {
     store.icu.expect_user_disable().returning(|_owner| Ok(()));
 
     let mut session = mock_session_admin(UserId::from(1));
-    deauthorize(&mut session, UserId::from(9), &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    ops.deauthorize(&mut session, UserId::from(9), &mut store)
+        .await?;
     Ok(())
 }
 
@@ -563,7 +585,9 @@ async fn delete_user_icu_deletes_the_user() -> TbResult<()> {
     store.icu.expect_user_delete().returning(|_id| Ok(1));
 
     let mut session = mock_session_admin(UserId::from(1));
-    delete_user(&mut session, UserId::from(9), &facade, &mut store).await?;
+    let ops = ProviderOpsImpl::new(facade);
+    ops.delete_user(&mut session, UserId::from(9), &mut store)
+        .await?;
     Ok(())
 }
 
@@ -578,7 +602,9 @@ async fn login_strava_rejects_an_insufficient_scope() -> TbResult<()> {
     let mut store = DispatchStore::default();
     let facade = MockEntityFacade::new();
 
-    let err = login(Provider::Strava, "code", "read", None, &facade, &mut store)
+    let ops = ProviderOpsImpl::new(facade);
+    let err = ops
+        .login(Provider::Strava, "code", "read", None, &mut store)
         .await
         .expect_err("an insufficient scope is rejected");
     assert!(matches!(err, Error::BadRequest(_)));
@@ -593,16 +619,17 @@ async fn login_icu_rejects_an_insufficient_scope() -> TbResult<()> {
     let mut store = DispatchStore::default();
     let facade = MockEntityFacade::new();
 
-    let err = login(
-        Provider::Icu,
-        "code",
-        "WRONG:SCOPE",
-        Some("verifier"),
-        &facade,
-        &mut store,
-    )
-    .await
-    .expect_err("an insufficient scope is rejected");
+    let ops = ProviderOpsImpl::new(facade);
+    let err = ops
+        .login(
+            Provider::Icu,
+            "code",
+            "WRONG:SCOPE",
+            Some("verifier"),
+            &mut store,
+        )
+        .await
+        .expect_err("an insufficient scope is rejected");
     assert!(matches!(err, Error::BadRequest(_)));
     Ok(())
 }
@@ -615,7 +642,9 @@ async fn login_icu_rejects_a_missing_code_verifier() -> TbResult<()> {
     let mut store = DispatchStore::default();
     let facade = MockEntityFacade::new();
 
-    let err = login(Provider::Icu, "code", "", None, &facade, &mut store)
+    let ops = ProviderOpsImpl::new(facade);
+    let err = ops
+        .login(Provider::Icu, "code", "", None, &mut store)
         .await
         .expect_err("a missing verifier is rejected");
     assert!(matches!(err, Error::BadRequest(_)));
@@ -716,13 +745,14 @@ async fn gear_url_strava_owner_builds_the_strava_url() -> TbResult<()> {
         .times(1)
         .returning(move |_| Ok(strava.clone()));
 
-    let url = gear_url(
-        Box::new(mock_session(UserId::from(7))),
-        PartId::from(7),
-        &facade,
-        &mut store,
-    )
-    .await?;
+    let ops = ProviderOpsImpl::new(facade);
+    let url = ops
+        .gear_url(
+            Box::new(mock_session(UserId::from(7))),
+            PartId::from(7),
+            &mut store,
+        )
+        .await?;
     assert_eq!(url, Some("https://strava.com/bikes/42".to_string()));
     Ok(())
 }
@@ -757,13 +787,14 @@ async fn gear_url_icu_owner_is_the_typed_absence() -> TbResult<()> {
         .times(1)
         .returning(move |_| Ok(icu.clone()));
 
-    let url = gear_url(
-        Box::new(mock_session(UserId::from(9))),
-        PartId::from(7),
-        &facade,
-        &mut store,
-    )
-    .await?;
+    let ops = ProviderOpsImpl::new(facade);
+    let url = ops
+        .gear_url(
+            Box::new(mock_session(UserId::from(9))),
+            PartId::from(7),
+            &mut store,
+        )
+        .await?;
     assert_eq!(url, None);
     Ok(())
 }
@@ -779,13 +810,14 @@ async fn gear_url_propagates_a_failed_part_read() -> TbResult<()> {
         .times(1)
         .returning(|_id, _user, _store| Err(Error::Forbidden("not your part".to_string())));
 
-    let res = gear_url(
-        Box::new(mock_session(UserId::from(2))),
-        PartId::from(7),
-        &facade,
-        &mut store,
-    )
-    .await;
+    let ops = ProviderOpsImpl::new(facade);
+    let res = ops
+        .gear_url(
+            Box::new(mock_session(UserId::from(2))),
+            PartId::from(7),
+            &mut store,
+        )
+        .await;
     assert!(matches!(res, Err(Error::Forbidden(_))));
     Ok(())
 }
@@ -810,7 +842,8 @@ async fn user_url_strava_target_builds_the_strava_url() -> TbResult<()> {
         .times(2)
         .returning(move |_| Ok(strava.clone()));
 
-    let url = user_url(UserId::from(3), &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let url = ops.user_url(UserId::from(3), &mut store).await?;
     assert_eq!(url, "https://strava.com/athletes/42");
     Ok(())
 }
@@ -835,7 +868,8 @@ async fn user_url_icu_target_builds_the_icu_url() -> TbResult<()> {
         .times(2)
         .returning(move |_| Ok(icu.clone()));
 
-    let url = user_url(UserId::from(3), &mut store).await?;
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    let url = ops.user_url(UserId::from(3), &mut store).await?;
     assert_eq!(url, "https://intervals.icu/athletes/a1");
     Ok(())
 }
@@ -885,14 +919,16 @@ async fn sync_users_queues_icu_users() -> TbResult<()> {
         Ok(())
     });
 
+    let ops = ProviderOpsImpl::new(facade);
     let mut session = mock_session_admin(UserId::from(1));
-    let queued = sync_users(
-        &mut session,
-        Some(UserId::from(9)),
-        1_700_000_000,
-        &mut store,
-    )
-    .await?;
+    let queued = ops
+        .sync_users(
+            &mut session,
+            Some(UserId::from(9)),
+            1_700_000_000,
+            &mut store,
+        )
+        .await?;
 
     assert_eq!(
         queued,
@@ -940,8 +976,11 @@ async fn sync_users_queues_strava_users() -> TbResult<()> {
         Ok(())
     });
 
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
-    let queued = sync_users(&mut session, None, 1_700_000_000, &mut store).await?;
+    let queued = ops
+        .sync_users(&mut session, None, 1_700_000_000, &mut store)
+        .await?;
 
     assert_eq!(queued, vec![UserId::from(7)], "the Strava user is queued");
     let events = created.lock().unwrap().clone();
@@ -966,8 +1005,11 @@ async fn sync_users_skips_disabled() -> TbResult<()> {
         .expect_user_get_all()
         .returning(|| Ok(vec![icu_user(UserId::from(9), "a1", false)]));
 
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
-    let queued = sync_users(&mut session, None, 1_700_000_000, &mut store).await?;
+    let queued = ops
+        .sync_users(&mut session, None, 1_700_000_000, &mut store)
+        .await?;
 
     assert!(queued.is_empty(), "disabled users are skipped");
     Ok(())
@@ -993,14 +1035,16 @@ async fn sync_users_single_strava() -> TbResult<()> {
         Ok(())
     });
 
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
-    let queued = sync_users(
-        &mut session,
-        Some(UserId::from(7)),
-        1_700_000_000,
-        &mut store,
-    )
-    .await?;
+    let queued = ops
+        .sync_users(
+            &mut session,
+            Some(UserId::from(7)),
+            1_700_000_000,
+            &mut store,
+        )
+        .await?;
 
     assert_eq!(
         queued,
@@ -1025,14 +1069,16 @@ async fn sync_users_unknown_user() {
         .expect_user_get_by_tbid()
         .returning(|_| Err(Error::NotFound("no icu user".into())));
 
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
     let mut session = mock_session_admin(UserId::from(1));
-    let res = sync_users(
-        &mut session,
-        Some(UserId::from(99)),
-        1_700_000_000,
-        &mut store,
-    )
-    .await;
+    let res = ops
+        .sync_users(
+            &mut session,
+            Some(UserId::from(99)),
+            1_700_000_000,
+            &mut store,
+        )
+        .await;
     assert!(matches!(res, Err(Error::NotFound(_))));
 }
 
@@ -1041,9 +1087,12 @@ async fn sync_users_unknown_user() {
 #[tokio::test]
 async fn sync_users_forbidden_for_non_admin() {
     let mut store = DispatchStore::default();
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
     let mut session = crate::facade::mock_session(UserId::from(1));
 
-    let res = sync_users(&mut session, None, 1_700_000_000, &mut store).await;
+    let res = ops
+        .sync_users(&mut session, None, 1_700_000_000, &mut store)
+        .await;
     assert!(matches!(res, Err(Error::Forbidden(_))));
 }
 
@@ -1092,7 +1141,8 @@ async fn all_stats_lists_users_of_both_providers() -> TbResult<()> {
         }))
     });
 
-    let stats = all_stats(&facade, &mut store).await?;
+    let ops = ProviderOpsImpl::new(facade);
+    let stats = ops.all_stats(&mut store).await?;
 
     assert_eq!(stats.len(), 2, "both providers' users appear");
     assert_eq!(
@@ -1145,7 +1195,8 @@ async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
         }))
     });
 
-    let stats = all_stats(&facade, &mut store).await?;
+    let ops = ProviderOpsImpl::new(facade);
+    let stats = ops.all_stats(&mut store).await?;
 
     assert_eq!(stats.len(), 1, "the disabled user appears");
     assert!(stats[0].disabled, "the disabled flag is set");
@@ -1154,7 +1205,7 @@ async fn all_stats_includes_disabled_users_flagged() -> TbResult<()> {
 
 // ─── The onboarding ops (spec #1131, ADR-0022) ──────────────────────────────
 //
-// The provider-owned first-run lifecycle at the dispatch level: the uniform
+// The provider-owned first-run lifecycle at the op level: the uniform
 // preamble (the in-transaction provider resolve plus the freeze gate), the
 // guards, the status transitions, the gear import's parts (the op's Summary
 // frame), the sync's queueing, and the status read — against the store

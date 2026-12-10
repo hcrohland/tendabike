@@ -28,8 +28,7 @@
 //!
 //! The trait is namespaced under `driver` (not re-exported at the crate root)
 //! because the crate root's [`Provider`](crate::Provider) is the provider
-//! enum — the same namespacing the
-//! [`dispatch`](crate::dispatch) module keeps for its generic op names.
+//! enum.
 
 use log::{debug, warn};
 use oauth2::RefreshToken;
