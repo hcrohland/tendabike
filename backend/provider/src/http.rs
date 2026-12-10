@@ -63,9 +63,9 @@ pub fn classify_status(status: StatusCode) -> StatusDecision {
 /// across threads).
 ///
 /// The offline seam (test-only): the kit's thread-local canned response
-/// (per-test isolation: each test runs on its own thread). A driver keeps
-/// only its own extra offline seam (Strava's process-wide canned-response
-/// global) in its thin wrapper, ahead of this call.
+/// (per-test isolation: each test runs on its own thread). A driver's thin
+/// wrapper keeps only its own extras (Strava's test-mode gate) ahead of this
+/// call.
 pub(crate) async fn request_json<T: DeserializeOwned>(
     base: &str,
     token: &AccessToken,

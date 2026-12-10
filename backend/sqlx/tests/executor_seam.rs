@@ -89,10 +89,7 @@ use tb_provider::ProviderService;
 use tb_provider::icu::IcuSpec;
 use tb_provider::strava::StravaSpec;
 use tb_provider::strava::event::Event as StravaEvent;
-use tb_provider::strava::{
-    StravaId,
-    test_support::{clear_canned_strava, seed_token_cache},
-};
+use tb_provider::strava::{StravaId, test_support::seed_token_cache};
 use tb_provider::{EntityFacadeImpl, ProviderLaneImpl, UnifiedLaneImpl};
 use tb_sqlx::scratch::{
     LOCK, NO_SCRATCH_URL, SETUP, SETUP_STEP_TIMEOUT, Setup, build_workshop_store, fresh_fixture,
@@ -201,8 +198,7 @@ struct ExecSeam {
 /// one-time setup (the suffixed scratch database), build this test's pool,
 /// and reset the database to the pristine fixture (truncate + re-seed +
 /// re-point the sequences — the committed-write model's per-test cleanup;
-/// the seam suite's rolled-back model only needs the sequence reset), and
-/// clear the `CANNED_STRAVA` map.
+/// the seam suite's rolled-back model only needs the sequence reset).
 ///
 /// Also initializes the provider config (the `Once` makes it idempotent):
 /// the direct ops and the lane's `process` read the enabled set
@@ -210,7 +206,6 @@ struct ExecSeam {
 /// would panic whichever test reaches the provider layer first.
 async fn ready() -> ExecSeam {
     let _lock = LOCK.lock().await;
-    clear_canned_strava();
     init_provider_config_once();
     let url = match suffixed_scratch_url(DB_SUFFIX) {
         Some(url) => url,
