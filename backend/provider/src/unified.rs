@@ -243,3 +243,6 @@ where
         P::Driver::process(user_id, &self.facade, store).await.ok()
     }
 }
+
+#[cfg(all(test, feature = "strava", feature = "icu"))]
+mod unified_tests;

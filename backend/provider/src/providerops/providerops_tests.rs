@@ -24,7 +24,7 @@ use crate::icu::{IcuEvent, IcuId, IcuObjectType, IcuSpec, IcuUser};
 use crate::onboarding::OnboardingStatus;
 use crate::store::Store;
 use crate::strava::event::{Event, ObjectType};
-use crate::strava::test_support::strava_user;
+use crate::strava::test_support::{deauthorizes, seed_token_cache, strava_user};
 use crate::strava::{StravaId, StravaSpec, StravaUser};
 use crate::test_support::{
     MockEntityFacade, MockStore, begin_test, icu_webhook_secret, init_test_config_once, queue,
@@ -40,7 +40,8 @@ use super::ProviderOpsImpl;
 // providers' store doubles, delegated field by field. The mocks carry the
 // canned outcomes the tests assert on.
 
-/// The providerops suite's store double: [`MockStore<StravaSpec>`] plus
+/// The providerops suite's store double (shared with the unified lane
+/// suite), [`MockStore<StravaSpec>`] plus
 /// [`MockStore<IcuSpec>`], delegated field by field — the
 /// `Store<StravaSpec> + Store<IcuSpec>` bound the dispatch bodies carry
 /// (the [`ProviderStore`](crate::ProviderStore) supertrait's blanket impl
@@ -54,10 +55,10 @@ use super::ProviderOpsImpl;
 /// precondition), scripted per test. A user has one provider row by
 /// convention, so the cell stands for whichever driver the test resolves.
 #[derive(Default)]
-struct DispatchStore {
-    strava: MockStore<StravaSpec>,
-    icu: MockStore<IcuSpec>,
-    status: Mutex<OnboardingStatus>,
+pub(crate) struct DispatchStore {
+    pub(crate) strava: MockStore<StravaSpec>,
+    pub(crate) icu: MockStore<IcuSpec>,
+    pub(crate) status: Mutex<OnboardingStatus>,
 }
 
 #[async_trait::async_trait]
@@ -533,7 +534,90 @@ async fn accept_event_icu_non_subscribed_event_is_skipped() -> TbResult<()> {
     Ok(())
 }
 
-// ─── deauthorize / delete_user: the icu arm ─────────────────────────────────
+// ─── deauthorize / delete_user ──────────────────────────────────────────────
+
+/// The Strava deauthorize arm: the target's provider resolves (the Strava
+/// row), and the driver's `user_deauthorize` revokes the token (the warm
+/// cache entry keeps the revocation off the wire; in test mode it is
+/// recorded) and disables the local row — the store's `user_disable` op
+/// (their queued events dropped, their token cleared).
+#[tokio::test]
+async fn deauthorize_strava_disables_the_user() -> TbResult<()> {
+    begin_test();
+    // The revoke path's token: the warm cache entry (a miss would force a
+    // real refresh, which needs Strava credentials the test runner doesn't
+    // have).
+    seed_token_cache(UserId::from(7), StravaId::from(42), "test-access-token");
+    let mut store = DispatchStore::default();
+    // The `provider_of` lookup and the driver's deauth read resolve the
+    // Strava row.
+    let strava = strava_user(UserId::from(7), 42, true);
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .times(2)
+        .returning(move |_| Ok(strava.clone()));
+    // The disable: the queued events dropped, the token cleared.
+    store
+        .strava
+        .expect_user_disable()
+        .times(1)
+        .returning(|_owner| Ok(()));
+
+    let mut session = mock_session_admin(UserId::from(1));
+    let ops = ProviderOpsImpl::new(MockEntityFacade::<DispatchStore>::new());
+    ops.deauthorize(&mut session, UserId::from(7), &mut store)
+        .await?;
+
+    assert_eq!(
+        deauthorizes(),
+        vec![StravaId::from(42)],
+        "the revocation ran (test mode records it)"
+    );
+    Ok(())
+}
+
+/// The Strava delete arm: the target's provider resolves (the Strava row),
+/// and the driver's `user_delete` deauthorizes them (the revoke, recorded in
+/// test mode, plus the disable), deletes their `strava_users` row, and
+/// deletes their domain rows — the entity-op facade's work (ADR-0012).
+#[tokio::test]
+async fn delete_user_strava_deletes_the_user() -> TbResult<()> {
+    begin_test();
+    // As the deauth test: the delete's deauthorization half revokes the
+    // token (the warm cache entry; in test mode the revocation is recorded).
+    seed_token_cache(UserId::from(7), StravaId::from(42), "test-access-token");
+    let mut store = DispatchStore::default();
+    let mut facade = MockEntityFacade::new();
+    // The domain delete is the entity-op facade's work (ADR-0012).
+    facade.expect_delete_user().returning(|_, _| Ok(()));
+    // The `provider_of` lookup and the driver's deauth read resolve the
+    // Strava row.
+    let strava = strava_user(UserId::from(7), 42, true);
+    store
+        .strava
+        .expect_user_get_by_tbid()
+        .times(2)
+        .returning(move |_| Ok(strava.clone()));
+    store
+        .strava
+        .expect_user_disable()
+        .times(1)
+        .returning(|_owner| Ok(()));
+    store
+        .strava
+        .expect_user_delete()
+        .times(1)
+        .returning(|_id| Ok(1));
+
+    let mut session = mock_session_admin(UserId::from(1));
+    let ops = ProviderOpsImpl::new(facade);
+    ops.delete_user(&mut session, UserId::from(7), &mut store)
+        .await?;
+    Ok(())
+}
+
+// ─── the icu arm ─────────────────────────────────────────────────────────────
 
 /// The icu deauthorize arm disables the user (their queued events dropped,
 /// their durable token cleared) — the admin "disable user" op that used to

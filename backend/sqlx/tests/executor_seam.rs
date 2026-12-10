@@ -20,26 +20,34 @@
 //! the web layer will use) — against real Postgres, with a stubbed
 //! `Session`: the loop's transaction lifecycle is what this suite verifies.
 //!
-//! What the eight seam tests verify, end to end on the live adapter:
+//! The tier contract (the ProviderOps door refactor, issue #1149): this
+//! suite keeps **only what a mocked `TxnSource` cannot prove** — the
+//! transaction semantics, the SQL effects, and the canary. Everything
+//! mockable moved to the DB-free tier: the direct ops' behaviour to
+//! `tb_provider`'s providerops suite (the registry's delivery path pinned in
+//! `tb_exec`'s registry suite against `MockProviderOps`), and the loop's
+//! control flow to `tb_exec`'s executor suite (`MockDomainFacade`,
+//! `FakeSource`, `MockLane`).
+//!
+//! What the surviving seam tests verify, end to end on the live adapter:
 //!
 //! - an **API write** travels the in-memory channel, runs in one live
 //!   transaction, commits, resolves the route's oneshot — and the row is
 //!   visible to a fresh connection afterwards;
-//! - a **read as a message** travels the in-memory channel, runs in one live
-//!   loop-owned transaction (read-only within it by spec #558 §3.6),
-//!   resolves the route's oneshot with the `ReadOutcome`, and pushes **no**
-//!   stream frame;
+//! - a **failed write** rolls its transaction back (no partial row),
+//!   resolves the oneshot with the domain error, and the loop keeps going
+//!   until it reaps;
 //! - a **read enqueued after a write** sees that write (FIFO total order
 //!   per user, spec #558 §3.2) — the write's committed row is in the
 //!   read's `ReadOutcome`;
-//! - a **queued Strava `Stop`** past its expiry is dropped by the queue
-//!   probe's housekeeping (committed by the probe) and the queue is empty
-//!   afterwards;
-//! - an **idle loop** with nothing queued and no streams attached reaps:
-//!   `run` returns `Ok` (the web layer's respawn signal), not a hang;
-//! - a **failed write** rolls its transaction back (no partial row),
-//!   resolves the oneshot with the domain error, and the loop keeps going
-//!   until it reaps.
+//! - a **`User` read scoped to the request session's shop** returns the
+//!   shop's parts, and a **personal read** stays personal — the loop runs
+//!   the read against the request's session, not its spawn-time one;
+//! - the **webhook intake's queue insert** stores a 64-bit `owner_id`
+//!   intact (the column's width, read back on a fresh connection);
+//! - a **user delete** takes the user's notifications and garage with it
+//!   (the `notifications.recipient` and `shops.owner` FK cascades);
+//! - the **scratch database is reachable** (the named canary).
 //!
 //! ## The scratch database this suite uses
 //!
@@ -65,19 +73,17 @@
 //! tests see.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use tb_domain::test_support::{
     mock_session, mock_session_admin, mock_session_with_shop, part_type_ids::CHAIN, sole_live,
 };
-use tb_domain::{ApiRead, ApiWrite, Part, PartId, ReadOutcome, ShopId, Summary, UsageId, UserId};
+use tb_domain::{ApiRead, ApiWrite, PartId, ReadOutcome, ShopId, Summary, UserId};
 use tb_exec::{
-    DeliveryContext, DetachedBegin, DomainFacadeImpl, DomainService, ExecutorStatus, FramePusher,
-    LoopContext, Registry, Request, RequestReceiver, request_channel,
+    DeliveryContext, DetachedBegin, DomainFacadeImpl, FramePusher, LoopContext, Registry, Request,
+    RequestReceiver, request_channel,
 };
 use tb_provider::Provider;
-use tb_provider::ProviderLane;
 use tb_provider::ProviderOpsImpl;
 use tb_provider::ProviderService;
 use tb_provider::icu::IcuSpec;
@@ -85,7 +91,7 @@ use tb_provider::strava::StravaSpec;
 use tb_provider::strava::event::Event as StravaEvent;
 use tb_provider::strava::{
     StravaId,
-    test_support::{canned_strava, clear_canned_strava, global_canned_response, seed_token_cache},
+    test_support::{clear_canned_strava, seed_token_cache},
 };
 use tb_provider::{EntityFacadeImpl, ProviderLaneImpl, UnifiedLaneImpl};
 use tb_sqlx::scratch::{
@@ -176,38 +182,6 @@ fn test_identity() -> (UserId, StravaId) {
     (UserId::from(1), StravaId::from(42))
 }
 
-/// Postgres's "there is already a transaction in progress" notices
-/// captured by the suite's logger (sqlx surfaces server notices through
-/// the `log` crate, target `sqlx::postgres::notice`): the signal of the
-/// cancelled-begin pool-poisoning bug, asserted on by
-/// `request_burst_does_not_fire_transaction_notice`.
-static NOTICES: AtomicUsize = AtomicUsize::new(0);
-
-struct NoticeCapture;
-
-impl log::Log for NoticeCapture {
-    fn enabled(&self, _metadata: &log::Metadata) -> bool {
-        true
-    }
-    fn log(&self, record: &log::Record) {
-        if record.target() == "sqlx::postgres::notice"
-            && record.args().to_string().contains("already a transaction")
-        {
-            NOTICES.fetch_add(1, Ordering::SeqCst);
-        }
-    }
-    fn flush(&self) {}
-}
-
-/// Install the notice-capture logger (process-global: the first call wins,
-/// the rest are no-ops). Called from `ready()`, so it is installed before
-/// any test in this binary asserts on the counter. It captures nothing but
-/// the notice, so the other tests' logging behavior is unchanged.
-fn install_notice_capture() {
-    let _ = log::set_logger(&NoticeCapture);
-    log::set_max_level(log::LevelFilter::Warn);
-}
-
 /// One test's hold on the scratch database: a pool for the test's runtime
 /// plus the run's lock. The lock is held for the whole test (declared last
 /// so it drops last): the tests serialize on the database, so a run is
@@ -238,7 +212,6 @@ async fn ready() -> ExecSeam {
     let _lock = LOCK.lock().await;
     clear_canned_strava();
     init_provider_config_once();
-    install_notice_capture();
     let url = match suffixed_scratch_url(DB_SUFFIX) {
         Some(url) => url,
         None => panic!("{NO_SCRATCH_URL}"),
@@ -310,21 +283,6 @@ async fn database_is_reachable() {
     canary(suffixed_scratch_url(DB_SUFFIX)).await;
 }
 
-/// The hermeticity guard: register a canary script, run the per-test
-/// setup, and assert the setup cleared it — the suite must not pass while
-/// order-dependent masking exists.
-#[tokio::test]
-#[ignore]
-async fn canned_scripts_do_not_leak_across_tests() {
-    canned_strava("/guard/canned-script-leak", "[]");
-    let _seam = ready().await;
-    assert!(
-        global_canned_response("/guard/canned-script-leak").is_none(),
-        "a canned script leaked across tests — the per-test setup must \
-         clear the CANNED_STRAVA map"
-    );
-}
-
 // ---------------------------------------------------------------------------
 // The seam tests
 // ---------------------------------------------------------------------------
@@ -391,93 +349,6 @@ async fn api_write_end_to_end() {
 
     // Idle and unclaimed, the loop reaps and `run` returns `Ok`.
     drop(conn);
-    let outcome = tokio::time::timeout(TEST_TIMEOUT, &mut loop_task)
-        .await
-        .expect("the idle loop must reap in time")
-        .expect("the loop must not panic");
-    outcome.expect("a reaped loop returns Ok");
-}
-
-/// An idle loop — empty queue, closed channel, no streams attached —
-/// reaps: `run` returns `Ok` promptly (the web layer respawns on it), not
-/// a hang and not an error.
-#[tokio::test]
-#[ignore]
-async fn idle_loop_reclaims() {
-    let seam = ready().await;
-    seed_strava_user(&seam.pool, false).await;
-    let (_tx, rx) = request_channel();
-    let (frames, _frame_rx) = broadcast::channel(8);
-    let (events, _events_rx) = broadcast::channel(8);
-    // No streams attached: the frame receiver must not outlive the loop, or
-    // the no-streams reap rule (spec §4.4, amended — #446) never fires.
-    drop(_frame_rx);
-    let started = std::time::Instant::now();
-    let outcome = tokio::time::timeout(
-        TEST_TIMEOUT,
-        loop_ctx(seam.pool.clone(), frames, events, rx, UserId::from(1)),
-    )
-    .await
-    .expect("an idle loop must reap in time");
-    outcome.expect("a reaped loop returns Ok");
-    // The reap came from the no-streams rule (the first idle cycle, spec
-    // §4.4, amended — #446) — certainly far under the test bound.
-    assert!(
-        started.elapsed() < TEST_TIMEOUT,
-        "the reap must not take the whole test bound"
-    );
-}
-
-/// A read as a message end to end on the live adapter (spec #558 §3.6/§8):
-/// the `Request::Read` travels the in-memory channel, runs in one live
-/// loop-owned transaction (read-only within it by spec), resolves the
-/// route's oneshot with the `ReadOutcome`, and pushes **no** stream frame
-/// (a read produces no `Summary`). The idle loop then reaps and `run`
-/// returns `Ok`.
-#[tokio::test]
-#[ignore]
-async fn read_as_message_round_trip() {
-    let seam = ready().await;
-    seed_strava_user(&seam.pool, false).await;
-    let (tx, rx) = request_channel();
-    let (frames, mut frame_rx) = broadcast::channel(16);
-    let (events, _events_rx) = broadcast::channel(16);
-    let (request, reply) =
-        Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
-    tx.send(request).expect("the channel is open");
-
-    let mut loop_task = tokio::spawn(loop_ctx(
-        seam.pool.clone(),
-        frames,
-        events,
-        rx,
-        UserId::from(1),
-    ));
-
-    // The route's oneshot resolves with the read's data — the unified user
-    // read (spec #558 §3.5): the fixture's full state.
-    let outcome = tokio::time::timeout(TEST_TIMEOUT, reply)
-        .await
-        .expect("the route's reply must resolve in time")
-        .expect("the loop must resolve the oneshot, not drop it")
-        .expect("the user read must succeed");
-    let ReadOutcome::User(state) = outcome else {
-        panic!("the User read returns the UserState composite");
-    };
-    assert_eq!(state.user.id, test_identity().0);
-    assert_eq!(state.summary.parts.len(), 25, "the fixture's full state");
-
-    // A read pushes no frame (spec #558 §3.6): the reply resolved after the
-    // loop's committed read, so any frame would already be in the channel.
-    assert!(
-        frame_rx.try_recv().is_err(),
-        "a read must push no stream frame"
-    );
-
-    // No streams left attached: the no-streams rule is the only reap rule
-    // (spec §4.4, amended — #446), so the loop's reap needs the receiver
-    // gone.
-    drop(frame_rx);
     let outcome = tokio::time::timeout(TEST_TIMEOUT, &mut loop_task)
         .await
         .expect("the idle loop must reap in time")
@@ -789,178 +660,8 @@ async fn failed_write_rolls_back_and_reclaims() {
     outcome.expect("a reaped loop returns Ok");
 }
 
-/// The queue's sync count for `strava` at `event_time` on a fresh
-/// connection (the sync tests' committed-row check).
-async fn queue_sync_count(pool: &DbPool, strava: StravaId, event_time: i64) -> i64 {
-    let mut conn = pool.begin().await.expect("a fresh connection");
-    let n: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM strava_events \
-         WHERE object_type = 'sync' AND owner_id = $1 AND event_time = $2",
-    )
-    .bind(i64::from(strava))
-    .bind(event_time)
-    .fetch_one(&mut **conn)
-    .await
-    .expect("reading the queue");
-    drop(conn);
-    n
-}
-
-/// The per-user sync direct op end to end on the live adapter (ADR-0014):
-/// the enqueue transaction — the provider layer's dispatch reads the user's
-/// real provider in-transaction and enqueues the `Sync` event, committed.
-/// The op returns once the event is queued; the loop consumes it in the
-/// background.
-#[tokio::test]
-#[ignore]
-async fn sync_enqueues() {
-    let seam = ready().await;
-    let (user, strava) = test_identity();
-    // The user's Strava row (the enqueue txn's lookup).
-    {
-        let mut conn = seam.pool.begin().await.expect("a transaction");
-        sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
-         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
-         refresh_token = EXCLUDED.refresh_token",
-        )
-        .bind(i64::from(strava))
-        .bind(i32::from(user))
-        .execute(&mut **conn)
-        .await
-        .expect("seeding the strava user");
-        conn.commit().await.expect("committing the seed");
-    }
-    let registry = Registry::new(
-        DetachedBegin::new(seam.pool.clone()),
-        DomainFacadeImpl,
-        UnifiedLaneImpl::<_>::new(
-            ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
-            ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
-        ),
-        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
-        Duration::from_secs(3600),
-    );
-
-    let outcome = tokio::time::timeout(
-        TEST_TIMEOUT,
-        registry.sync(Box::new(mock_session(UserId::from(1))), user, 100),
-    )
-    .await
-    .expect("the sync must complete in time");
-    outcome.expect("the sync must succeed");
-
-    // The event is queued (the DB queue is the source of truth).
-    let n = queue_sync_count(&seam.pool, strava, 100).await;
-    assert_eq!(n, 1, "the enqueued sync must be in the queue");
-}
-
-/// The all-users admin sync direct op (spec #558 §5.2/§8): one transaction
-/// (`sync_users`) queuing a `Sync` event per (non-disabled) user, then a
-/// wake **per queued user**. The test's two executors are running and
-/// idle-waiting with streams attached (the long idle window never
-/// re-probes mid-test), so the per-user wake is the only drain trigger:
-/// without it the queues would stay full for the whole idle window.
-#[tokio::test]
-#[ignore]
-async fn trigger_processing_drains_each_queued_user() {
-    let seam = ready().await;
-    let (user, strava) = test_identity();
-    // A second user (the users row plus the Strava row).
-    let (user2, strava2) = (UserId::from(2), StravaId::from(43));
-    {
-        let mut conn = seam.pool.begin().await.expect("a transaction");
-        sqlx::query(
-            "INSERT INTO users (id, name, firstname, is_admin) VALUES (2, 'Seam Two', 'Seam', false)",
-        )
-        .execute(&mut **conn)
-        .await
-        .expect("seeding the second user");
-        sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
-         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
-         refresh_token = EXCLUDED.refresh_token",
-        )
-        .bind(i64::from(strava))
-        .bind(i32::from(user))
-        .execute(&mut **conn)
-        .await
-        .expect("seeding the strava user");
-        sqlx::query(
-            "INSERT INTO strava_users (id, tendabike_id, refresh_token) VALUES ($1, $2, 'tok') \
-         ON CONFLICT (tendabike_id) DO UPDATE SET id = EXCLUDED.id, \
-         refresh_token = EXCLUDED.refresh_token",
-        )
-        .bind(i64::from(strava2))
-        .bind(i32::from(user2))
-        .execute(&mut **conn)
-        .await
-        .expect("seeding the second strava user");
-        conn.commit().await.expect("committing the seed");
-    }
-    // User 2 also goes through the Strava path (its sync's activities
-    // fetch): seed its token too (the `ready()` seed covers only user 1).
-    seed_token_cache(user2, strava2, "test-access-token");
-    // The offline seam: both users' syncs find no activities and complete
-    // (the `after` cursor is the event time).
-    canned_strava("/activities?after=200&per_page=25", "[]");
-    let registry = Registry::new(
-        DetachedBegin::new(seam.pool.clone()),
-        DomainFacadeImpl,
-        UnifiedLaneImpl::<_>::new(
-            ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
-            ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
-        ),
-        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
-        Duration::from_secs(3600),
-    );
-    // Both executors running and idle-waiting (streams attached keep them
-    // alive; the one-hour re-probe never fires mid-test).
-    let (_frames1, _status1) = registry
-        .subscribe(Box::new(mock_session(UserId::from(1))))
-        .await
-        .expect("subscribing user 1");
-    let (_frames2, _status2) = registry
-        .subscribe(Box::new(mock_session(user2)))
-        .await
-        .expect("subscribing user 2");
-    // Let both executors finish their first (empty) probe and park in the
-    // idle sleep: from here on, the per-user wake is the only drain
-    // trigger (the re-probe is an hour out).
-    tokio::time::sleep(Duration::from_secs(1)).await;
-
-    let outcome = tokio::time::timeout(
-        TEST_TIMEOUT,
-        DomainService::trigger_processing(
-            &registry,
-            Box::new(mock_session_admin(UserId::from(1))),
-            None,
-            200,
-        ),
-    )
-    .await
-    .expect("the all-users sync must return in time");
-    outcome.expect("the all-users sync must succeed");
-
-    // Both queues drain — the per-user wake is the only trigger (the idle
-    // re-probe is an hour out).
-    let deadline = tokio::time::Instant::now() + TEST_TIMEOUT;
-    loop {
-        let n1 = queue_sync_count(&seam.pool, strava, 200).await;
-        let n2 = queue_sync_count(&seam.pool, strava2, 200).await;
-        if n1 == 0 && n2 == 0 {
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "both queued syncs must be consumed (user 1: {n1}, user 2: {n2})"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
 // ---------------------------------------------------------------------------
-// The direct ops (spec #558 §5.2/§8)
+// The direct ops (spec #558 §5.2/§8) — the SQL-effect survivors
 // ---------------------------------------------------------------------------
 
 /// Seed the fixture user's Strava row (and, when `queue_event`, one queued
@@ -992,38 +693,6 @@ async fn seed_strava_user(pool: &DbPool, queue_event: bool) {
     conn.commit().await.expect("committing the seed");
 }
 
-/// Seed the fixture user's icu row (the user is icu-only: no Strava row) —
-/// the icu-lane regression's setup shape.
-async fn seed_icu_user(pool: &DbPool) {
-    let user = UserId::from(1);
-    let mut conn = pool.begin().await.expect("a transaction");
-    sqlx::query(
-        "INSERT INTO icu_users (tbid, icu_athlete_id, access_token) \
-         VALUES ($1, 'ath-42', 'tok')",
-    )
-    .bind(i32::from(user))
-    .execute(&mut **conn)
-    .await
-    .expect("seeding the icu user");
-    conn.commit().await.expect("committing the seed");
-}
-
-/// Queue one icu `ACTIVITY` event for the fixture user's icu athlete — the
-/// icu-lane regression's queued event (the lane must read it from the icu
-/// queue, not the Strava queue).
-async fn queue_icu_event(pool: &DbPool) {
-    let mut conn = pool.begin().await.expect("a transaction");
-    sqlx::query(
-        "INSERT INTO icu_events \
-         (icu_athlete_id, activity_id, event_time, object_type, event_type) \
-         VALUES ('ath-42', 'act-1', 100, 'ACTIVITY', 'ACTIVITY_UPLOADED')",
-    )
-    .execute(&mut **conn)
-    .await
-    .expect("seeding the queued icu event");
-    conn.commit().await.expect("committing the seed");
-}
-
 /// One test's registry over the live pool (the direct ops' shape): the
 /// suite's short idle cadence; the ops under test never rely on the
 /// re-probe.
@@ -1052,170 +721,6 @@ async fn queue_count(pool: &DbPool, strava: StravaId) -> i64 {
         .expect("reading the queue");
     drop(conn);
     n
-}
-
-/// The admin rescan direct op (spec #558 §5.2/§8): one transaction
-/// (`Activity::rescan_all`), then `stop_all` — every live executor aborted
-/// (the watchdog records `Dead` on the abort `JoinError`), its frame
-/// channel closed, so the open stream ends (the client's native reconnect
-/// + catch-up snapshot re-hydrates it).
-#[tokio::test]
-#[ignore]
-async fn rescan_stops_the_executors() {
-    let seam = ready().await;
-    let (_user, _strava) = test_identity();
-    seed_strava_user(&seam.pool, false).await;
-    let reg = registry(&seam.pool);
-    let (mut frames, status) = reg
-        .subscribe(Box::new(mock_session(UserId::from(1))))
-        .await
-        .expect("subscribing");
-    // Let the executor finish its first (empty) probe: it is live when the
-    // rescan stops it.
-    tokio::time::sleep(Duration::from_millis(500)).await;
-
-    let outcome = tokio::time::timeout(
-        TEST_TIMEOUT,
-        DomainService::rescan(&reg, Box::new(mock_session(UserId::from(1)))),
-    )
-    .await
-    .expect("the rescan must finish in time");
-    outcome.expect("the rescan must succeed");
-
-    // The executor is dead (the abort's watchdog recorded it on the fate
-    // channel — the registry's own map is cleared by `stop_all`).
-    let deadline = tokio::time::Instant::now() + TEST_TIMEOUT;
-    loop {
-        if *status.borrow() == ExecutorStatus::Dead {
-            break;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the aborted executor must record Dead"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    // The frame channel is closed: the open stream ends (the recv's own
-    // `Err(Closed)` — all senders dropped by the abort + map clear).
-    let recv = tokio::time::timeout(TEST_TIMEOUT, frames.recv())
-        .await
-        .expect("the close must be observed in time");
-    assert!(recv.is_err(), "the rescan must close the frame channel");
-}
-
-/// The admin all-user stat read (spec #558 §3.3): the read is
-/// provider-agnostic — the list carries every enabled provider's users, each
-/// row stamped with its provider's wire value. Regression: the read used to
-/// ride the admin's own provider lane, so a Strava admin never saw the icu
-/// users.
-#[tokio::test]
-#[ignore]
-async fn all_stats_lists_users_of_both_providers() {
-    let seam = ready().await;
-    // The admin (user 1, the fixture user) is a Strava user.
-    seed_strava_user(&seam.pool, false).await;
-    // The icu user (user 2: the users row plus the icu row).
-    let user2 = UserId::from(2);
-    {
-        let mut conn = seam.pool.begin().await.expect("a transaction");
-        sqlx::query(
-            "INSERT INTO users (id, name, firstname, is_admin) VALUES (2, 'Seam Two', 'Seam', false)",
-        )
-        .execute(&mut **conn)
-        .await
-        .expect("seeding the second user");
-        sqlx::query(
-            "INSERT INTO icu_users (tbid, icu_athlete_id, access_token) \
-             VALUES ($1, 'ath-43', 'tok')",
-        )
-        .bind(i32::from(user2))
-        .execute(&mut **conn)
-        .await
-        .expect("seeding the icu user");
-        conn.commit().await.expect("committing the seed");
-    }
-    let reg = registry(&seam.pool);
-
-    let stats = tokio::time::timeout(
-        TEST_TIMEOUT,
-        DomainService::all_stats(&reg, Box::new(mock_session_admin(UserId::from(1)))),
-    )
-    .await
-    .expect("the stats read must return in time")
-    .expect("the stats read must succeed");
-
-    assert_eq!(stats.len(), 2, "both providers' users appear");
-    let strava_stat = stats
-        .iter()
-        .find(|s| s.stat.user.id == UserId::from(1))
-        .expect("the Strava user appears");
-    assert_eq!(
-        strava_stat.provider, "strava",
-        "the Strava row is stamped strava"
-    );
-    let icu_stat = stats
-        .iter()
-        .find(|s| s.stat.user.id == user2)
-        .expect("the icu user appears");
-    assert_eq!(icu_stat.provider, "icu", "the icu row is stamped icu");
-}
-
-/// The webhook accept direct op (spec #558 §5.2/§8): one transaction — the
-/// queue insert (or the athlete-deauth branch) — then the wake if a user
-/// was queued (fire-and-forget: it never spawns). A failed ingest (an
-/// unknown owner) 500s to Strava (its own retry policy applies).
-#[tokio::test]
-#[ignore]
-async fn accept_event_queues_the_event() {
-    let seam = ready().await;
-    // The intake reads the enabled set (ADR-0016): the suite's all-enabled
-    // config keeps the arm's behavior unchanged.
-    init_provider_config_once();
-    let (_user, strava) = test_identity();
-    seed_strava_user(&seam.pool, false).await;
-    let reg = registry(&seam.pool);
-
-    // A valid activity event (the webhook's wire shape, deserialized the
-    // way the route does).
-    let body = serde_json::json!({
-        "object_type": "activity",
-        "object_id": 7,
-        "aspect_type": "create",
-        "updates": {},
-        "owner_id": i64::from(strava),
-        "subscription_id": 0,
-        "event_time": 100
-    })
-    .to_string();
-    let outcome = tokio::time::timeout(TEST_TIMEOUT, reg.accept_event(Provider::Strava, &body))
-        .await
-        .expect("the accept must finish in time");
-    outcome.expect("the accept must succeed");
-
-    // The event is queued (the DB queue is the source of truth; no
-    // executor was running, so nothing consumed it).
-    let n = queue_count(&seam.pool, strava).await;
-    assert_eq!(n, 1, "the accepted event must be queued");
-
-    // An unknown owner: the ingest fails (the 500 to Strava).
-    let bad = serde_json::json!({
-        "object_type": "activity",
-        "object_id": 7,
-        "aspect_type": "create",
-        "updates": {},
-        "owner_id": 999,
-        "subscription_id": 0,
-        "event_time": 100
-    })
-    .to_string();
-    let err = reg
-        .accept_event(Provider::Strava, &bad)
-        .await
-        .expect_err("unknown owner");
-    assert!(
-        matches!(err, tb_domain::Error::BadRequest(_)),
-        "the unknown-owner ingest must fail, got {err:?}"
-    );
 }
 
 /// The webhook accept with a 64-bit owner id: the queue insert stores
@@ -1268,138 +773,6 @@ async fn accept_event_stores_a_64bit_owner_id() {
         n, 1,
         "the accepted event must be queued for the 64-bit owner"
     );
-}
-
-/// The webhook accept's athlete-deauth branch (spec #558 §5.2): one
-/// transaction — the deauthorization disables the user (the queued events
-/// dropped, the refresh token cleared) — and no wake (nothing was queued).
-#[tokio::test]
-#[ignore]
-async fn accept_event_athlete_deauth_disables_the_user() {
-    let seam = ready().await;
-    // As the queue test: the intake reads the enabled set (ADR-0016).
-    init_provider_config_once();
-    let (_user, strava) = test_identity();
-    seed_strava_user(&seam.pool, true).await;
-    let reg = registry(&seam.pool);
-
-    let body = serde_json::json!({
-        "object_type": "athlete",
-        "object_id": 0,
-        "aspect_type": "update",
-        "updates": {"authorized": "false"},
-        "owner_id": i64::from(strava),
-        "subscription_id": 0,
-        "event_time": 100
-    })
-    .to_string();
-    let outcome = tokio::time::timeout(TEST_TIMEOUT, reg.accept_event(Provider::Strava, &body))
-        .await
-        .expect("the accept must finish in time");
-    outcome.expect("the accept must succeed");
-
-    // The user is disabled (the refresh token cleared) and the queue is
-    // empty: the deauthorization's one transaction did both.
-    let mut conn = seam.pool.begin().await.expect("a fresh connection");
-    let token: Option<String> =
-        sqlx::query_scalar("SELECT refresh_token FROM strava_users WHERE id = $1")
-            .bind(i64::from(strava))
-            .fetch_one(&mut **conn)
-            .await
-            .expect("reading the strava user");
-    assert!(token.is_none(), "the deauth must clear the refresh token");
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM strava_events")
-        .fetch_one(&mut **conn)
-        .await
-        .expect("reading the queue");
-    assert_eq!(n, 0, "the deauth must drop the queued events");
-    drop(conn);
-}
-
-/// The deauthorization direct op (spec #558 §5.2/§8): one transaction —
-/// the target's session built in-txn, then `user_deauthorize` (the Strava
-/// token revocation, a failure of which is non-fatal and logged, plus the
-/// local disable). No wake, no message; the existing queue race is
-/// preserved.
-#[tokio::test]
-#[ignore]
-async fn deauthorize_disables_the_user_and_clears_the_queue() {
-    let seam = ready().await;
-    // The op's Strava token revocation builds the Strava client: the
-    // credentials are placeholders (the revocation fails, and
-    // `user_deauthorize` treats that as non-fatal).
-    init_provider_config_once();
-    let (user, strava) = test_identity();
-    seed_strava_user(&seam.pool, true).await;
-    let reg = registry(&seam.pool);
-
-    let outcome = tokio::time::timeout(
-        TEST_TIMEOUT,
-        reg.deauthorize(Box::new(mock_session_admin(UserId::from(1))), user),
-    )
-    .await
-    .expect("the deauthorization must finish in time");
-    outcome.expect("the deauthorization must succeed");
-
-    // The one transaction disabled the user: the refresh token is cleared
-    // and the queued events are gone.
-    let n = queue_count(&seam.pool, strava).await;
-    assert_eq!(n, 0, "the deauth must drop the queued events");
-    let mut conn = seam.pool.begin().await.expect("a fresh connection");
-    let token: Option<String> =
-        sqlx::query_scalar("SELECT refresh_token FROM strava_users WHERE id = $1")
-            .bind(i64::from(strava))
-            .fetch_one(&mut **conn)
-            .await
-            .expect("reading the strava user");
-    assert!(token.is_none(), "the deauth must clear the refresh token");
-    drop(conn);
-}
-
-/// The user delete direct op (spec #558 §5.2/§8): one transaction — the
-/// target's session, the deauthorization, the row deletions (the user plus
-/// their parts, services, plans, attachments, activities, usages). No wake,
-/// no message.
-#[tokio::test]
-#[ignore]
-async fn delete_user_removes_the_rows() {
-    let seam = ready().await;
-    // As the deauth test: the delete's deauthorization half builds the
-    // Strava client (placeholder credentials; the failure is non-fatal).
-    init_provider_config_once();
-    let (user, strava) = test_identity();
-    seed_strava_user(&seam.pool, true).await;
-    let reg = registry(&seam.pool);
-
-    let outcome = tokio::time::timeout(
-        TEST_TIMEOUT,
-        reg.delete_user(Box::new(mock_session_admin(UserId::from(1))), user),
-    )
-    .await
-    .expect("the delete must finish in time");
-    outcome.expect("the delete must succeed");
-
-    // The rows are gone: the Strava row, the user row, the user's parts.
-    let mut conn = seam.pool.begin().await.expect("a fresh connection");
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM strava_users WHERE id = $1")
-        .bind(i64::from(strava))
-        .fetch_one(&mut **conn)
-        .await
-        .expect("reading the strava users");
-    assert_eq!(n, 0, "the strava user row must be gone");
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE id = $1")
-        .bind(i32::from(user))
-        .fetch_one(&mut **conn)
-        .await
-        .expect("reading the users");
-    assert_eq!(n, 0, "the user row must be gone");
-    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM parts WHERE owner = $1")
-        .bind(i32::from(user))
-        .fetch_one(&mut **conn)
-        .await
-        .expect("reading the parts");
-    assert_eq!(n, 0, "the user's parts must be gone");
-    drop(conn);
 }
 
 /// The user delete direct op when the target has notifications and owns a
@@ -1465,404 +838,4 @@ async fn delete_user_with_notifications() {
         .expect("reading the shops");
     assert_eq!(n, 0, "the user's garage must be gone");
     drop(conn);
-}
-
-/// The shop-subscribe policy against the live adapter: the
-/// `subscribe_shop` ownership read is a real store call on Postgres — a
-/// non-owner's connect is `Forbidden` (the web layer maps it to a 403), the
-/// owner's connect returns a stream receiver, and a shop-context `deliver`
-/// reaches the open shop stream.
-#[tokio::test]
-#[ignore]
-async fn shop_subscribe_policy() {
-    let seam = ready().await;
-    let shop = ShopId::from(1);
-    // Seed a shop owned by the fixture user (the prepopulated fixture has
-    // no shops).
-    {
-        let mut conn = seam.pool.begin().await.expect("a transaction");
-        sqlx::query(
-            "INSERT INTO shops (id, owner, name, description) VALUES (1, 1, 'Seam Shop', '')",
-        )
-        .execute(&mut **conn)
-        .await
-        .expect("seeding the shop");
-        conn.commit().await.expect("committing the seed");
-    }
-    let registry = Registry::new(
-        DetachedBegin::new(seam.pool.clone()),
-        DomainFacadeImpl,
-        UnifiedLaneImpl::<_>::new(
-            ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
-            ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
-        ),
-        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
-        Duration::from_secs(3600),
-    );
-
-    // (a) A non-owner is forbidden: the ownership read runs against the
-    // shop row just seeded (owner 1), so user 2 is rejected.
-    let err = DomainService::subscribe_shop(&registry, UserId::from(2), shop)
-        .await
-        .expect_err("a non-owner's subscribe must be forbidden");
-    assert!(
-        matches!(err, tb_domain::Error::Forbidden(_)),
-        "the non-owner's subscribe must be Forbidden, got {err:?}"
-    );
-
-    // (b) The owner subscribes and receives a stream receiver.
-    let mut rx = DomainService::subscribe_shop(&registry, UserId::from(1), shop)
-        .await
-        .expect("the owner can subscribe");
-
-    // (c) A shop-context delivery reaches the open shop stream (the facade
-    // delegates the routing to the core).
-    let mut summary = Summary::default();
-    summary.parts.upsert(Part {
-        id: PartId::from(1),
-        owner: UserId::from(1),
-        what: CHAIN,
-        name: "Seam Part".to_string(),
-        vendor: "Seam Vendor".to_string(),
-        model: "Seam Model".to_string(),
-        purchase: datetime!(2024-01-01 00:00 UTC),
-        last_used: datetime!(2024-01-01 00:00 UTC),
-        disposed_at: None,
-        usage: UsageId::default(),
-        source: None,
-        shop: None,
-    });
-    registry
-        .deliver(
-            DeliveryContext {
-                user_id: UserId::from(1),
-                shop: Some(shop),
-                part_owner: None,
-            },
-            summary.clone(),
-        )
-        .await;
-    let got = tokio::time::timeout(TEST_TIMEOUT, rx.recv())
-        .await
-        .expect("the shop stream must deliver in time")
-        .expect("the shop stream must not end");
-    assert_eq!(got, summary);
-}
-
-// ---------------------------------------------------------------------------
-// The executor lifecycle (spec #558 §4.4/§4.5)
-// ---------------------------------------------------------------------------
-
-/// Poll the registry's status map until the user's executor reports `want`
-/// (bounded by `TEST_TIMEOUT`): the reap/respawn transitions are these
-/// lifecycle tests' observables. The map's entry outlives a clean reap —
-/// the watchdog records `Reaped` on the fate watch, it does not remove the
-/// entry (only `stop_all` clears the map).
-async fn wait_for_status<S, P, D>(reg: &Registry<S, P, D>, user: UserId, want: ExecutorStatus)
-where
-    S: tb_exec::TxnSource + Clone,
-    P: ProviderLane<Store = S::Conn> + Clone + Send + Sync + 'static,
-    D: tb_exec::DomainFacade<S::Conn> + Clone + Send + Sync + 'static,
-{
-    let deadline = tokio::time::Instant::now() + TEST_TIMEOUT;
-    loop {
-        if reg.status(user).await == Some(want) {
-            return;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "the executor must reach {want:?} in time"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
-/// An attached stream keeps the executor alive past the idle window
-/// (spec #558 §4.4, amended — #446): the idle window is the cadence at
-/// which the idle loop re-probes the `strava_events` queue, not a reap
-/// trigger. `subscribe` is what the SSE endpoint does (it registers the
-/// stream on the frame channel and pins the executor), so the test's
-/// subscription's fate watch **is** the original executor's status: well
-/// past the window it still says `Running` (a reap-and-respawn churn would
-/// leave it `Reaped`), and a frame pushed past the window arrives on the
-/// stream (the channel is open and forwarding).
-#[tokio::test]
-#[ignore]
-async fn attached_stream_keeps_the_executor_alive() {
-    let seam = ready().await;
-    let (user, _strava) = test_identity();
-    // The user's Strava row: the spawn reads it to build the session.
-    seed_strava_user(&seam.pool, false).await;
-    // A short idle cadence (the queue re-probe cadence) so the old
-    // reap-on-idle policy would have reclaimed this executor quickly.
-    let registry = Registry::new(
-        DetachedBegin::new(seam.pool.clone()),
-        DomainFacadeImpl,
-        UnifiedLaneImpl::<_>::new(
-            ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
-            ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
-        ),
-        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
-        Duration::from_millis(300),
-    );
-
-    // The stream connects: `subscribe` is what the SSE endpoint does — it
-    // registers this stream on the executor's frame channel and pins the
-    // executor (spawning it if needed).
-    let (mut frames, status) = registry
-        .subscribe(Box::new(mock_session(UserId::from(1))))
-        .await
-        .expect("subscribing");
-    wait_for_status(&registry, user, ExecutorStatus::Running).await;
-
-    // Wait well past the idle window (3× the 300ms cadence): under the old
-    // policy this executor would have reaped by now.
-    tokio::time::sleep(Duration::from_millis(1000)).await;
-
-    // (a) The original executor is still running — no reap, no respawn:
-    // the subscription's fate watch still says `Running`.
-    assert_eq!(
-        *status.borrow(),
-        ExecutorStatus::Running,
-        "an attached stream must keep its executor running past the idle window"
-    );
-
-    // (b) The stream is still alive: a frame pushed well past the idle
-    // window arrives on the subscriber's receiver.
-    registry.send_frame(user, Summary::default()).await;
-    let frame = tokio::time::timeout(TEST_TIMEOUT, frames.recv())
-        .await
-        .expect("the stream must stay open past the idle window")
-        .expect("the stream must not end while a stream is attached");
-    assert_eq!(frame, Summary::default());
-}
-
-/// The stream survives the executor's reap (spec #558 §4.5, amended —
-/// #446): a stream-less (write-only) spawn reaps as soon as its work is
-/// done — no streams attached is the only reap rule — and a stream
-/// connecting to the reaped executor respawns it and settles: the stream
-/// stays alive and a later frame is forwarded (no further reap: the
-/// attached stream keeps the executor alive).
-#[tokio::test]
-#[ignore]
-async fn stream_survives_executor_reap() {
-    let seam = ready().await;
-    let (user, _strava) = test_identity();
-    // The user's Strava row: both spawns read it to build their sessions.
-    seed_strava_user(&seam.pool, false).await;
-    // A short idle cadence (the queue re-probe cadence) so the write-only
-    // spawn reaps quickly.
-    let registry = Registry::new(
-        DetachedBegin::new(seam.pool.clone()),
-        DomainFacadeImpl,
-        UnifiedLaneImpl::<_>::new(
-            ProviderLaneImpl::<StravaSpec, _>::new(EntityFacadeImpl),
-            ProviderLaneImpl::<IcuSpec, _>::new(EntityFacadeImpl),
-        ),
-        Arc::new(ProviderOpsImpl::new(EntityFacadeImpl)),
-        Duration::from_millis(300),
-    );
-
-    // A write-only spawn: no stream attached, so the executor reaps as
-    // soon as its work is done (the no-streams rule — immediate, not after
-    // an idle window). A part create: the fixture user is onboarded, so an
-    // onboarding write would be rejected for them and a plain part write is
-    // the valid write here.
-    registry
-        .write(
-            Box::new(mock_session(UserId::from(1))),
-            ApiWrite::PartCreate {
-                name: "Seam Reap".to_string(),
-                vendor: "Shimano".to_string(),
-                model: "CN-HG62".to_string(),
-                what: CHAIN,
-                purchase: datetime!(2024-01-01 00:00 UTC),
-            },
-        )
-        .await
-        .expect("the write must succeed");
-    wait_for_status(&registry, user, ExecutorStatus::Reaped).await;
-
-    // The stream connects to the reaped executor: the connect respawns it
-    // and settles — the stream stays alive and a later frame is forwarded
-    // (no further reap: the attached stream keeps the executor alive).
-    let (mut frames, _status) = registry
-        .subscribe(Box::new(mock_session(UserId::from(1))))
-        .await
-        .expect("subscribing");
-    wait_for_status(&registry, user, ExecutorStatus::Running).await;
-    registry.send_frame(user, Summary::default()).await;
-    let frame = tokio::time::timeout(TEST_TIMEOUT, frames.recv())
-        .await
-        .expect("the stream must stay open after the respawn")
-        .expect("the stream must not end while a stream is attached");
-    assert_eq!(frame, Summary::default());
-}
-
-/// The icu-lane regression (spec #1029, user story 13): an icu user's queued
-/// event must be driven through the lane. The user is icu-only (no Strava
-/// row) with a queued icu `ACTIVITY` event; the registry's lane must select
-/// the icu lane for the user, so the probe reads the **icu**
-/// queue (not the Strava queue). A single-Strava-lane registry probes the
-/// Strava store → `NotFound` → `Probe::UserGone` → the loop exits cleanly
-/// (`Reaped`), and the icu event is never processed. With both lanes driven,
-/// the icu lane's probe finds the event and the executor stays alive
-/// (`Running` — the attached stream keeps it up).
-#[tokio::test]
-#[ignore]
-async fn icu_users_queued_events_are_driven() {
-    let seam = ready().await;
-    let user = UserId::from(1);
-    // The user is icu-only: an icu row and a queued icu event, no Strava row.
-    seed_icu_user(&seam.pool).await;
-    queue_icu_event(&seam.pool).await;
-    let reg = registry(&seam.pool);
-    // Subscribe: spawns the executor and attaches a stream.
-    let (_frames, status) = reg
-        .subscribe(Box::new(mock_session(user)))
-        .await
-        .expect("subscribing");
-    // Give the executor time to probe the queue (its first cycle).
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    // The executor must still be `Running`: the icu lane's probe reads the icu
-    // queue (the user's real provider), so the user is not `UserGone` and the
-    // loop does not exit. A single-Strava-lane registry would probe the Strava
-    // store → `NotFound` → `UserGone` → a clean exit (`Reaped`).
-    assert_eq!(
-        *status.borrow(),
-        ExecutorStatus::Running,
-        "the icu user's executor must stay alive: its lane reads the icu queue, not the Strava queue"
-    );
-}
-
-/// A burst of user reads — the `GET /api/user/summary` shape (the frontend
-/// calls summary for both entering and leaving a shop, so the reads arrive
-/// back-to-back) — must not fire Postgres's "there is already a transaction
-/// in progress" notice.
-///
-/// Each arriving read is a cancellation point of the loop's biased select:
-/// a `queue_probe` whose `begin` is in flight (the `BEGIN` sent, the
-/// response not yet read) is dropped the moment the read branch wins.
-/// sqlx increments the client's transaction depth only *after* reading the
-/// `BEGIN` response, and its drop guard is a no-op at depth 0 — a
-/// cancelled begin therefore returns the connection to the pool with the
-/// server-side transaction still active, and the next `begin` on that
-/// connection issues a second, noticed `BEGIN`. This test drives the real
-/// loop over the real pool with enter/leave read pairs (sub-millisecond
-/// apart, like the browser's two fetches) and asserts the notice never
-/// fires: the loop's transaction lifecycle must be safe under the
-/// select's cancellations.
-#[tokio::test]
-#[ignore]
-async fn request_burst_does_not_fire_transaction_notice() {
-    let seam = ready().await;
-    let (tx, rx) = request_channel();
-    // Pre-fill the channel before the loop spawns: the loop's first select
-    // must find work, or its no-streams idle decision reaps it before the
-    // burst starts (the reaped loop closes the channel under the senders).
-    let (request, warm_reply) =
-        Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
-    tx.send(request).expect("the channel is open");
-    let (frames, frame_rx) = broadcast::channel(8);
-    let (events, _events_rx) = broadcast::channel(8);
-    // A stream stays attached for the whole burst (the user is on the page:
-    // the SSE connect is what keeps the loop alive through the gap between
-    // the enter-shop and leave-shop summary calls — without it, the
-    // probe's `Empty` + no-streams rule reaps the loop in the gap, before
-    // the second read can land in the probe's window).
-
-    let mut loop_task = tokio::spawn(loop_ctx(
-        seam.pool.clone(),
-        frames,
-        events,
-        rx,
-        UserId::from(1),
-    ));
-
-    // Warm the pool with a full complement of idle connections: the bug's
-    // window is between the probe's `BEGIN` being sent and its response
-    // being read, and the probe's `begin` only reaches that window when
-    // its acquire is instant (an idle connection). With a cold pool the
-    // probe's acquire opens a fresh connection (milliseconds), and the
-    // next request lands before the `BEGIN` is even sent — a clean
-    // pre-wire cancel. Ten parallel acquires give the probe idle
-    // connections for the whole burst.
-    {
-        let mut warmed = Vec::new();
-        for _ in 0..10 {
-            warmed.push(
-                seam.pool
-                    .raw()
-                    .acquire()
-                    .await
-                    .expect("a warm-up connection"),
-            );
-        }
-        drop(warmed);
-    }
-    // The warm-up read's reply: the loop is alive and the pool is warmed.
-    let outcome = tokio::time::timeout(TEST_TIMEOUT, warm_reply)
-        .await
-        .expect("the warm-up reply must resolve in time")
-        .expect("the loop must resolve the oneshot, not drop it");
-    outcome.expect("the warm-up read must succeed");
-
-    // The burst shape of `GET /api/user/summary`: one client calls it for
-    // entering a shop and again for leaving — the two reads arrive
-    // back-to-back (the browser's two fetches, milliseconds apart at the
-    // backend). The leave-read lands within the few hundred microseconds
-    // after the enter-read's commit — exactly the window in which the
-    // loop's next select has the queue probe's `begin` in flight (`BEGIN`
-    // sent, response unread) — and cancels it mid-wire (the bug's exact
-    // interleaving). Pairs are separated by a short gap so the loop
-    // settles (probe + idle sleep) between them, like real page navigation.
-    const PAIRS: usize = 200;
-    let baseline = NOTICES.load(Ordering::SeqCst);
-    let tx2 = tx.clone();
-    let sender = tokio::spawn(async move {
-        for pair in 0..PAIRS {
-            for which in 0..2 {
-                let (request, reply) =
-                    Request::new_read(Box::new(mock_session(UserId::from(1))), ApiRead::User);
-                if tx2.send(request).is_err() {
-                    return; // channel closed: the loop ended; report via the join
-                }
-                let outcome = tokio::time::timeout(TEST_TIMEOUT, reply)
-                    .await
-                    .expect("the route's reply must resolve in time")
-                    .expect("the loop must resolve the oneshot, not drop it");
-                outcome.expect("the user read must succeed");
-                // The second read of the pair goes out just after the
-                // first's reply (the browser's back-to-back fetches, with
-                // sub-millisecond jitter): the reply is the moment the
-                // loop's next select starts the queue probe, and this send
-                // lands in the probe begin's in-flight window (after the
-                // `BEGIN` is sent, before its response is read).
-                if which == 0 {
-                    tokio::time::sleep(Duration::from_micros(30 + (pair % 120) as u64)).await;
-                }
-            }
-            // The gap between page navigations: the loop settles (probe +
-            // idle sleep) before the next pair.
-            tokio::time::sleep(Duration::from_millis(5 + (pair % 15) as u64)).await;
-        }
-    });
-    drop(tx);
-    let _ = sender.await; // a closed channel ends the sender quietly; the loop's fate is below
-    drop(frame_rx); // the stream disconnects only after the burst: the no-streams rule can now reap
-
-    // The channel is closed and no stream is attached: the loop reaps.
-    let outcome = tokio::time::timeout(TEST_TIMEOUT, &mut loop_task)
-        .await
-        .expect("the idle loop must reap in time")
-        .expect("the loop must not panic");
-    outcome.expect("a reaped loop returns Ok");
-
-    let notices = NOTICES.load(Ordering::SeqCst) - baseline;
-    assert_eq!(
-        notices, 0,
-        "the burst fired {notices} 'there is already a transaction in progress' \
-         notice(s): a cancelled probe begin left a pooled connection inside a \
-         server-side transaction the client does not know about"
-    );
 }

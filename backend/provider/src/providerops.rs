@@ -651,4 +651,4 @@ where
 }
 
 #[cfg(all(test, feature = "strava", feature = "icu"))]
-mod providerops_tests;
+pub(crate) mod providerops_tests;
