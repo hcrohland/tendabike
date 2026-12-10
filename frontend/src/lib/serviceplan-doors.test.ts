@@ -3,7 +3,7 @@
  * `any` keeps the builders flexible without forcing every caller to cast. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  partForPlanGear,
+  partsForPlanGear,
   duesForPlans,
   gearsForPlan,
   alertCounts,
@@ -109,7 +109,7 @@ function svc(overrides: Partial<any> = {}): Service {
   });
 }
 
-describe("partForPlanGear", () => {
+describe("partsForPlanGear", () => {
   const part7 = part({ id: 7 });
   const part100 = part({ id: 100 });
 
@@ -119,28 +119,28 @@ describe("partForPlanGear", () => {
   });
 
   // The collection's prep function rebuilds the part, so the door returns
-  // a value-equal part, not the seeded instance.
+  // value-equal parts, not the seeded instances.
   it("resolves the attached part at the slot", () => {
     parts.setMap([part7, part100]);
     attachments.setMap([att()]);
-    const res = partForPlanGear(plan({ part: 100, what: 10 }));
-    expect(res).toEqual(part7);
+    const res = partsForPlanGear(plan({ part: 100, what: 10 }));
+    expect(res).toEqual([part7]);
   });
 
   it("falls back to the gear part when nothing is attached", () => {
     parts.setMap([part7, part100]);
-    const res = partForPlanGear(plan({ part: 100, what: 10 }));
-    expect(res).toEqual(part100);
+    const res = partsForPlanGear(plan({ part: 100, what: 10 }));
+    expect(res).toEqual([part100]);
   });
 
   it("prefers the explicit gear over the plan's part", () => {
     parts.setMap([part7, part100]);
-    const res = partForPlanGear(plan({ part: 100, what: 10 }), 7);
-    expect(res).toEqual(part7);
+    const res = partsForPlanGear(plan({ part: 100, what: 10 }), 7);
+    expect(res).toEqual([part7]);
   });
 
-  it("returns null when there is no part", () => {
-    expect(partForPlanGear(plan({ part: null }))).toBeNull();
+  it("returns no parts when there is no part", () => {
+    expect(partsForPlanGear(plan({ part: null }))).toEqual([]);
   });
 });
 
@@ -386,7 +386,7 @@ describe("alertCounts", () => {
   const p = part({ id: 5, what: 10, usage: "u_now" });
 
   // Seed the module state objects with the same world the arguments model:
-  // partForPlanGear, gearsForPlan, plan.services and alertForPlan read them in
+  // partsForPlanGear, gearsForPlan, plan.services and alertForPlan read them in
   // their bodies (issues #371/#372/#374).
   beforeEach(() => {
     parts.setMap([p]);
@@ -856,7 +856,7 @@ describe("positioned plans", () => {
     plans.setMap([frontPlan()]);
     const rows = plansForAssembly(bikePart()).filter((p) => p.id == "PF");
     expect(rows.map((p) => p.part)).toEqual([7]);
-    expect(partForPlanGear(frontPlan(), 100)?.id).toBe(7);
+    expect(partsForPlanGear(frontPlan(), 100)[0]?.id).toBe(7);
   });
 
   it("resolves a rear-position plan's row to the rear pad", () => {
@@ -864,7 +864,7 @@ describe("positioned plans", () => {
     plans.setMap([rearPlan()]);
     const rows = plansForAssembly(bikePart()).filter((p) => p.id == "PR");
     expect(rows.map((p) => p.part)).toEqual([8]);
-    expect(partForPlanGear(rearPlan(), 100)?.id).toBe(8);
+    expect(partsForPlanGear(rearPlan(), 100)[0]?.id).toBe(8);
   });
 
   it("counts the front pad's due-ness for the front plan's badge", () => {
