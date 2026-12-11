@@ -18,7 +18,9 @@ RUN cargo chef prepare --recipe-path recipe.json
 
 FROM chef AS build-deps
 COPY --from=planner /app/recipe.json recipe.json
-RUN cargo chef cook --release --recipe-path recipe.json && rm -rf /usr/local/cargo/registry/cache
+# Keep the registry cache: build-engine reuses the downloaded crates
+# instead of fetching them a second time.
+RUN cargo chef cook --release --recipe-path recipe.json
 
 FROM build-deps AS build-engine
 ENV SQLX_OFFLINE=true
