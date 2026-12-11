@@ -64,7 +64,7 @@ fn get_type_maps_swim() {
 #[test]
 fn get_type_falls_back_to_whatever() {
     // An unmapped type name imports as Whatever (0) — no activity is rejected
-    // for an unmapped type (spec #1162, restoring #756's resolution). The
+    // for an unmapped type (spec #1162). The
     // unmapped icu enum members (Tennis, Squash, TrailRun, …) import this way.
     assert_eq!(IcuActivity::get_type("Frobnicate"), 0.into());
 }

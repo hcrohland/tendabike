@@ -251,8 +251,7 @@ fn activitytype_all_ordered_nonempty() {
 
 #[test]
 fn activitytype_swim_present() {
-    // The Swim type (spec #1162): id 14, gear_type 304 — the "Whatever" gear
-    // (swim has no gear).
+    // The Swim type (spec #1162): gear is "Whatever" — swim has no gear.
     let t = ActivityType::all_ordered()
         .into_iter()
         .find(|a| a.id == ActTypeId::from(14))

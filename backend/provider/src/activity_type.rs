@@ -9,7 +9,7 @@ use crate::facade::ActTypeId;
 /// by both providers.
 ///
 /// `None` when the name is not in the common table — the provider then checks
-/// its own cycling-subtype arms and, failing those, falls the name back to
+/// its own cycling-subtype arms and, failing those, falls back to
 /// Whatever (0): an unmapped name is never rejected (spec #1162). The `None`
 /// contract stays so the fallback lives in each provider's `get_type`, after
 /// its subtype arms (a common-table fallback would swallow icu's cycling

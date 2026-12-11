@@ -28,7 +28,7 @@ fn get_type_maps_strava_types() {
 #[test]
 fn get_type_falls_back_to_whatever() {
     // An unmapped type name imports as Whatever (0) — no activity is rejected
-    // for an unmapped type (spec #1162, restoring #756's resolution).
+    // for an unmapped type (spec #1162).
     assert_eq!(StravaActivity::get_type("Frobnicate"), 0.into());
 }
 
