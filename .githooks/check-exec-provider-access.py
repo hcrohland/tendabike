@@ -3,8 +3,11 @@
 
 The executor crate (`backend/exec`) must not name a provider-specific
 concept: the provider markers (`StravaSpec`, `IcuSpec`), the `Provider`
-enum's concrete variants (`Provider::Strava`, `Provider::Icu`), or the
-per-provider lane fields (`strava_lane`, `icu_lane`). The `Provider` enum
+enum's concrete variants (`Provider::Strava`, `Provider::Icu`), the
+per-provider lane fields (`strava_lane`, `icu_lane`), or the provider
+store's generic shapes (`ProviderStore`, `ProviderSpec`) — the executor
+never knows the provider store's shape, not even to satisfy a bound in a
+test double. The `Provider` enum
 itself is allowed — it is the ADR-0014 interface, the typed form of the
 domain concept — and so is the stable seam `tb_provider::provider_of`
 (bounded on the `ProviderStore` supertrait): a third provider changes the
@@ -31,9 +34,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXEC = os.path.join(ROOT, "backend", "exec")
 
 # Provider-specific concepts that must not be named in tb_exec. The
-# `Provider` enum itself and the `provider_of` stable seam are allowed; only
-# the concrete, provider-specific concepts are banned. A third provider adds
-# its marker, enum variant, and lane field here.
+# `Provider` enum itself and the `provider_of` stable seam are allowed; the
+# banned set is the provider store's shape — the concrete markers, the enum's
+# concrete variants, the lane fields, and the generic store concepts
+# (`ProviderStore`, `ProviderSpec`): the executor never knows the provider
+# store's shape, not even to satisfy a bound in a test double. A third
+# provider adds its marker, enum variant, and lane field here.
 CONCEPTS = (
     "StravaSpec",
     "IcuSpec",
@@ -41,6 +47,8 @@ CONCEPTS = (
     "Provider::Icu",
     "strava_lane",
     "icu_lane",
+    "ProviderStore",
+    "ProviderSpec",
 )
 CONCEPT_RE = re.compile("|".join(re.escape(c) for c in CONCEPTS))
 
