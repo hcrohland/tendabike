@@ -20,10 +20,11 @@ use http_body_util::BodyExt;
 use tower_sessions::{MemoryStore, Session, SessionManagerLayer};
 
 use tb_domain::{
-    ActTypeId, Activity, ActivityId, ApiRead, DescendReport, Error, Part, PartId, PartNote,
-    PartNoteId, PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession, Shop, ShopId,
-    ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId, SubscriptionStatus, Summary,
-    TbResult, UsageId, User, UserId, UserPublic, UserState, WriteOutcome,
+    ActTypeId, Activity, ActivityId, ApiRead, ApiWrite, DescendReport, Error, Part, PartId,
+    PartNote, PartNoteId, PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession,
+    Shop, ShopId, ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId,
+    SubscriptionStatus, Summary, TbResult, UsageId, User, UserId, UserPublic, UserState,
+    WriteOutcome,
 };
 use tb_exec::{DomainService, ExecutorStatus, MockDomainService};
 use tb_provider::{MockProviderService, Provider, ProviderService};
@@ -2012,6 +2013,58 @@ async fn descend_answers_with_match_report() {
     assert_eq!(
         String::from_utf8_lossy(&body),
         r#"{"good":["Morning Ride at 2023-05-18 22:13:20"],"bad":["Phantom Ride at 2023-06-01 08:00:00"]}"#
+    );
+}
+
+/// `POST /api/activ/import` enqueues the `ActivityImport` write (the
+/// committed rows, parsed from the JSON commit body) and answers `204` with
+/// no body: the updated activities reach the client as the executor's
+/// `Summary` frame, the standard write contract.
+#[tokio::test]
+async fn import_answers_204() {
+    let (store, mut mock, provider) = mock_ctx();
+    mock.expect_write()
+        .times(1)
+        .withf(|_session, write| {
+            matches!(
+                write,
+                ApiWrite::ActivityImport { rows }
+                    if rows.len() == 1
+                        && rows[0].activity_id == ActivityId::from("strava:1")
+                        && rows[0].values.climb == Some(900)
+                        && rows[0].values.descend.is_none()
+            )
+        })
+        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+    let app = build_app(&store, mock, provider);
+    let cookie = user_cookie(&store).await;
+    let body = r#"{"rows":[{"activity_id":"strava:1","values":{"climb":900}}]}"#;
+    let (status, _headers, body) =
+        run_json(app, Method::POST, "/api/activ/import", Some(&cookie), body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(body.is_empty(), "a 204 write carries no body");
+}
+
+/// `POST /api/activ/import` answers `400` when the domain rejects the commit
+/// (a row whose activity is not the caller's): the error names the offending
+/// rows.
+#[tokio::test]
+async fn import_rejection_maps_to_400() {
+    let (store, mut mock, provider) = mock_ctx();
+    mock.expect_write().times(1).returning(|_session, _write| {
+        Err(Error::BadRequest(
+            "activity import: rows reference activities that are not yours: strava:9".to_string(),
+        ))
+    });
+    let app = build_app(&store, mock, provider);
+    let cookie = user_cookie(&store).await;
+    let body = r#"{"rows":[{"activity_id":"strava:9","values":{"climb":900}}]}"#;
+    let (status, _headers, body) =
+        run_json(app, Method::POST, "/api/activ/import", Some(&cookie), body).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        String::from_utf8_lossy(&body).contains("strava:9"),
+        "the response must name the offending rows"
     );
 }
 

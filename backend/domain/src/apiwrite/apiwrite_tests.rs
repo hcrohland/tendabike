@@ -23,9 +23,9 @@ use crate::test_support::{
 };
 use crate::traits::{ActivityStore, PartNoteStore, PartStore};
 use crate::{
-    ActTypeId, Activity, ActivityId, Error, MAX_TIME, NotificationId, Part, PartId, PartNote,
-    PartNoteId, Service, ServiceId, ServicePlan, ServicePlanId, Shop, ShopId, ShopSubscription,
-    SubscriptionId, SubscriptionStatus, Summary, Usage, UsageId, UserId,
+    ActTypeId, Activity, ActivityId, ActivityValues, Error, ImportRow, MAX_TIME, NotificationId,
+    Part, PartId, PartNote, PartNoteId, Service, ServiceId, ServicePlan, ServicePlanId, Shop,
+    ShopId, ShopSubscription, SubscriptionId, SubscriptionStatus, Summary, Usage, UsageId, UserId,
 };
 use time::macros::datetime;
 
@@ -385,6 +385,44 @@ async fn activity_descend_updates_matched_activity() -> TbResult<()> {
             good: vec!["Morning Ride at 2023-05-18 22:13:20".to_string()],
             bad: vec![],
         }
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn activity_import_applies_the_committed_rows() -> TbResult<()> {
+    let mut store = MockStore::new();
+    let stored = activity_row(ActivityId::from("1"), "Morning Ride");
+    store
+        .expect_activity_read_by_id()
+        .returning(move |_| Ok(Some(stored.clone())));
+    store.expect_activity_update().returning(Ok);
+
+    let outcome = exec(
+        ApiWrite::ActivityImport {
+            rows: vec![ImportRow {
+                activity_id: ActivityId::from("1"),
+                values: ActivityValues {
+                    climb: Some(900),
+                    ..Default::default()
+                },
+            }],
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
+    // The import is a plain Summary write: no operation-result body.
+    let WriteOutcome::Summary(summary) = outcome else {
+        panic!("the import write carries only its Summary");
+    };
+    assert_eq!(
+        summary
+            .activities
+            .get(&ActivityId::from("1"))
+            .unwrap()
+            .climb,
+        Some(900)
     );
     Ok(())
 }

@@ -58,10 +58,10 @@
 //!   matched activities' state still rides the frame (the §6.2 deviation).
 
 use crate::{
-    Activity, ActivityId, DescendReport, Notification, NotificationId, Part, PartId, PartNote,
-    PartNoteId, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId, Session,
-    Shop, ShopId, Store, SubscriptionId, Summary, TbResult, attach_assembly, detach_assembly,
-    dispose_assembly, recover_assembly,
+    Activity, ActivityId, DescendReport, ImportRow, Notification, NotificationId, Part, PartId,
+    PartNote, PartNoteId, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId,
+    Session, Shop, ShopId, Store, SubscriptionId, Summary, TbResult, attach_assembly,
+    detach_assembly, dispose_assembly, recover_assembly,
 };
 use time::OffsetDateTime;
 
@@ -99,6 +99,10 @@ pub enum ApiWrite {
     /// `POST /api/activ/descend` — the raw CSV body; the domain matches the
     /// rows against the user's activities by time.
     ActivityDescend { data: String },
+    /// `POST /api/activ/import` — commit the rows of a value import: each
+    /// row's activity id and the values to apply. The client's match is
+    /// authoritative; the domain validates ownership and applies.
+    ActivityImport { rows: Vec<ImportRow> },
     /// `POST /api/activ/defaultgear` — make this gear the default for the
     /// activity types it serves.
     ActivityDefaultGear { gear: PartId },
@@ -318,6 +322,9 @@ pub async fn exec(
             let (summary, report) = Activity::csv2descend(data.as_bytes(), session, store).await?;
             Ok(WriteOutcome::Descend { summary, report })
         }
+        ApiWrite::ActivityImport { rows } => Ok(WriteOutcome::Summary(
+            Activity::import_values(&rows, session, store).await?,
+        )),
         ApiWrite::ActivityDefaultGear { gear } => Ok(WriteOutcome::Summary(
             Activity::set_default_part(gear, session, store).await?,
         )),

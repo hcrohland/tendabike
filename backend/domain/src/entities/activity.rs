@@ -34,11 +34,11 @@ use serde_derive::{Deserialize, Serialize};
 use time::{OffsetDateTime, PrimitiveDateTime, macros::format_description};
 
 use crate::{
-    ActTypeId, ActivityStore, Attachment, AttachmentStore, IdKeyed, PartId, PartStore,
+    ActTypeId, ActivityStore, Attachment, AttachmentStore, Error, IdKeyed, PartId, PartStore,
     ServiceStore, Session, ShopStore, Summary, TbResult, Usage, UsageId, UsageStore, UserId,
 };
 #[cfg(test)]
-use crate::{Error, IdKeyedMap, MAX_TIME, Part, PartTypeId, round_time};
+use crate::{IdKeyedMap, MAX_TIME, Part, PartTypeId, round_time};
 
 /// The Id of an Activity
 ///
@@ -67,6 +67,56 @@ impl From<&str> for ActivityId {
 /// rely on returned activities carrying a 30-minute-granularity offset.
 pub fn round_offset(whole_seconds: i32) -> i32 {
     (whole_seconds + 900) / 1800 * 1800
+}
+
+/// The updatable values of an activity that a value import can commit: every
+/// field is optional, and a field the row does not carry is left as the stored
+/// activity has it.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct ActivityValues {
+    /// Total climbing
+    pub climb: Option<i32>,
+    /// Total descending
+    pub descend: Option<i32>,
+    /// Covered distance
+    pub distance: Option<i32>,
+    /// Activity time
+    pub time: Option<i32>,
+    /// Duration
+    pub duration: Option<i32>,
+    /// Average energy output
+    pub energy: Option<i32>,
+}
+
+impl ActivityValues {
+    /// The activity with these values applied on top: every field the row
+    /// carries replaces the stored one, every field it does not carries keeps
+    /// the stored value.
+    fn apply_to(&self, act: &Activity) -> Activity {
+        Activity {
+            climb: self.climb.or(act.climb),
+            descend: self.descend.or(act.descend),
+            distance: self.distance.or(act.distance),
+            time: self.time.or(act.time),
+            duration: self.duration.unwrap_or(act.duration),
+            energy: self.energy.or(act.energy),
+            ..act.clone()
+        }
+    }
+}
+
+/// One committed row of a value import (`Activity::import_values`): the
+/// activity the row matched and the values to apply onto it.
+///
+/// The client's match is authoritative — the rider may have re-pointed a row —
+/// so the domain validates that the activity belongs to the caller and applies
+/// the values; it does not re-derive the match.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct ImportRow {
+    /// The activity the row's values land on.
+    pub activity_id: ActivityId,
+    /// The values to commit onto it.
+    pub values: ActivityValues,
 }
 
 /// The report of a Garmin CSV descend import (`Activity::csv2descend`):
@@ -341,6 +391,78 @@ impl Activity {
         store: &mut impl ActivityStore,
     ) -> TbResult<Vec<Activity>> {
         store.activity_get_all(user).await
+    }
+
+    /// Apply a committed value import: every row's values land on the activity
+    /// it matched, and the part usage is re-registered exactly as any activity
+    /// change re-registers it.
+    ///
+    /// Returns the `Summary` of everything it touched — the updated activities
+    /// and the parts and usages their new values account for.
+    ///
+    /// The commit is all-or-nothing: every row's activity is validated to
+    /// belong to the caller before anything is written, and a row that does not
+    /// (or whose activity is gone) fails the whole import with a
+    /// [`Error::BadRequest`] naming the offending rows. The client's match is
+    /// authoritative — this validates ownership and applies, it does not
+    /// re-derive the match.
+    ///
+    /// `pub` because the store seam drives it over the real adapter (the
+    /// accumulation of several rows' usage deltas in one transaction is a
+    /// read-your-writes fact the canned `MockStore` cannot show).
+    pub async fn import_values(
+        rows: &[ImportRow],
+        session: &dyn Session,
+        store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
+    ) -> TbResult<Summary> {
+        // Validate every row before writing anything, so a stale or tampered
+        // payload fails the whole commit and the error names every offending
+        // row at once rather than one per attempt.
+        let mut stored = Vec::with_capacity(rows.len());
+        let mut offenders = Vec::new();
+        for row in rows {
+            match store.activity_read_by_id(&row.activity_id).await? {
+                // A row whose activity is gone is not the caller's either: the
+                // import does not distinguish the two, so a stale preview
+                // cannot probe for activities that exist.
+                None => offenders.push(row.activity_id.to_string()),
+                Some(act) => {
+                    // The session's ownership rule decides; the failure is
+                    // collected (not raised) so every offending row is named
+                    // in one error.
+                    let owned = session
+                        .check_owner(
+                            act.user_id,
+                            format!(
+                                "User {} cannot import activity {}",
+                                session.user_id(),
+                                row.activity_id
+                            ),
+                        )
+                        .is_ok();
+                    if owned {
+                        stored.push((row, act));
+                    } else {
+                        offenders.push(row.activity_id.to_string());
+                    }
+                }
+            }
+        }
+        if !offenders.is_empty() {
+            return Err(Error::BadRequest(format!(
+                "activity import: rows reference activities that are not yours: {}",
+                offenders.join(", ")
+            )));
+        }
+
+        let mut summary = Summary::default();
+        for (row, act) in stored {
+            let updated = row.values.apply_to(&act);
+            // The replace path unregisters the stored values and registers the
+            // imported ones, so the usage moves with them.
+            summary += act.replace(updated, store).await?;
+        }
+        Ok(summary)
     }
 
     pub(crate) async fn csv2descend(

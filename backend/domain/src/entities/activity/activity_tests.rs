@@ -8,14 +8,15 @@
 //! - **Accounting and orchestration** run for real over canned store inputs,
 //!   with **no read-back of a row just written**: upsert/delete accounting is
 //!   computed in memory from canned attachments and usages, `csv2descend`
-//!   parses numbers against canned `get_by_user_and_time` lookups, and
-//!   `set_default_part` delegates the gear assignment to a canned
-//!   `activity_set_gear_if_null` and registers the returned rides. The
-//!   persistence pass-throughs it drops (the `find` / `get_all` /
-//!   `get_by_user_and_time` reads, the `activity_update` field-preservation
-//!   rule) and the `rescan_all` full-rebuild read-backs are verified on the
-//!   sqlx seam, `sqlx/tests/store_seam.rs`, where Postgres is the source of
-//!   truth.
+//!   parses numbers against canned `get_by_user_and_time` lookups,
+//!   `import_values` applies committed values against canned reads and
+//!   re-registers the usage, and `set_default_part` delegates the gear
+//!   assignment to a canned `activity_set_gear_if_null` and registers the
+//!   returned rides. The persistence pass-throughs it drops (the `find` /
+//!   `get_all` / `get_by_user_and_time` reads, the `activity_update`
+//!   field-preservation rule) and the `rescan_all` full-rebuild read-backs
+//!   are verified on the sqlx seam, `sqlx/tests/store_seam.rs`, where
+//!   Postgres is the source of truth.
 
 use std::collections::HashSet;
 
@@ -1063,5 +1064,153 @@ async fn replace_gear_change_moves_usage_between_bikes() -> TbResult<()> {
     assert_eq!(moved.descend, 100);
     assert_eq!(moved.energy, 200);
     assert_eq!(moved.count, 1);
+    Ok(())
+}
+
+// === Suite 11: value import (the commit) ===
+
+/// import_values applies the committed values onto the matched activities and
+/// reports them: the row's values replace the stored ones, the values the row
+/// does not carry are left as they were, and the summary carries the updated
+/// ride.
+#[tokio::test]
+async fn import_values_applies_the_committed_values() -> TbResult<()> {
+    let mut store = MockStore::new();
+    store
+        .expect_activity_read_by_id()
+        .returning(|_| Ok(Some(sample_activity())));
+    store.expect_activity_update().returning(Ok);
+
+    let rows = vec![ImportRow {
+        activity_id: ActivityId::from("1"),
+        values: ActivityValues {
+            climb: Some(900),
+            ..Default::default()
+        },
+    }];
+
+    let summary = Activity::import_values(&rows, &test_session(), &mut store).await?;
+
+    let act = summary.activities.get(&ActivityId::from("1")).unwrap();
+    assert_eq!(act.climb, Some(900));
+    // The values the row does not carry keep their stored value.
+    assert_eq!(act.descend, Some(300));
+    assert_eq!(act.distance, Some(50000));
+    Ok(())
+}
+
+/// import_values commits every importable value: climb, descend, distance,
+/// time, duration and energy all land on the matched activity.
+#[tokio::test]
+async fn import_values_covers_every_value_field() -> TbResult<()> {
+    let mut store = MockStore::new();
+    store
+        .expect_activity_read_by_id()
+        .returning(|_| Ok(Some(sample_activity())));
+    store.expect_activity_update().returning(Ok);
+
+    let rows = vec![ImportRow {
+        activity_id: ActivityId::from("1"),
+        values: ActivityValues {
+            climb: Some(900),
+            descend: Some(800),
+            distance: Some(60000),
+            time: Some(4000),
+            duration: Some(4200),
+            energy: Some(1200),
+        },
+    }];
+
+    let summary = Activity::import_values(&rows, &test_session(), &mut store).await?;
+
+    let act = summary.activities.get(&ActivityId::from("1")).unwrap();
+    assert_eq!(act.climb, Some(900));
+    assert_eq!(act.descend, Some(800));
+    assert_eq!(act.distance, Some(60000));
+    assert_eq!(act.time, Some(4000));
+    assert_eq!(act.duration, 4200);
+    assert_eq!(act.energy, Some(1200));
+    Ok(())
+}
+
+/// import_values re-registers the part usage: the ride's gear is unregistered
+/// with the stored values and registered with the imported ones, so the gear
+/// and its updated usage are in the summary.
+#[tokio::test]
+async fn import_values_reregisters_the_part_usage() -> TbResult<()> {
+    let bike = PartId::from(1);
+    let act = Activity {
+        gear: Some(bike),
+        device_name: None,
+        external_id: None,
+        ..sample_activity()
+    };
+    let mut store = MockStore::new();
+    store
+        .expect_activity_read_by_id()
+        .returning(move |_| Ok(Some(act.clone())));
+    store.expect_activity_update().returning(Ok);
+    wire_register_accounting(&mut store, vec![], Usage::default());
+
+    let rows = vec![ImportRow {
+        activity_id: ActivityId::from("1"),
+        values: ActivityValues {
+            climb: Some(900),
+            ..Default::default()
+        },
+    }];
+
+    let summary = Activity::import_values(&rows, &test_session(), &mut store).await?;
+
+    // The gear is accounted for …
+    let part_ids: HashSet<PartId> = summary.parts.live().into_iter().map(|p| p.id).collect();
+    assert_eq!(part_ids, HashSet::from([bike]));
+    // … and its usage carries the imported climb, not the stored one.
+    assert_eq!(summary.usages.get(&usage_id(1)).unwrap().climb, 900);
+    Ok(())
+}
+
+/// import_values validates ownership of every row before applying anything: a
+/// row whose activity belongs to another rider, and a row whose activity is
+/// gone, both fail the whole commit, and the error names the offending rows.
+#[tokio::test]
+async fn import_values_rejects_rows_that_are_not_the_callers() -> TbResult<()> {
+    let mut store = MockStore::new();
+    // "1" belongs to user 2; "2" does not exist.
+    store.expect_activity_read_by_id().returning(|aid| {
+        if *aid == ActivityId::from("1") {
+            Ok(Some(Activity {
+                user_id: UserId::from(2),
+                ..sample_activity()
+            }))
+        } else {
+            Ok(None)
+        }
+    });
+    // Nothing may be written: the commit is all-or-nothing.
+    store.expect_activity_update().times(0).returning(Ok);
+
+    let rows = vec![
+        ImportRow {
+            activity_id: ActivityId::from("1"),
+            values: ActivityValues {
+                climb: Some(900),
+                ..Default::default()
+            },
+        },
+        ImportRow {
+            activity_id: ActivityId::from("2"),
+            values: ActivityValues {
+                climb: Some(800),
+                ..Default::default()
+            },
+        },
+    ];
+
+    let result = Activity::import_values(&rows, &test_session(), &mut store).await;
+    assert!(
+        matches!(&result, Err(Error::BadRequest(msg)) if msg.contains('1') && msg.contains('2')),
+        "the offending rows must be named, got {result:?}"
+    );
     Ok(())
 }

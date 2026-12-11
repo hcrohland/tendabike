@@ -75,9 +75,9 @@ use tb_domain::test_support::{
     part_type_ids,
 };
 use tb_domain::{
-    ActTypeId, Activity, ActivityId, ActivityStore, Attachment, AttachmentStore, MAX_TIME,
-    NotificationStore, Part, PartId, PartStore, PartTypeId, ServicePlan, ServicePlanId,
-    ServicePlanStore, UsageId, UsageStore, UserId, UserStore,
+    ActTypeId, Activity, ActivityId, ActivityStore, ActivityValues, Attachment, AttachmentStore,
+    ImportRow, MAX_TIME, NotificationStore, Part, PartId, PartStore, PartTypeId, ServicePlan,
+    ServicePlanId, ServicePlanStore, UsageId, UsageStore, UserId, UserStore,
 };
 use tb_provider::Store;
 use tb_provider::icu::{IcuEvent, IcuId, IcuObjectType, IcuSpec, IcuUser};
@@ -1513,6 +1513,89 @@ async fn activity_get_all_orders_by_start() -> tb_domain::TbResult<()> {
                 "Later Ride"
             ]
         );
+
+        Ok(())
+    })
+    .await
+}
+
+/// The value import commits through the real store: two rows on one gear
+/// accumulate. Each row unregisters its stored values and registers the
+/// imported ones, and the second row's unregister reads the usage the first
+/// row's register wrote — a read-your-writes fact inside the one transaction
+/// that the canned `MockStore` (a fixed `usage_get` answer) cannot show. The
+/// gear's usage row ends up holding both rides' imported metrics, and both
+/// activity rows carry the imported values.
+#[tokio::test]
+#[ignore]
+async fn activity_import_values_accumulates_usage_on_real_store() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let bike = create_part("Road Bike", "Trek", "Domane", BIKE, &mut store).await;
+        // Two rides on the bike, registered at their stored climb values.
+        let start = activity_start();
+        let ride_a = Activity {
+            climb: Some(100),
+            ..ride(100, "Ride A", start, Some(bike.id))
+        };
+        let ride_b = Activity {
+            climb: Some(200),
+            ..ride(
+                101,
+                "Ride B",
+                start + time::Duration::hours(1),
+                Some(bike.id),
+            )
+        };
+        Activity::upsert(ride_a, &test_session(), &mut store).await?;
+        Activity::upsert(ride_b, &test_session(), &mut store).await?;
+
+        let usage_id = bike.usage;
+        let before = store
+            .usage_get(usage_id)
+            .await?
+            .expect("the two rides registered a usage");
+        assert_eq!(before.climb, 300);
+
+        // Import: both rides get new climb values.
+        let rows = vec![
+            ImportRow {
+                activity_id: ActivityId::from("strava:100"),
+                values: ActivityValues {
+                    climb: Some(500),
+                    ..Default::default()
+                },
+            },
+            ImportRow {
+                activity_id: ActivityId::from("strava:101"),
+                values: ActivityValues {
+                    climb: Some(600),
+                    ..Default::default()
+                },
+            },
+        ];
+        Activity::import_values(&rows, &test_session(), &mut store).await?;
+
+        // The gear's usage moved by the combined delta: −100 −200 +500 +600.
+        // The second row saw the first row's writes, so the net is the sum of
+        // both imports, not one import computed twice from the same baseline.
+        let after = store
+            .usage_get(usage_id)
+            .await?
+            .expect("the usage row survives the import");
+        assert_eq!(after.climb, before.climb + 800);
+        assert_eq!(after.count, before.count);
+
+        // Both activity rows carry the imported values.
+        for (id, climb) in [
+            (ActivityId::from("strava:100"), 500),
+            (ActivityId::from("strava:101"), 600),
+        ] {
+            let act = store
+                .activity_read_by_id(&id)
+                .await?
+                .expect("the ride is stored");
+            assert_eq!(act.climb, Some(climb));
+        }
 
         Ok(())
     })

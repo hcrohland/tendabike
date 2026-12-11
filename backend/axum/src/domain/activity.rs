@@ -15,6 +15,7 @@ use axum::{
 };
 
 use http::StatusCode;
+use serde::Deserialize;
 
 use crate::{
     AxumAdmin, RequestSession,
@@ -23,7 +24,8 @@ use crate::{
     error::{ApiResult, AppError},
 };
 use tb_domain::{
-    Activity, ActivityId, ApiRead, ApiWrite, DescendReport, PartId, ReadOutcome, WriteOutcome,
+    Activity, ActivityId, ApiRead, ApiWrite, DescendReport, ImportRow, PartId, ReadOutcome,
+    WriteOutcome,
 };
 
 async fn def_part_api(
@@ -130,9 +132,38 @@ async fn descend(
     Ok(Json(report))
 }
 
+/// The parsed body of `POST /api/activ/import`: the rows the client resolved
+/// (the spec #1164 `ImportCommit` — each row's activity id and the values to
+/// commit onto it).
+#[derive(Deserialize)]
+struct ImportCommit {
+    rows: Vec<ImportRow>,
+}
+
+/// `POST /api/activ/import` — commit the rows of a value import. The write
+/// rides the user's executor (like every write) and answers `204` with no
+/// body: the updated activities reach the client as the executor's `Summary`
+/// frame, the standard write contract. A row whose activity is not the
+/// caller's fails the whole commit with a `400` naming the offending rows.
+async fn import_values(
+    user: RequestSession,
+    State(state): State<AppState>,
+    Json(commit): Json<ImportCommit>,
+) -> Result<StatusCode, AppError> {
+    state
+        .domain
+        .write(
+            Box::new(user),
+            ApiWrite::ActivityImport { rows: commit.rows },
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/descend", post(descend))
+        .route("/import", post(import_values))
         .route("/{id}", delete(act_delete).get(act_get).put(act_put))
         .route("/rescan", get(rescan))
         .route("/defaultgear", post(def_part_api))
