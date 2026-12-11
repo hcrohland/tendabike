@@ -485,6 +485,134 @@ async fn process_sync_full_batch_advances_cursor_and_keeps_row() {
     );
 }
 
+/// A full (100) batch where one activity's upsert fails permanently (a 404):
+/// the bad activity is skipped and the rest of the batch is imported; the SYNC
+/// row is **not** dropped because of it — the cursor advances and the row stays
+/// queued (spec #446 §4.6, liveness > completeness; the Strava sync loop's
+/// existing per-activity error match).
+#[tokio::test]
+async fn process_sync_skips_a_permanently_failing_activity() {
+    let (mut store, mut facade) = setup();
+    super::super::ratelimit::test_set_not_limited();
+    sync_user_fixture(&mut store);
+    queue_event(&mut store, sync_event(1, 0, 0));
+    // The zero-sentinel resolution + the batch's cursor advance are persisted.
+    // No `event_delete` is expected: a full batch keeps the row queued, and a
+    // permanent per-activity error must not drop it.
+    let set_times: std::sync::Arc<std::sync::Mutex<Vec<i64>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let rec = set_times.clone();
+    store.expect_event_set_time().returning(move |_id, t| {
+        rec.lock().unwrap().push(t);
+        Ok(())
+    });
+    store.expect_event_delete().times(0);
+    // A full batch (100); activity "10050" (the 51st) fails permanently on
+    // upsert.
+    let acts: Vec<String> = (0..100)
+        .map(|i| activity_json(&format!("100{}", i), "Ride", None))
+        .collect();
+    queue(&sync_uri(0, now_ts()), &format!("[{}]", acts.join(",")));
+    use time::format_description::well_known::Rfc3339;
+    let oldest_ts = OffsetDateTime::parse("2026-01-02T10:00:00Z", &Rfc3339)
+        .unwrap()
+        .unix_timestamp();
+
+    facade
+        .expect_upsert_activity()
+        .times(100)
+        .returning(|act, _user, _store| {
+            if act.id == ActivityId::from("icu:10050") {
+                return Err(Error::NotFound("gone".to_string()));
+            }
+            let mut summary = Summary::default();
+            summary.activities.upsert(act);
+            Ok(summary)
+        });
+
+    let summary = super::process(UserId::from(1), &facade, &mut store)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        summary.activities.len(),
+        99,
+        "the rest of the batch is imported; the bad activity is skipped"
+    );
+    assert!(
+        summary
+            .activities
+            .get(&ActivityId::from("icu:10050"))
+            .is_none(),
+        "the permanently-failing activity is not imported"
+    );
+    // The row is not dropped: the cursor advanced (sentinel resolution + the
+    // one batch advance) and the row stays queued.
+    let times = set_times.lock().unwrap().clone();
+    assert_eq!(
+        times.len(),
+        2,
+        "the sentinel resolution and the one cursor advance"
+    );
+    assert_eq!(
+        times[1], oldest_ts,
+        "the persisted cursor equals the batch's oldest activity"
+    );
+}
+
+/// A `SYNC` batch where an activity's upsert hits a transient 429: the error
+/// bubbles to the failure policy — the row stays queued at the last persisted
+/// cursor and the batch is not advanced past it (the transient policy is
+/// unchanged by the per-activity skip; spec #446 §4.6).
+#[tokio::test]
+async fn process_sync_transient_upsert_failure_keeps_the_row_queued() {
+    let (mut store, mut facade) = setup();
+    super::super::ratelimit::test_set_not_limited();
+    sync_user_fixture(&mut store);
+    queue_event(&mut store, sync_event(1, 0, 0));
+    // Only the sentinel resolution persists a cursor; the 429 aborts the batch
+    // before any cursor advance. No `event_delete`: KeepQueued keeps the row.
+    let set_times: std::sync::Arc<std::sync::Mutex<Vec<i64>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let rec = set_times.clone();
+    store.expect_event_set_time().returning(move |_id, t| {
+        rec.lock().unwrap().push(t);
+        Ok(())
+    });
+    store.expect_event_delete().times(0);
+    // A short batch (2); the first activity's upsert 429s.
+    queue(
+        &sync_uri(0, now_ts()),
+        &format!(
+            "[{},{}]",
+            activity_json("20", "Ride", None),
+            activity_json("21", "Ride", None)
+        ),
+    );
+    facade
+        .expect_upsert_activity()
+        .times(1)
+        .returning(|act, _user, _store| {
+            assert_eq!(act.id, ActivityId::from("icu:20"));
+            Err(Error::TryAgain("rate limited"))
+        });
+
+    let summary = super::process(UserId::from(1), &facade, &mut store)
+        .await
+        .unwrap();
+
+    assert!(
+        summary.is_empty(),
+        "the 429 aborts the batch; fail_event's KeepQueued returns an empty summary"
+    );
+    let times = set_times.lock().unwrap().clone();
+    assert_eq!(
+        times.len(),
+        1,
+        "only the sentinel resolution persists; the batch never advanced the cursor"
+    );
+}
+
 /// `process` on a `SYNC` event with a non-zero `newest` (a stored cursor from
 /// a prior, interrupted walk) resumes from that cursor — it does not re-resolve
 /// the sentinel.

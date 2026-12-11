@@ -8,8 +8,12 @@ use crate::facade::ActTypeId;
 /// Maps a wire activity-type name to its [`ActTypeId`], for the arms shared
 /// by both providers.
 ///
-/// `None` when the name is not in the common table — the provider falls back
-/// to its own cycling-subtype arms before deciding the name is unsupported.
+/// `None` when the name is not in the common table — the provider then checks
+/// its own cycling-subtype arms and, failing those, falls back to
+/// Whatever (0): an unmapped name is never rejected (spec #1162). The `None`
+/// contract stays so the fallback lives in each provider's `get_type`, after
+/// its subtype arms (a common-table fallback would swallow icu's cycling
+/// subtypes into Whatever).
 pub fn common_type(t: &str) -> Option<ActTypeId> {
     Some(
         match t {
@@ -47,7 +51,7 @@ pub fn common_type(t: &str) -> Option<ActTypeId> {
             "Soccer" => 0,
             "StairStepper" => 0,
             "Surfing" => 0,
-            "Swim" => 0,
+            "Swim" => 14,
             "Velomobile" => 0,
             "WeightTraining" => 0,
             "Wheelchair" => 0,
@@ -78,6 +82,7 @@ mod tests {
         assert_eq!(common_type("AlpineSki"), Some(ActTypeId::from(6)));
         assert_eq!(common_type("Walk"), Some(ActTypeId::from(8)));
         assert_eq!(common_type("BackcountrySki"), Some(ActTypeId::from(10)));
+        assert_eq!(common_type("Swim"), Some(ActTypeId::from(14)));
     }
 
     #[test]
@@ -88,7 +93,6 @@ mod tests {
             "NordicSki",
             "RollerSki",
             "Velomobile",
-            "Swim",
             "Yoga",
         ] {
             assert_eq!(common_type(name), Some(ActTypeId::from(0)));

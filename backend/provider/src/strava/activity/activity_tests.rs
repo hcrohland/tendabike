@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use super::super::test_support::{activity, activity_json, gear_json, part, setup};
 use super::*;
-use crate::facade::ActivityId;
+use crate::facade::{ActivityId, Error};
 use crate::test_support::{queue, queue_error, requests};
 
 fn strava_activity(gear: Option<&str>) -> StravaActivity {
@@ -15,21 +15,21 @@ fn strava_id(n: i64) -> ActivityId {
 
 #[test]
 fn get_type_maps_strava_types() {
-    assert_eq!(StravaActivity::get_type("Ride").unwrap(), 1.into());
-    assert_eq!(StravaActivity::get_type("VirtualRide").unwrap(), 5.into());
-    assert_eq!(StravaActivity::get_type("EBikeRide").unwrap(), 9.into());
-    assert_eq!(StravaActivity::get_type("Run").unwrap(), 3.into());
-    assert_eq!(StravaActivity::get_type("VirtualRun").unwrap(), 3.into());
-    assert_eq!(StravaActivity::get_type("Workout").unwrap(), 0.into());
-    assert_eq!(StravaActivity::get_type("Golf").unwrap(), 0.into());
+    assert_eq!(StravaActivity::get_type("Ride"), 1.into());
+    assert_eq!(StravaActivity::get_type("VirtualRide"), 5.into());
+    assert_eq!(StravaActivity::get_type("EBikeRide"), 9.into());
+    assert_eq!(StravaActivity::get_type("Run"), 3.into());
+    assert_eq!(StravaActivity::get_type("VirtualRun"), 3.into());
+    assert_eq!(StravaActivity::get_type("Workout"), 0.into());
+    assert_eq!(StravaActivity::get_type("Golf"), 0.into());
+    assert_eq!(StravaActivity::get_type("Swim"), 14.into());
 }
 
 #[test]
-fn get_type_rejects_unknown() {
-    assert!(matches!(
-        StravaActivity::get_type("Frobnicate"),
-        Err(Error::BadRequest(_))
-    ));
+fn get_type_falls_back_to_whatever() {
+    // An unmapped type name imports as Whatever (0) — no activity is rejected
+    // for an unmapped type (spec #1162).
+    assert_eq!(StravaActivity::get_type("Frobnicate"), 0.into());
 }
 
 #[tokio::test]

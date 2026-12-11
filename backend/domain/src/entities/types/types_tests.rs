@@ -246,7 +246,18 @@ fn parttypeid_act_types_shoe() {
 #[test]
 fn activitytype_all_ordered_nonempty() {
     let acts = ActivityType::all_ordered();
-    assert_eq!(acts.len(), 14);
+    assert_eq!(acts.len(), 15);
+}
+
+#[test]
+fn activitytype_swim_present() {
+    // The Swim type (spec #1162): gear is "Whatever" — swim has no gear.
+    let t = ActivityType::all_ordered()
+        .into_iter()
+        .find(|a| a.id == ActTypeId::from(14))
+        .expect("Swim activity type");
+    assert_eq!(t.name, "Swim");
+    assert_eq!(t.gear_type, PartTypeId::from_id(304));
 }
 
 #[test]

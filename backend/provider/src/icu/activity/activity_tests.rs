@@ -23,19 +23,13 @@ fn icu_id(s: &str) -> ActivityId {
 
 #[test]
 fn get_type_maps_cycling_subtypes() {
-    assert_eq!(IcuActivity::get_type("Ride").unwrap(), 1.into());
-    assert_eq!(
-        IcuActivity::get_type("MountainBikeRide").unwrap(),
-        11.into()
-    );
-    assert_eq!(
-        IcuActivity::get_type("EMountainBikeRide").unwrap(),
-        11.into()
-    );
-    assert_eq!(IcuActivity::get_type("GravelRide").unwrap(), 12.into());
-    assert_eq!(IcuActivity::get_type("Cyclocross").unwrap(), 13.into());
-    assert_eq!(IcuActivity::get_type("EBikeRide").unwrap(), 9.into());
-    assert_eq!(IcuActivity::get_type("VirtualRide").unwrap(), 5.into());
+    assert_eq!(IcuActivity::get_type("Ride"), 1.into());
+    assert_eq!(IcuActivity::get_type("MountainBikeRide"), 11.into());
+    assert_eq!(IcuActivity::get_type("EMountainBikeRide"), 11.into());
+    assert_eq!(IcuActivity::get_type("GravelRide"), 12.into());
+    assert_eq!(IcuActivity::get_type("Cyclocross"), 13.into());
+    assert_eq!(IcuActivity::get_type("EBikeRide"), 9.into());
+    assert_eq!(IcuActivity::get_type("VirtualRide"), 5.into());
     // The cycling-subtype fallbacks.
     for t in [
         "Handcycle",
@@ -44,27 +38,35 @@ fn get_type_maps_cycling_subtypes() {
         "NordicSki",
         "RollerSki",
     ] {
-        assert_eq!(IcuActivity::get_type(t).unwrap(), 0.into(), "{t}");
+        assert_eq!(IcuActivity::get_type(t), 0.into(), "{t}");
     }
 }
 
 #[test]
 fn get_type_maps_shared_non_cycling_types() {
-    assert_eq!(IcuActivity::get_type("Run").unwrap(), 3.into());
-    assert_eq!(IcuActivity::get_type("VirtualRun").unwrap(), 3.into());
-    assert_eq!(IcuActivity::get_type("Hike").unwrap(), 4.into());
-    assert_eq!(IcuActivity::get_type("AlpineSki").unwrap(), 6.into());
-    assert_eq!(IcuActivity::get_type("Walk").unwrap(), 8.into());
-    assert_eq!(IcuActivity::get_type("Snowboard").unwrap(), 2.into());
-    assert_eq!(IcuActivity::get_type("Workout").unwrap(), 0.into());
+    assert_eq!(IcuActivity::get_type("Run"), 3.into());
+    assert_eq!(IcuActivity::get_type("VirtualRun"), 3.into());
+    assert_eq!(IcuActivity::get_type("Hike"), 4.into());
+    assert_eq!(IcuActivity::get_type("AlpineSki"), 6.into());
+    assert_eq!(IcuActivity::get_type("Walk"), 8.into());
+    assert_eq!(IcuActivity::get_type("Snowboard"), 2.into());
+    assert_eq!(IcuActivity::get_type("Workout"), 0.into());
 }
 
 #[test]
-fn get_type_rejects_unknown() {
-    assert!(matches!(
-        IcuActivity::get_type("Frobnicate"),
-        Err(Error::BadRequest(_))
-    ));
+fn get_type_maps_swim() {
+    // The dedicated Swim type (spec #1162): the shared "Swim" arm and the
+    // icu-only "OpenWaterSwim" arm both map to 14.
+    assert_eq!(IcuActivity::get_type("Swim"), 14.into());
+    assert_eq!(IcuActivity::get_type("OpenWaterSwim"), 14.into());
+}
+
+#[test]
+fn get_type_falls_back_to_whatever() {
+    // An unmapped type name imports as Whatever (0) — no activity is rejected
+    // for an unmapped type (spec #1162). The
+    // unmapped icu enum members (Tennis, Squash, TrailRun, …) import this way.
+    assert_eq!(IcuActivity::get_type("Frobnicate"), 0.into());
 }
 
 // ─── is_stub ────────────────────────────────────────────────────────────────

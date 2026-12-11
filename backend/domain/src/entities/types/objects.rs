@@ -125,6 +125,11 @@ const ACTLIST: &str = r#"
     "id": 13,
     "name": "Cyclocross",
     "gear_type": 1
+  },
+  {
+    "id": 14,
+    "name": "Swim",
+    "gear_type": 304
   }
 ]
 "#;

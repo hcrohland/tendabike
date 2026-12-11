@@ -13,7 +13,7 @@ use time::{OffsetDateTime, UtcOffset};
 #[cfg(test)]
 use super::PartId;
 use super::http::request_json;
-use super::{ActTypeId, Activity, Error, OnBehalf, StravaSpec, Summary, TbResult, UserId, gear};
+use super::{ActTypeId, Activity, OnBehalf, StravaSpec, Summary, TbResult, UserId, gear};
 use crate::store::Store;
 use crate::{EntityFacade, ProviderActivityId, StravaActivityId};
 
@@ -76,7 +76,7 @@ impl StravaActivity {
         } = self;
         let offset =
             UtcOffset::from_whole_seconds(utc_offset as i32).context("Utc Offset invalid")?;
-        let what = Self::get_type(&type_)?;
+        let what = Self::get_type(&type_);
         let gear = match gear_id {
             // cannot use map due to async closure
             Some(x) => Some(gear::into_partid(x, user_id, facade, store).await?),
@@ -103,10 +103,11 @@ impl StravaActivity {
     /// Maps Strava workout type strings to Tendabike types: the common
     /// wire-name arms from the provider kit's table
     /// ([`crate::activity_type::common_type`]). Strava carries no
-    /// cycling-subtype arms of its own, so a miss is an unsupported type.
-    fn get_type(t: &str) -> TbResult<ActTypeId> {
-        crate::activity_type::common_type(t)
-            .ok_or_else(|| Error::BadRequest(format!("unsupported activity {t}")))
+    /// cycling-subtype arms of its own, so a name in no table falls back to
+    /// Whatever (0) — no activity is rejected for an unmapped type (spec
+    /// #1162). With the fallback the mapping cannot fail.
+    fn get_type(t: &str) -> ActTypeId {
+        crate::activity_type::common_type(t).unwrap_or_else(|| 0.into())
     }
 
     /// Sends the activity to Tendabike API.
