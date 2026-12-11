@@ -10,6 +10,13 @@ members = [
     "backend/provider",
 ]
 
+# Test builds carry line tables only (debug = 1): full debug info (the
+# default 2) dominates compile time and artifact size for the codegen-heavy
+# suites (mockall automocks, the provider tests), and tests are diagnosed
+# from assertion output and panic line numbers, not debugger sessions.
+[profile.test]
+debug = 1
+
 [workspace.lints.clippy]
 # A `todo!()`/`unimplemented!()` in a production path is a live panic, not a
 # placeholder — deny them so they can't ship (restriction lints, off by default).
