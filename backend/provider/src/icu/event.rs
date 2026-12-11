@@ -10,7 +10,7 @@
 //! importing each activity, and carries the one stub-skip notice a batch
 //! produces.
 
-use log::{debug, error, info, trace};
+use log::{debug, error, info, trace, warn};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -450,8 +450,10 @@ async fn process_sync<D: EntityFacade<S>, S: Store<IcuSpec>>(
 /// One batch of the `SYNC` cursor walk (the [`process_sync`] inner): fetch
 /// one date-window batch of up to [`LIMIT`] activities, import it, and decide
 /// the row's fate (delete on end-of-history, advance the persisted cursor on
-/// a full batch). A 429 / dead-auth / DB failure bubbles up for
-/// [`process_sync`] to classify.
+/// a full batch). A permanently-failing activity is skipped (warn) and the
+/// batch continues — liveness > completeness (spec #446 §4.6, the Strava sync
+/// loop's per-activity error match). A 429 / dead-auth / DB failure bubbles up
+/// for [`process_sync`] to classify.
 async fn sync_batch<D: EntityFacade<S>, S: Store<IcuSpec>>(
     mut event: IcuEvent,
     user_id: UserId,
@@ -505,8 +507,29 @@ async fn sync_batch<D: EntityFacade<S>, S: Store<IcuSpec>>(
     let oldest_in_batch = activities.last().unwrap().start_date.unix_timestamp();
     let mut summary = Summary::default();
     for act in activities {
-        if let Some(s) = super::activity::import_activity_data(act, user_id, facade, store).await? {
-            summary += s;
+        let act_id = act.id.clone();
+        match super::activity::import_activity_data(act, user_id, facade, store).await {
+            Ok(Some(s)) => summary += s,
+            // A stub skip: nothing rides the summary.
+            Ok(None) => {}
+            // Rate limit, dead auth, or DB failure: bubble up to the failure
+            // policy (`fail_event`) — the 429 keeps the row queued at the last
+            // persisted cursor, the 401 disables the user, the DB failure
+            // propagates.
+            Err(err)
+                if matches!(
+                    err,
+                    Error::TryAgain(_) | Error::NotAuth(_) | Error::DatabaseFailure(_)
+                ) =>
+            {
+                return Err(err);
+            }
+            // A permanently bad activity (404, parse): skip it and continue the
+            // batch and the cursor (spec #446 §4.6) — liveness > completeness.
+            // The admin sync endpoint re-covers the gap if the user cares.
+            Err(err) => {
+                warn!("skipping bad icu activity {act_id}: {err:#}");
+            }
         }
     }
     if count < LIMIT as usize {

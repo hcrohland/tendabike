@@ -108,7 +108,7 @@ impl IcuActivity {
             gear,
             icu_joules,
         } = self;
-        let what = Self::get_type(&type_)?;
+        let what = Self::get_type(&type_);
         let gear = match gear {
             Some(g) => gear_into_partid(&g.id, facade, store).await?,
             None => None,
@@ -135,20 +135,23 @@ impl IcuActivity {
     /// common wire-name arms from the provider kit's table
     /// ([`crate::activity_type::common_type`]), plus the cycling-subtype arms
     /// that are icu-specific — `MountainBikeRide`/`EMountainBikeRide`→11,
-    /// `GravelRide`→12, `Cyclocross`→13, and `TrackRide`→0. Unknown types are
-    /// `Err(BadRequest)`.
-    fn get_type(t: &str) -> TbResult<ActTypeId> {
+    /// `GravelRide`→12, `Cyclocross`→13, `TrackRide`→0 — and the icu-only
+    /// `OpenWaterSwim`→14 arm. A name in no table falls back to Whatever (0):
+    /// no activity is rejected for an unmapped type (spec #1162). With the
+    /// fallback the mapping cannot fail.
+    fn get_type(t: &str) -> ActTypeId {
         if let Some(id) = crate::activity_type::common_type(t) {
-            return Ok(id);
+            return id;
         }
-        Ok(match t {
+        match t {
             "MountainBikeRide" | "EMountainBikeRide" => 11,
             "GravelRide" => 12,
             "Cyclocross" => 13,
             "TrackRide" => 0,
-            _ => return Err(Error::BadRequest(format!("unsupported activity {t}"))),
+            "OpenWaterSwim" => 14,
+            _ => 0,
         }
-        .into())
+        .into()
     }
 }
 
