@@ -422,15 +422,6 @@ export function partsForPlanGear(plan: ServicePlan, gear?: number): Part[] {
 }
 
 /**
- * Resolve the physical part for a plan's gear: the part attached at the
- * plan's slot on the gear, at the plan's position, falling back to the
- * gear part itself.
- */
-export function partForPlanGear(plan: ServicePlan, gear?: number): Part | null {
-  return partsForPlanGear(plan, gear)[0] ?? null;
-}
-
-/**
  * A gear-level plan targets a subtype slot of its part: the plan is bound
  * to the part and its type differs from the part's own type (a
  * part-specific plan names the part's own type). A plan with no part, or
