@@ -21,7 +21,7 @@
 //! attachment delete identity, successor lookup, adjacent-merge trigger,
 //! `find_part_attached_already` for a never-attached part, activity
 //! duplicate-id rejection, update field preservation, time-range boundary,
-//! user+time minute match, `get_all` ordering, and the first-user admin seat
+//! `get_all` ordering, and the first-user admin seat
 //! (the first user of an empty `users` table is the admin, atomically).
 //!
 //! Domain-level rules (attach, detach, dispose, upsert, delete, and the
@@ -1392,83 +1392,6 @@ async fn activity_find_range_boundary() -> tb_domain::TbResult<()> {
             "a ride exactly at the range begin must be included"
         );
         assert_eq!(found[0].id, ActivityId::from("strava:100"));
-
-        Ok(())
-    })
-    .await
-}
-
-/// The import lookup by user and time matches by the minute, not the
-/// instant: the activity's local wall-clock minute (its start in the stored
-/// offset) must equal the query's UTC wall-clock minute; one rule on both
-/// stores (#408 rule 3). Zero matches is NotFound, exactly one returns the
-/// activity, and the maintainer-confirmed duplicate rule applies: two or
-/// more activities in the same minute is an Error::Ambiguous.
-#[tokio::test]
-#[ignore]
-async fn activity_get_by_user_and_time() -> tb_domain::TbResult<()> {
-    with_seam(|mut store| async move {
-        let start = datetime!(2024-02-01 12:00:30 UTC);
-        let act = ride(100, "Minute Ride", start, None);
-        store.activity_create(act.clone()).await?;
-
-        // A different instant of the same minute: the minute match finds the
-        // activity (a zero-offset ride's local minute is its UTC minute).
-        let query = start + time::Duration::seconds(15);
-        let found = store.get_by_user_and_time(UserId::from(1), query).await?;
-        assert_eq!(found.id, ActivityId::from("strava:100"));
-
-        // A different minute: no match.
-        let other_minute = start + time::Duration::minutes(2);
-        let err = store
-            .get_by_user_and_time(UserId::from(1), other_minute)
-            .await;
-        assert!(
-            matches!(err, Err(tb_domain::Error::NotFound(_))),
-            "a different minute must not match, got {err:?}"
-        );
-
-        // A ride with a +02:00 offset matches only queries whose UTC wall clock
-        // equals the ride's local minute (10:53), not its UTC minute (08:53).
-        let local_start = OffsetDateTime::from_unix_timestamp(1706777630) // 08:53:50 UTC
-            .unwrap()
-            .to_offset(time::UtcOffset::from_whole_seconds(7200).unwrap());
-        let act2 = Activity {
-            id: ActivityId::from("strava:101"),
-            start: local_start,
-            ..act
-        };
-        store.activity_create(act2.clone()).await?;
-
-        let query = OffsetDateTime::from_unix_timestamp(1706777630 + 7200 - 20).unwrap(); // 10:53:30 UTC — the ride's local minute
-        let found = store.get_by_user_and_time(UserId::from(1), query).await?;
-        assert_eq!(found.id, ActivityId::from("strava:101"));
-
-        let next_minute = query + time::Duration::seconds(60); // 10:54:30 UTC
-        let err = store
-            .get_by_user_and_time(UserId::from(1), next_minute)
-            .await;
-        assert!(
-            matches!(err, Err(tb_domain::Error::NotFound(_))),
-            "a different minute must not match, got {err:?}"
-        );
-
-        // The confirmed duplicate rule: a second ride in the first ride's minute
-        // makes the lookup ambiguous — an error, not a silent first-match, so a
-        // conflicting CSV row lands in the bad list.
-        let dup = Activity {
-            id: ActivityId::from("strava:102"),
-            start: start + time::Duration::seconds(15), // 12:00:45 — the first ride's minute
-            ..act2.clone()
-        };
-        store.activity_create(dup).await?;
-        let err = store
-            .get_by_user_and_time(UserId::from(1), start + time::Duration::seconds(20))
-            .await;
-        assert!(
-            matches!(err, Err(tb_domain::Error::Ambiguous(_))),
-            "two same-minute rides must return Error::Ambiguous, got {err:?}"
-        );
 
         Ok(())
     })

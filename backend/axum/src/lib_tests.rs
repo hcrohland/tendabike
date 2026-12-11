@@ -20,11 +20,10 @@ use http_body_util::BodyExt;
 use tower_sessions::{MemoryStore, Session, SessionManagerLayer};
 
 use tb_domain::{
-    ActTypeId, Activity, ActivityId, ApiRead, ApiWrite, DescendReport, Error, Part, PartId,
-    PartNote, PartNoteId, PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession,
-    Shop, ShopId, ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId,
-    SubscriptionStatus, Summary, TbResult, UsageId, User, UserId, UserPublic, UserState,
-    WriteOutcome,
+    ActTypeId, Activity, ActivityId, ApiRead, ApiWrite, Error, Part, PartId, PartNote, PartNoteId,
+    PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession, Shop, ShopId,
+    ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId, SubscriptionStatus, Summary,
+    TbResult, UsageId, User, UserId, UserPublic, UserState, WriteOutcome,
 };
 use tb_exec::{DomainService, ExecutorStatus, MockDomainService};
 use tb_provider::{MockProviderService, Provider, ProviderService};
@@ -1985,35 +1984,6 @@ async fn default_gear_returns_204() {
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-}
-
-/// `POST /api/activ/descend` enqueues the `ActivityDescend` write (the raw
-/// CSV body) and answers `200` with the match report `{good, bad}` (the
-/// spec §6.2 deviation): the report is an operation
-/// result, not `Summary` state — the matched activity's updated state
-/// arrives as the executor's stream frame.
-#[tokio::test]
-async fn descend_answers_with_match_report() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write().times(1).returning(|_session, _write| {
-        Ok(WriteOutcome::Descend {
-            summary: Summary::default(),
-            report: DescendReport {
-                good: vec!["Morning Ride at 2023-05-18 22:13:20".to_string()],
-                bad: vec!["Phantom Ride at 2023-06-01 08:00:00".to_string()],
-            },
-        })
-    });
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let csv = "Date,Title,Total Descent\n2023-05-18 22:13:20,Morning Ride,900\n2023-06-01 08:00:00,Phantom Ride,500\n";
-    let (status, _headers, body) =
-        run_json(app, Method::POST, "/api/activ/descend", Some(&cookie), csv).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        String::from_utf8_lossy(&body),
-        r#"{"good":["Morning Ride at 2023-05-18 22:13:20"],"bad":["Phantom Ride at 2023-06-01 08:00:00"]}"#
-    );
 }
 
 /// `POST /api/activ/import` enqueues the `ActivityImport` write (the

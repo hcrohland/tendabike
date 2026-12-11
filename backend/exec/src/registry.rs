@@ -409,12 +409,10 @@ where
     }
 
     /// Enqueue one [`ApiWrite`] on the user's executor and await the full
-    /// outcome (the `Summary` plus, for the descend, its match report)
-    /// (spec §6.2): the oneshot is unbounded — through a 15-minute
-    /// rate-limit backoff the write may wait long, and that is the spec'd
-    /// behavior. The route projects its payload: a create's `201` entity
-    /// or the descend's report body from the `WriteOutcome`, a `204`
-    /// otherwise.
+    /// outcome (the `Summary`) (spec §6.2): the oneshot is unbounded —
+    /// through a 15-minute rate-limit backoff the write may wait long, and
+    /// that is the spec'd behavior. The route projects its payload: a
+    /// create's `201` entity from the `WriteOutcome`, a `204` otherwise.
     async fn write(&self, session: Box<dyn Session>, write: ApiWrite) -> TbResult<WriteOutcome> {
         let user_id = session.user_id();
         let (request, reply) = Request::new_write(session, write);

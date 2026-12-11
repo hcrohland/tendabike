@@ -51,17 +51,13 @@
 //! - a `ShopSubscription` and a `User` are not kinds of the `Summary`, so
 //!   subscription writes and onboarding writes report an empty `Summary` —
 //!   the stream carries nothing for them, and the HTTP response is their
-//!   delivery;
-//! - the one write whose result is an operation outcome the `Summary`
-//!   cannot carry is `ActivityDescend`: the CSV rows the domain matched and
-//!   skipped (the [`DescendReport`]) ride the HTTP response body — the
-//!   matched activities' state still rides the frame (the §6.2 deviation).
+//!   delivery.
 
 use crate::{
-    Activity, ActivityId, DescendReport, ImportRow, Notification, NotificationId, Part, PartId,
-    PartNote, PartNoteId, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId,
-    Session, Shop, ShopId, Store, SubscriptionId, Summary, TbResult, attach_assembly,
-    detach_assembly, dispose_assembly, recover_assembly,
+    Activity, ActivityId, ImportRow, Notification, NotificationId, Part, PartId, PartNote,
+    PartNoteId, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId, Session,
+    Shop, ShopId, Store, SubscriptionId, Summary, TbResult, attach_assembly, detach_assembly,
+    dispose_assembly, recover_assembly,
 };
 use time::OffsetDateTime;
 
@@ -96,9 +92,6 @@ pub enum ApiWrite {
     ActivityUpdate { activity: Activity },
     /// `DELETE /api/activ/{id}`.
     ActivityDelete { id: ActivityId },
-    /// `POST /api/activ/descend` — the raw CSV body; the domain matches the
-    /// rows against the user's activities by time.
-    ActivityDescend { data: String },
     /// `POST /api/activ/import` — commit the rows of a value import: each
     /// row's activity id and the values to apply. The client's match is
     /// authoritative; the domain validates ownership and applies.
@@ -251,22 +244,11 @@ pub enum ApiWrite {
 
 /// The outcome of one applied [`ApiWrite`]: the `Summary` of everything the
 /// operation touched (the SSE frame the caller pushes to the user's
-/// streams), plus — for the writes whose result is an operation outcome the
-/// `Summary` cannot carry — that outcome.
-///
-/// Today that is [`ApiWrite::ActivityDescend`] (the CSV rows the domain
-/// matched and skipped, the [`DescendReport`]). The matched/created state
-/// still rides the frame (the spec #446 §6.2 deviation).
+/// streams).
 #[derive(Clone, Debug, PartialEq)]
 pub enum WriteOutcome {
-    /// The write's `Summary` (every write except the descend).
+    /// The write's `Summary`.
     Summary(Summary),
-    /// `ActivityDescend`: the `Summary` plus the match report of the CSV
-    /// rows.
-    Descend {
-        summary: Summary,
-        report: DescendReport,
-    },
 }
 
 impl WriteOutcome {
@@ -275,7 +257,6 @@ impl WriteOutcome {
     pub fn summary(&self) -> &Summary {
         match self {
             Self::Summary(summary) => summary,
-            Self::Descend { summary, .. } => summary,
         }
     }
 }
@@ -301,7 +282,7 @@ impl WriteOutcome {
 /// Returns the `Summary` of everything the operation touched (see the module
 /// docs for how bare-entity results, tombstones, and the non-Summary
 /// `ShopSubscription`/`User` outcomes are reported), wrapped in a
-/// [`WriteOutcome`] (the descend carries its [`DescendReport`] alongside).
+/// [`WriteOutcome`].
 pub async fn exec(
     write: ApiWrite,
     session: &dyn Session,
@@ -314,13 +295,6 @@ pub async fn exec(
         )),
         ApiWrite::ActivityDelete { id } => {
             Ok(WriteOutcome::Summary(id.delete(session, store).await?))
-        }
-        ApiWrite::ActivityDescend { data } => {
-            // The op also reports the rows it matched and skipped (the
-            // handler's response body): the Summary is what the stream
-            // frame carries, the report what the response carries.
-            let (summary, report) = Activity::csv2descend(data.as_bytes(), session, store).await?;
-            Ok(WriteOutcome::Descend { summary, report })
         }
         ApiWrite::ActivityImport { rows } => Ok(WriteOutcome::Summary(
             Activity::import_values(&rows, session, store).await?,

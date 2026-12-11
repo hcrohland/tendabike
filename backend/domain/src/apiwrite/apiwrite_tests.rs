@@ -29,13 +29,10 @@ use crate::{
 };
 use time::macros::datetime;
 
-/// The `Summary` of a write's outcome: every write under test reports
-/// its `Summary` (the descend's `DescendReport` is asserted explicitly
-/// where it is the point).
+/// The `Summary` of a write's outcome.
 fn outcome_summary(outcome: WriteOutcome) -> Summary {
     match outcome {
         WriteOutcome::Summary(summary) => summary,
-        WriteOutcome::Descend { summary, .. } => summary,
     }
 }
 
@@ -344,52 +341,6 @@ async fn activity_delete_missing_is_not_found() -> TbResult<()> {
 }
 
 #[tokio::test]
-async fn activity_descend_updates_matched_activity() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let matched = activity_row(ActivityId::from("1"), "Morning Ride");
-    let matched_lookup = matched.clone();
-    store
-        .expect_get_by_user_and_time()
-        .returning(move |_, _| Ok(matched_lookup.clone()));
-    let matched_read = matched.clone();
-    store
-        .expect_activity_read_by_id()
-        .returning(move |_| Ok(Some(matched_read.clone())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv = "Date,Title,Total Descent\n2023-05-18 22:13:20,Morning Ride,900\n";
-    let outcome = exec(
-        ApiWrite::ActivityDescend {
-            data: csv.to_string(),
-        },
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-    let WriteOutcome::Descend { summary, report } = outcome else {
-        panic!("the descend write carries its match report");
-    };
-    assert_eq!(
-        summary
-            .activities
-            .get(&ActivityId::from("1"))
-            .unwrap()
-            .descend,
-        Some(900)
-    );
-    // The dispatch carries the match report (the handler's response
-    // body), not just the Summary.
-    assert_eq!(
-        report,
-        DescendReport {
-            good: vec!["Morning Ride at 2023-05-18 22:13:20".to_string()],
-            bad: vec![],
-        }
-    );
-    Ok(())
-}
-
-#[tokio::test]
 async fn activity_import_applies_the_committed_rows() -> TbResult<()> {
     let mut store = MockStore::new();
     let stored = activity_row(ActivityId::from("1"), "Morning Ride");
@@ -412,10 +363,7 @@ async fn activity_import_applies_the_committed_rows() -> TbResult<()> {
         &mut store,
     )
     .await?;
-    // The import is a plain Summary write: no operation-result body.
-    let WriteOutcome::Summary(summary) = outcome else {
-        panic!("the import write carries only its Summary");
-    };
+    let summary = outcome_summary(outcome);
     assert_eq!(
         summary
             .activities

@@ -846,8 +846,7 @@ where
         reply,
         true,
         shop,
-        // The frame is the write's `Summary` (the descend's report is the
-        // response body, not state — it never rides the frame).
+        // The frame is the write's `Summary`.
         |outcome| Some(outcome.summary()),
         |mut conn, facade, _lane| {
             Box::pin(async move {

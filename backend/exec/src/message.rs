@@ -63,9 +63,8 @@ pub(crate) enum Message {
 /// it exactly once when the message commits or fails:
 ///
 /// - [`Request::Write`] — a mutating route's [`ApiWrite`]: success resolves
-///   the `WriteOutcome` (the `Summary` — the frame — plus, for the descend,
-///   its match report, the response body), failure resolves the error and
-///   the route maps it to a 4xx/5xx.
+///   the `WriteOutcome` (the `Summary` — the frame), failure resolves the
+///   error and the route maps it to a 4xx/5xx.
 /// - [`Request::Read`] — a read route's [`ApiRead`] descriptor: the loop
 ///   runs it in its own transaction (read-only within it by spec) and
 ///   resolves the read's data (a [`ReadOutcome`]) or the error.

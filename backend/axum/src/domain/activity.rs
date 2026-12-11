@@ -7,7 +7,9 @@
 /// The module also provides endpoints for managing activity parts, such as
 /// setting a default part and rescanning all parts.
 ///
-/// Finally, the module provides an endpoint for using CSV data to update usage data for activities.
+/// Finally, the module provides the value-import endpoint: the rider's CSV
+/// export is parsed, mapped and matched in the browser, and the commit posts
+/// the resolved rows for the domain to apply onto the matched activities.
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -23,10 +25,7 @@ use crate::{
     domain::result_mismatch,
     error::{ApiResult, AppError},
 };
-use tb_domain::{
-    Activity, ActivityId, ApiRead, ApiWrite, DescendReport, ImportRow, PartId, ReadOutcome,
-    WriteOutcome,
-};
+use tb_domain::{Activity, ActivityId, ApiRead, ApiWrite, ImportRow, PartId, ReadOutcome};
 
 async fn def_part_api(
     user: RequestSession,
@@ -107,31 +106,6 @@ async fn act_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /api/activ/descend` — the raw CSV body. The write rides the
-/// user's executor (like every write), and the handler answers `200` with
-/// the match report `{good, bad}` (the spec §6.2 deviation): the report is
-/// an operation result, not `Summary` state —
-/// the matched activities' updated state arrives as the stream frame the
-/// executor publishes.
-async fn descend(
-    user: RequestSession,
-    State(state): State<AppState>,
-    data: String,
-) -> Result<Json<DescendReport>, AppError> {
-    // The write's outcome carries the report (the response body, not state
-    // — it never rides the frame): the handler knows it sent the descend,
-    // any other outcome is a bug, guarded by the outcome mismatch.
-    let report = match state
-        .domain
-        .write(Box::new(user), ApiWrite::ActivityDescend { data })
-        .await?
-    {
-        WriteOutcome::Descend { report, .. } => report,
-        _ => return Err(result_mismatch("descend", "report")),
-    };
-    Ok(Json(report))
-}
-
 /// The parsed body of `POST /api/activ/import`: the rows the client resolved
 /// (the spec #1164 `ImportCommit` — each row's activity id and the values to
 /// commit onto it).
@@ -162,7 +136,6 @@ async fn import_values(
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/descend", post(descend))
         .route("/import", post(import_values))
         .route("/{id}", delete(act_delete).get(act_get).put(act_put))
         .route("/rescan", get(rescan))

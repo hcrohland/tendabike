@@ -78,9 +78,8 @@ pub trait DomainService: Send + Sync {
     async fn read(&self, session: Box<dyn Session>, read: ApiRead) -> TbResult<ReadOutcome>;
 
     /// One per-user write on the user's executor (spec §6.2): the loop runs
-    /// it in its own transaction and resolves the full [`WriteOutcome`]
-    /// (the `Summary` — the frame — plus, for the descend, its match
-    /// report, the response body). The oneshot wait is unbounded.
+    /// it in its own transaction and resolves the [`WriteOutcome`] (the
+    /// `Summary` — the frame). The oneshot wait is unbounded.
     async fn write(&self, session: Box<dyn Session>, write: ApiWrite) -> TbResult<WriteOutcome>;
 
     /// Register a stream for the user (spawning the executor if it is not

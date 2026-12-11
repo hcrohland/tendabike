@@ -9,8 +9,6 @@ test-support = ["dep:tokio", "dep:mockall"]
 
 [dependencies]
 
-csv = "1.3"
-
 derive_more = { workspace = true, features = ["from", "into", "display"] }
 log = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

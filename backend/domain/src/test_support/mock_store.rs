@@ -148,11 +148,6 @@ mockall::mock! {
             begin: OffsetDateTime,
             end: OffsetDateTime,
         ) -> TbResult<Vec<Activity>>;
-        async fn get_by_user_and_time(
-            &mut self,
-            uid: UserId,
-            rstart: OffsetDateTime,
-        ) -> TbResult<Activity>;
         async fn activity_set_gear_if_null(
             &mut self,
             user: UserId,
