@@ -27,6 +27,8 @@
 //! Most operations are done on the ActivityId though
 //!
 
+use std::collections::HashSet;
+
 use derive_more::{Display, From, Into};
 use log::{debug, info, trace, warn};
 use serde_derive::{Deserialize, Serialize};
@@ -385,7 +387,10 @@ impl Activity {
     /// The commit is all-or-nothing: every row's activity is validated to
     /// belong to the caller before anything is written, and a row that does not
     /// (or whose activity is gone) fails the whole import with a
-    /// [`Error::BadRequest`] naming the offending rows. The client's match is
+    /// [`Error::BadRequest`] naming the offending rows. A payload that names
+    /// the same activity twice fails the same way: two rows on one activity
+    /// would both pass the ownership check, and the second replace would
+    /// unregister the stored values a second time. The client's match is
     /// authoritative — this validates ownership and applies, it does not
     /// re-derive the match.
     ///
@@ -397,6 +402,25 @@ impl Activity {
         session: &dyn Session,
         store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
     ) -> TbResult<Summary> {
+        // A payload that names the same activity twice would apply the second
+        // row's replace on top of the first's stale baseline, unregistering
+        // the stored values a second time — the client de-duplicates, but the
+        // commit does not trust the payload. Reject before any read, naming
+        // every offender.
+        let mut seen = HashSet::new();
+        let mut duplicates = Vec::new();
+        for row in rows {
+            if !seen.insert(&row.activity_id) {
+                duplicates.push(row.activity_id.to_string());
+            }
+        }
+        if !duplicates.is_empty() {
+            return Err(Error::BadRequest(format!(
+                "activity import: rows reference the same activity more than once: {}",
+                duplicates.join(", ")
+            )));
+        }
+
         // Validate every row before writing anything, so a stale or tampered
         // payload fails the whole commit and the error names every offending
         // row at once rather than one per attempt.
@@ -411,16 +435,11 @@ impl Activity {
                 Some(act) => {
                     // The session's ownership rule decides; the failure is
                     // collected (not raised) so every offending row is named
-                    // in one error.
+                    // in one error. The rule's message never surfaces — the
+                    // aggregated error below names the rows — so the
+                    // signature's string stays a fixed placeholder.
                     let owned = session
-                        .check_owner(
-                            act.user_id,
-                            format!(
-                                "User {} cannot import activity {}",
-                                session.user_id(),
-                                row.activity_id
-                            ),
-                        )
+                        .check_owner(act.user_id, "activity import: not yours".into())
                         .is_ok();
                     if owned {
                         stored.push((row, act));

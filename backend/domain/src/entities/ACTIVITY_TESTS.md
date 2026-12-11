@@ -19,7 +19,7 @@ Activity (from provider/CSV)
 
 ## Pre-requisite: the store seam
 
-Activity tests run the real domain operation over a `mockall` `mock!` store double, `MockStore` (`domain/src/test_support/mock_store.rs`): the domain logic runs for real, only the store I/O is canned. The activity store methods (`activity_create`, `activity_read_by_id`, `activity_update`, `activity_delete`, `activities_find_by_gear_and_time`, `get_all`, `get_by_user_and_time`, `activity_set_gear_if_null`, `activity_get_really_all`) are all scriptable on the mock. Store *behavior* rests on the real Postgres path, the sqlx seam suite (`sqlx/tests/store_seam.rs`).
+Activity tests run the real domain operation over a `mockall` `mock!` store double, `MockStore` (`domain/src/test_support/mock_store.rs`): the domain logic runs for real, only the store I/O is canned. The activity store methods (`activity_create`, `activity_read_by_id`, `activity_update`, `activity_delete`, `activities_find_by_gear_and_time`, `get_all`, `activity_set_gear_if_null`, `activity_get_really_all`) are all scriptable on the mock. Store *behavior* rests on the real Postgres path, the sqlx seam suite (`sqlx/tests/store_seam.rs`).
 
 ---
 
@@ -125,19 +125,6 @@ Activity tests run the real domain operation over a `mockall` `mock!` store doub
 
 ---
 
-## Suite 9: Activity — CSV Import (descend parsing) (6 tests)
-
-| ID | Test Name | What It Validates |
-|----|-----------|-------------------|
-| A-47 | `csv2descend_parses_german_date_format` | "2023-11-15 08:30:00" → parsed correctly as OffsetDateTime |
-| A-48 | `csv2descend_parses_english_title_field` | "Titel" and "Title" aliases both parsed as activity name |
-| A-49 | `csv2descend_parses_descend_variants` | "Negativer Höhenunterschied", "Abstieg gesamt", "Total Descent" → all recognized |
-| A-50 | `csv2descend_skips_german_decimal_format` | "1.234" descend → stripped of dots, parsed as 1234 |
-| A-51 | `csv2descend_returns_good_and_bad_lists` | 3 valid + 1 invalid record → good=[3], bad=[1] with descriptions |
-| A-52 | `csv2descend_calls_match_and_update_for_each_record` | Each valid CSV row → stored activity updated with climb/descend via `match_and_update()` |
-
----
-
 ## Suite 10: Activity — Usage Vector Operations (4 tests)
 
 | ID | Test Name | What It Validates |
@@ -186,11 +173,10 @@ Activity tests run the real domain operation over a `mockall` `mock!` store doub
 | 6 — replace() (Updation Logic) | Old-new swap semantics for activity edits | 5 |
 | 7 — set_default_part | Batch gear assignment for orphaned activities | 6 |
 | 8 — rescan_all | Full re-computation of all usage metrics | 3 |
-| 9 — CSV Import (descend) | German-format CSV parsing and import | 6 |
 | 10 — Usage Vector Ops | Arithmetic on Usage (add, sub, negation) | 4 |
 | 11 — Integration with Services | Service linkage via usage references | 5 |
 | 12 — Edge Cases and Errors | Boundary conditions, ownership, error handling | 6 |
-| **Total** | | **67 tests** |
+| **Total** | | **61 tests** |
 
 ---
 

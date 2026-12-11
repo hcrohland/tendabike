@@ -1040,3 +1040,44 @@ async fn import_values_rejects_rows_that_are_not_the_callers() -> TbResult<()> {
     );
     Ok(())
 }
+
+/// import_values rejects a payload that names the same activity twice: two
+/// rows on one activity would both pass the ownership check, and the second
+/// replace would unregister the stored values a second time, corrupting the
+/// usage — so the commit fails before anything is written, naming the
+/// offender.
+#[tokio::test]
+async fn import_values_rejects_duplicate_activity_ids() -> TbResult<()> {
+    let mut store = MockStore::new();
+    // The activity exists and belongs to the caller: the duplicate is the
+    // only offender.
+    store
+        .expect_activity_read_by_id()
+        .returning(|_| Ok(Some(sample_activity())));
+    // Nothing may be written: the commit is all-or-nothing.
+    store.expect_activity_update().times(0).returning(Ok);
+
+    let rows = vec![
+        ImportRow {
+            activity_id: ActivityId::from("1"),
+            values: ActivityValues {
+                climb: Some(900),
+                ..Default::default()
+            },
+        },
+        ImportRow {
+            activity_id: ActivityId::from("1"),
+            values: ActivityValues {
+                climb: Some(800),
+                ..Default::default()
+            },
+        },
+    ];
+
+    let result = Activity::import_values(&rows, &test_session(), &mut store).await;
+    assert!(
+        matches!(&result, Err(Error::BadRequest(msg)) if msg.contains('1')),
+        "the duplicate must be named, got {result:?}"
+    );
+    Ok(())
+}
