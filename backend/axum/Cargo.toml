@@ -19,12 +19,13 @@ futures = "0.3"
 http = { workspace = true }
 tracing = "0.1"
 tower-http = { version = "0.7", features = ["trace", "fs", "compression-full"] }
-# Pinned to 0.14: the sqlx-store must be built against the same
+# Pinned in lockstep: the sqlx-store must be built against the same
 # tower-sessions-core as tower-sessions, or PostgresStore implements a
-# different SessionStore trait (a type mismatch at the layer). 0.15.1 moved
-# the store to core 0.15, so it is pinned to the last release on core 0.14.
-tower-sessions = "0.14"
-tower-sessions-sqlx-store = { version = "=0.15.0", features = ["postgres"] }
+# different SessionStore trait (a type mismatch at the layer). Sqlx-store
+# 0.16.0 is the first release on sqlx 0.9 (the rsa >= 0.10 fix for the
+# dependabot alert) and on core 0.15, so tower-sessions moves to 0.15 with it.
+tower-sessions = "0.15"
+tower-sessions-sqlx-store = { version = "=0.16.0", features = ["postgres"] }
 sqlx = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 axum-macros = "0.5"
@@ -65,7 +66,7 @@ tb_provider = { workspace = true, features = ["strava", "icu", "test-support"] }
 # [dependencies] so it is not enabled when tb_axum is consumed as a regular
 # dependency (workspace-root builds still unify it in, per cargo's
 # workspace-wide feature resolution, but the type is dead code there)
-tower-sessions = { version = "0.14", features = ["memory-store"] }
+tower-sessions = { version = "0.15", features = ["memory-store"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 serde_json = { workspace = true }

@@ -51,7 +51,7 @@ tb_sqlx = { path = ".", features = ["test-support"] }
 tb_domain = { workspace = true, features = ["test-support"] }
 tb_provider = { workspace = true, features = ["strava", "icu", "test-support"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-sqlx = { workspace = true, features = ["runtime-tokio", "time", "uuid", "macros", "chrono"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "time", "uuid", "macros"] }
 dotenvy = { workspace = true }
 serde = { workspace = true }
 
