@@ -1,5 +1,6 @@
 import { mapableState } from "./mapable.svelte";
 import { myfetch } from "./utils";
+import type { ImportCommitRow } from "./csvimport";
 
 export class Activity {
   id: string;
@@ -11,6 +12,11 @@ export class Activity {
   name: string;
   /// Start time
   start: Date;
+  /// The stored UTC offset in seconds east of UTC, retained from the wire
+  /// start (which carries it in its RFC-3339 suffix). The value import's
+  /// minute-match rule reads the wall clock in the stored offset, so the
+  /// offset must survive the client class.
+  utc_offset: number;
   /// Which gear did she use?
   gear?: number;
   count: number = 1;
@@ -28,6 +34,12 @@ export class Activity {
     this.what = data.what;
     this.name = data.name;
     this.start = new Date(data.start);
+    // The wire start carries the stored offset in its RFC-3339 suffix; an
+    // instance clone (the update path) carries it as the field.
+    this.utc_offset =
+      typeof data.start === "string"
+        ? offsetSeconds(data.start)
+        : (data.utc_offset ?? 0);
     this.gear = number_or_undefined(data.gear);
     this.climb = number_or_undefined(data.climb);
     this.descend = number_or_undefined(data.descend);
@@ -44,8 +56,24 @@ export class Activity {
   }
 }
 
+/// The UTC offset an RFC-3339 start carries, in seconds east of UTC.
+function offsetSeconds(start: string): number {
+  const m = /([Z+-])(\d{2}):?(\d{2})?$/.exec(start);
+  if (!m || m[1] === "Z") return 0;
+  const sign = m[1] === "-" ? -1 : 1;
+  return sign * (Number(m[2]) * 3600 + Number(m[3] ?? 0) * 60);
+}
+
 function number_or_undefined(e: any) {
   let res = parseInt(e);
   return Number.isNaN(res) ? undefined : res;
 }
 export const activities = mapableState("id", (a) => new Activity(a));
+
+/// The commit of a value import: the resolved rows go to
+/// `POST /api/activ/import` — the standard 204 write contract. The handler
+/// merges nothing: the updated activities arrive on the executor's stream
+/// frame, the client's single path into entity state.
+export function importValues(rows: ImportCommitRow[]) {
+  return myfetch("/api/activ/import", "POST", { rows });
+}

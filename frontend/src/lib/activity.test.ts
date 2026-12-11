@@ -1,8 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { Activity, activities } from "./activity";
+import { Activity, activities, importValues } from "./activity";
 import { Part } from "./part";
 import type { Map } from "./mapable.svelte";
-import { resp, summary } from "../test/helpers";
+import { resp, stubFetch, summary } from "../test/helpers";
 
 function actData(overrides: Partial<any> = {}): any {
   return {
@@ -88,6 +88,55 @@ describe("Activity.update", () => {
     a.name = "New Name";
     await a.update();
     expect(activities["strava:100"].name).toBe("Old Name");
+  });
+});
+
+describe("importValues", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    activities.setMap([]);
+    fetchMock = stubFetch();
+  });
+
+  it("POSTs the resolved rows to /api/activ/import", async () => {
+    fetchMock.mockResolvedValue(resp(summary(), 204));
+    await importValues([{ activity_id: "strava:100", values: { climb: 250 } }]);
+    const [url, option] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/activ/import");
+    expect(option.method).toBe("POST");
+    expect(JSON.parse(option.body)).toEqual({
+      rows: [{ activity_id: "strava:100", values: { climb: 250 } }],
+    });
+  });
+
+  it("merges nothing — the update rides the stream frame", async () => {
+    const updated = actData({ id: "strava:100", climb: 250 });
+    fetchMock.mockResolvedValue(
+      resp(summary({ activities: { "strava:100": updated } }), 204),
+    );
+    activities.setMap([actData({ id: "strava:100", climb: 100 })]);
+    await importValues([{ activity_id: "strava:100", values: { climb: 250 } }]);
+    expect(activities["strava:100"].climb).toBe(100);
+  });
+});
+
+describe("Activity.utc_offset", () => {
+  it("retains the stored UTC offset carried on the wire start", () => {
+    expect(
+      new Activity(actData({ start: "2024-05-01T08:00:00+02:00" })).utc_offset,
+    ).toBe(2 * 3600);
+    expect(
+      new Activity(actData({ start: "2024-05-01T08:00:00Z" })).utc_offset,
+    ).toBe(0);
+    expect(
+      new Activity(actData({ start: "2024-05-01T08:00:00-05:00" })).utc_offset,
+    ).toBe(-5 * 3600);
+  });
+
+  it("keeps the offset when cloned from an instance — the update path", () => {
+    const a = new Activity(actData({ start: "2024-05-01T08:00:00+02:00" }));
+    expect(new Activity(a).utc_offset).toBe(2 * 3600);
   });
 });
 
