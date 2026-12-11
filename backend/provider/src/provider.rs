@@ -5,10 +5,10 @@
 //! abstraction as the id prefixes under ADR-0013.
 //!
 //! The enum is the single home for the provider's string encodings: its wire
-//! value (the client's `user.provider` field), with the activity id's prefix
-//! and the web route prefix derived from it. The OAuth authorize URL lives on
-//! the driver, not here. A third provider is a variant carrying the wire
-//! value; the prefixes derive from it.
+//! value (the client's `user.provider` field), with the web route prefix
+//! derived from it. The OAuth authorize URL lives on the driver, not here. A
+//! third provider is a variant carrying the wire value; the route prefix
+//! derives from it.
 
 use crate::facade::{Error, TbResult, UserId};
 
@@ -20,9 +20,8 @@ use crate::ProviderActivityId;
 /// from the provider-internal user data (ADR-0014).
 ///
 /// The enum is the single home for the provider's string encodings: its wire
-/// value (the client's `user.provider` field), with the activity id's prefix
-/// and the web route prefix derived from it. The OAuth authorize URL lives on
-/// the driver, not here.
+/// value (the client's `user.provider` field), with the web route prefix
+/// derived from it. The OAuth authorize URL lives on the driver, not here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Provider {
     Strava,
@@ -37,13 +36,6 @@ impl Provider {
             Provider::Strava => "strava",
             Provider::Icu => "icu",
         }
-    }
-
-    /// The activity id's prefix: the `strava:` / `icu:` the domain's opaque
-    /// `ActivityId` is prefixed with — derived from the wire value (the
-    /// single home for the prefix knowledge, ADR-0013).
-    pub fn activity_id_prefix(&self) -> String {
-        format!("{}:", self.wire_value())
     }
 
     /// The web route prefix: the axum nest site's path for the provider's
