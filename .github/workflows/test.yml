@@ -100,12 +100,12 @@ jobs:
               cargo check -q -p "$crate" --features test-support
             fi
           done
-      # The offline suites (no database).
-      - name: Test (offline)
-        run: cargo test -q
-      # -- --ignored runs only the #[ignore]d suites; in the default-feature
-      # build they all live in tb_sqlx (the axum dev-login suites are
-      # dev-feature-gated and run by their own commands). They need the
-      # Postgres service.
-      - name: Test (seam)
-        run: cargo test -q -p tb_sqlx -- --ignored
+      # The whole suite in one invocation: the offline tests plus the
+      # #[ignore]d seam suites (--include-ignored). In the default-feature
+      # build the ignored suites all live in tb_sqlx (the axum dev-login
+      # suites are dev-feature-gated and run by their own commands); they
+      # need the Postgres service. One invocation, one build graph: a
+      # separate `-p tb_sqlx` step would re-resolve features (without
+      # tb_axum's dev-deps) and rebuild the shared crates a second time.
+      - name: Test
+        run: cargo test -q -- --include-ignored
