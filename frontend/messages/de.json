@@ -342,6 +342,8 @@
   "import_commit": "{count} Zeilen importieren",
   "import_mapping": "Feldzuordnung — wähle die CSV-Spalte, die jedes Feld speist",
   "import_skip": "Überspringen",
+  "import_drop_row": "Zeile entfernen: {title}",
+  "import_all_dropped": "Alle Zeilen entfernt — der Import hat nichts mehr zu bestätigen.",
   "import_field_start": "Startzeit",
   "import_field_title": "Titel",
   "import_field_energy": "Energie (kJ)",

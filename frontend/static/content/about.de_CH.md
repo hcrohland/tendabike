@@ -16,4 +16,6 @@ Das chasch du mache:
 
 1. Stopp d'Ufzeichnig i Lift und Shuttles. Dadurch sött dim Anbieter dr Höchegwinn vom Shuttle nüme erfasse.
 2. Lad d'Aktivitätsliste vo dr Garmin-Connect-Website mit dütsche Spracheinstellige ache. Die Datei wo drus entstaht, het dr Höcheverlust drin.
-3. Lad die Datei über Sync → CSV i TendaBike ui.
+3. Importier d'Datei i TendaBike: im Benutzermenü (obne rechts) **Synchronisiere** → **Mit CSV-Datei** wähle
+
+De Import lauft i dim Browser: D'Datei wird direkt bim Uswähle gläse, und e Vorschau zeigt, was sich ändert — jedi Spalte wird em Aktivitätsfeldd zueordnet, jedi Zeile a ihrer Startziit dim Aktivität zuegwiese. Entferne oder überspringe Zeile, wo du nöd ändere wotsch, ordne e falsch zueordneti Zeile em richtige Aktivität zue und bestätig denn de Import: Dr Höcheverlust — und was de Export suscht no het — langet uf ei Schlag uf dine Aktivitäte.

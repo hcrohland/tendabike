@@ -90,10 +90,11 @@ export interface Matchable {
   utc_offset: number;
 }
 
-/// The minute-match rule, duplicated faithfully from the server: an
-/// activity's stored start, expressed in its stored offset and floored to
-/// the minute, is its match key — `"YYYY-MM-DD HH:MM"` on the wall clock
-/// the activity was recorded in.
+/// The minute-match rule: an activity's stored start, expressed in its
+/// stored offset and floored to the minute, is its match key —
+/// `"YYYY-MM-DD HH:MM"` on the wall clock the activity was recorded in.
+/// This is the rule the import matches rows against; the commit carries the
+/// resolved match and the domain applies it without re-deriving it.
 export function localMinute(a: Matchable): string {
   const local = new Date(a.start.getTime() + a.utc_offset * 1000);
   const p = (n: number) => String(n).padStart(2, "0");
@@ -108,7 +109,7 @@ export function localMinute(a: Matchable): string {
 /// The CSV start is a wall-clock string parsed as-is (no offset): floor it
 /// to the minute — the row's match key. A cell that is not a start parses
 /// to `""`, which matches nothing: an unmatched, resolvable row.
-export function csvMinute(raw: string): string {
+function csvMinute(raw: string): string {
   const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(raw.trim());
   return m ? `${m[1]} ${m[2]}` : "";
 }

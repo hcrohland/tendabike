@@ -10,12 +10,13 @@
 
 <script lang="ts">
   import { Fileupload, Select } from "flowbite-svelte";
+  import { CloseOutline } from "flowbite-svelte-icons";
   import Modal from "../Widgets/Modal.svelte";
   import NeutralButton from "../Widgets/NeutralButton.svelte";
   import Chip from "../Widgets/Chip.svelte";
   import { activities, importValues } from "../lib/activity";
   import { stateValues } from "../lib/mapable.svelte";
-  import { fmtNumber, fmtSeconds } from "../lib/utils";
+  import { METRIC_LABEL, fmtMetric } from "../lib/metrics";
   import {
     FIELDS,
     IDENTITY_FIELDS,
@@ -50,6 +51,11 @@
   let sourceOf = $state<Partial<Record<ImportField, string | undefined>>>({});
   /// rowIndex → activity id: the rider's manual picks, always honoured.
   let manualPicks = $state<Record<number, string>>({});
+  /// The row indexes the rider dropped out of the import: a dropped row
+  /// leaves the preview and the commit and releases its claim on its
+  /// activity — unlike a skip, which keeps the row visible with its values
+  /// out of the commit.
+  let dropped = $state<Record<number, boolean>>({});
 
   /// Parse the picked file in-browser — no server round-trip.
   async function onFile() {
@@ -61,6 +67,7 @@
       FIELDS.map((f) => [f, parsed!.headers.find((h) => mapping[h] === f)]),
     );
     manualPicks = {};
+    dropped = {};
   }
 
   /// The header → field mapping `matchRows` expects, inverted from
@@ -74,9 +81,14 @@
     return map;
   });
 
-  let rows = $derived(
+  let matched = $derived(
     parsed ? matchRows(parsed, mapping, stateValues(activities)) : [],
   );
+  /// The rows in the import: the matched rows minus the dropped ones — the
+  /// summary bar counts these, so a dropped row leaves the counts too. The
+  /// de-duplication runs on these, so dropping the first row of a duplicate
+  /// pair lets the second claim the activity.
+  let rows = $derived(matched.filter((x) => !dropped[x.index]));
   /// First-come-first-served de-duplication in one ordered pass.
   let resolved = $derived(resolvePicks(rows, manualPicks));
   let accepted = $derived(rows.filter((r) => resolved.picks[r.index] !== ""));
@@ -98,17 +110,6 @@
     ];
   }
 
-  /// Compact unit labels mirroring ActCard's metric chips, so the preview
-  /// reads exactly like the activity cards.
-  const CHIP_LABEL: Record<ValueField, string> = {
-    climb: "↑m",
-    descend: "↓m",
-    distance: "km",
-    time: "h",
-    duration: "h",
-    energy: "kJ",
-  };
-
   const FIELD_LABEL: Record<ImportField, () => string> = {
     start: m.import_field_start,
     title: m.import_field_title,
@@ -120,20 +121,18 @@
     energy: m.import_field_energy,
   };
 
-  /// The chip value for a field, formatted the way ActCard formats the same
-  /// metric: distance in km (metres ÷ 1000, rounded), time-like fields via
-  /// fmtSeconds, the rest via fmtNumber. A field with no CSV column — or a
-  /// cell that is not a number — shows the raw cell or "-", flagged rather
-  /// than crashing the import.
+  /// The chip value for a field: the cell parsed with the backend's number
+  /// rule and formatted through the shared metric formatter — the one the
+  /// activity cards use. A field with no CSV column — or a cell that is not
+  /// a number — shows the raw cell or "-", flagged rather than crashing the
+  /// import.
   function chipValue(row: ImportRow, f: ValueField): string {
     const src = sourceOf[f];
     if (!src || !parsed) return "-";
     const raw = row.cells[parsed.headers.indexOf(src)] ?? "";
     const n = parseNumber(raw);
     if (n === undefined) return raw || "-";
-    if (f === "distance") return fmtNumber(Math.round(n / 1000));
-    if (f === "time" || f === "duration") return fmtSeconds(n);
-    return fmtNumber(n);
+    return fmtMetric(f, n);
   }
 
   /// The picker items for a row: skip plus the nearest activities, in
@@ -158,6 +157,7 @@
     parsed = undefined;
     sourceOf = {};
     manualPicks = {};
+    dropped = {};
     open = false;
   }
 
@@ -182,7 +182,7 @@
       title={m.import_hint()}
       onchange={onFile}
     />
-  {:else if rows.length === 0}
+  {:else if matched.length === 0}
     {m.import_no_rows()}
   {:else}
     <!-- Horizontal summary bar -->
@@ -253,38 +253,53 @@
     <!-- One card per CSV row: the row's identity (start — title) and its
          match select in the header, the row's values as ActCard-style
          metric chips below. -->
-    <div class="flex flex-col gap-3">
-      {#each rows as row (row.index)}
-        <div class="tb-surface-primary rounded-lg border p-3">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div class="min-w-0 tb-text-heading">
-              <span class="text-sm">{row.start}</span>
-              <span> — </span>
-              <span class="text-sm font-bold wrap-break-word">
-                {row.title}
-              </span>
+    {#if rows.length === 0}
+      <p class="tb-text-muted text-sm">{m.import_all_dropped()}</p>
+    {:else}
+      <div class="flex flex-col gap-3">
+        {#each rows as row (row.index)}
+          <div class="tb-surface-primary rounded-lg border p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="min-w-0 tb-text-heading">
+                <span class="text-sm">{row.start}</span>
+                <span> — </span>
+                <span class="text-sm font-bold wrap-break-word">
+                  {row.title}
+                </span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0 w-64">
+                <Select
+                  size="sm"
+                  placeholder=""
+                  items={pickOptions(row)}
+                  value={resolved.picks[row.index]}
+                  onchange={(e) =>
+                    (manualPicks[row.index] = (
+                      e.currentTarget as HTMLSelectElement
+                    ).value)}
+                />
+                <!-- Drop the row out of the import: it leaves the preview
+                     and the commit, and releases its claim on its activity.
+                     type="button": the modal's form would submit otherwise. -->
+                <button
+                  type="button"
+                  class="text-tb-400 hover:text-red-500 dark:hover:text-red-400 shrink-0"
+                  onclick={() => (dropped[row.index] = true)}
+                  aria-label={m.import_drop_row({ title: row.title })}
+                >
+                  <CloseOutline class="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0 w-64">
-              <Select
-                size="sm"
-                placeholder=""
-                items={pickOptions(row)}
-                value={resolved.picks[row.index]}
-                onchange={(e) =>
-                  (manualPicks[row.index] = (
-                    e.currentTarget as HTMLSelectElement
-                  ).value)}
-              />
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
+              {#each VALUE_FIELDS as f (f)}
+                <Chip value={chipValue(row, f)} label={METRIC_LABEL[f]} />
+              {/each}
             </div>
           </div>
-          <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
-            {#each VALUE_FIELDS as f (f)}
-              <Chip value={chipValue(row, f)} label={CHIP_LABEL[f]} />
-            {/each}
-          </div>
-        </div>
-      {/each}
-    </div>
+        {/each}
+      </div>
+    {/if}
   {/if}
   {#snippet footer()}
     <div class="flex justify-end w-full gap-2">

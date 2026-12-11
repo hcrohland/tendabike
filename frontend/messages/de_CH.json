@@ -342,6 +342,8 @@
   "import_commit": "{count} Zeile importiere",
   "import_mapping": "Feldzueordnung — wähle d'CSV-Spalte, wo jedes Feld speist",
   "import_skip": "Überspringe",
+  "import_drop_row": "Zeile entferne: {title}",
+  "import_all_dropped": "Alli Zeile wore entfernt — de Import het nüt meh z'importe.",
   "import_field_start": "Startziit",
   "import_field_title": "Titel",
   "import_field_energy": "Energie (kJ)",

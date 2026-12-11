@@ -16,4 +16,6 @@ This is what you can do:
 
 1. Stop recording in lifts and shuttles. By that your provider should not track the elevation gain for the shuttle
 2. Download the list of activities from the Garmin Connect website with German language settings. The resulting file will include the elevation loss
-3. Upload this file to TendaBike via Sync → CSV
+3. Import the file in TendaBike: open the user menu (top right), then **Sync** → **With CSV File**
+
+The import runs in your browser: the file is parsed as soon as you pick it, and a preview shows what will change — every column mapped onto an activity field, every row matched to a ride by its start time. Drop or skip the rows you do not want to touch, re-point a row that matched the wrong ride, and commit: the elevation loss — and whatever else the export carries — lands on your rides in one go.
