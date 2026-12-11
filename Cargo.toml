@@ -56,5 +56,5 @@ oauth2 = "5.0.0"
 # Shared across multiple crates; minimal common feature set lives here,
 # each crate adds its own extras on top via `features = [...]`.
 http = "1"
-sqlx = { version = "0.8", features = ["postgres"] }
+sqlx = { version = "0.9", features = ["postgres"] }
 dotenvy = "0.15"

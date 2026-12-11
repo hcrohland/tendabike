@@ -308,10 +308,10 @@ pub async fn reset_sequences(
 /// Truncate every table in the schema to the empty state (the caller
 /// commits or rolls back the transaction). `RESTART IDENTITY` returns the
 /// identity sequences to their start values. The migration record table
-/// (sqlx 0.8 names it `_sqlx_migrations`) must not be truncated: it would
-/// make the next `DbPool::new` re-apply migrations that already ran, and a
-/// non-idempotent statement (the `CREATE TRIGGER` without a `DROP` first)
-/// would fail the pool build.
+/// (sqlx names it `_sqlx_migrations` by default) must not be truncated: it
+/// would make the next `DbPool::new` re-apply migrations that already ran,
+/// and a non-idempotent statement (the `CREATE TRIGGER` without a `DROP`
+/// first) would fail the pool build.
 pub async fn truncate_all(tx: &mut SqlxConn<'_>) -> tb_domain::TbResult<()> {
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT table_name FROM information_schema.tables \
@@ -320,10 +320,17 @@ pub async fn truncate_all(tx: &mut SqlxConn<'_>) -> tb_domain::TbResult<()> {
     .fetch_all(&mut ***tx)
     .await
     .map_err(db_err)?;
-    sqlx::query(&format!("TRUNCATE {} RESTART IDENTITY", tables.join(", ")))
-        .execute(&mut ***tx)
-        .await
-        .map_err(db_err)?;
+    // The table names come from `information_schema` — this app's own
+    // migrations — never from user input, so the interpolated SQL carries
+    // nothing untrusted (sqlx 0.9 requires an explicit audit via
+    // `AssertSqlSafe` for dynamic strings).
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "TRUNCATE {} RESTART IDENTITY",
+        tables.join(", ")
+    )))
+    .execute(&mut ***tx)
+    .await
+    .map_err(db_err)?;
     Ok(())
 }
 

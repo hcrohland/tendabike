@@ -6,62 +6,134 @@
       {
         "ordinal": 0,
         "name": "id",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "id"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "owner",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "owner"
+          }
+        }
       },
       {
         "ordinal": 2,
         "name": "what",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "what"
+          }
+        }
       },
       {
         "ordinal": 3,
         "name": "name",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "name"
+          }
+        }
       },
       {
         "ordinal": 4,
         "name": "vendor",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "vendor"
+          }
+        }
       },
       {
         "ordinal": 5,
         "name": "model",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "model"
+          }
+        }
       },
       {
         "ordinal": 6,
         "name": "purchase",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "purchase"
+          }
+        }
       },
       {
         "ordinal": 7,
         "name": "last_used",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "last_used"
+          }
+        }
       },
       {
         "ordinal": 8,
         "name": "disposed_at",
-        "type_info": "Timestamptz"
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "disposed_at"
+          }
+        }
       },
       {
         "ordinal": 9,
         "name": "usage",
-        "type_info": "Uuid"
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "usage"
+          }
+        }
       },
       {
         "ordinal": 10,
         "name": "source",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "source"
+          }
+        }
       },
       {
         "ordinal": 11,
         "name": "shop",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "parts",
+            "name": "shop"
+          }
+        }
       }
     ],
     "parameters": {

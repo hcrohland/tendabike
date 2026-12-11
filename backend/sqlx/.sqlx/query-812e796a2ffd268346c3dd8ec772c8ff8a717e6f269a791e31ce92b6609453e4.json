@@ -6,42 +6,90 @@
       {
         "ordinal": 0,
         "name": "id",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "id"
+          }
+        }
       },
       {
         "ordinal": 1,
         "name": "object_type!",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "object_type"
+          }
+        }
       },
       {
         "ordinal": 2,
         "name": "object_id",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "object_id"
+          }
+        }
       },
       {
         "ordinal": 3,
         "name": "aspect_type!",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "aspect_type"
+          }
+        }
       },
       {
         "ordinal": 4,
         "name": "updates!",
-        "type_info": "Text"
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "updates"
+          }
+        }
       },
       {
         "ordinal": 5,
         "name": "owner_id",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "owner_id"
+          }
+        }
       },
       {
         "ordinal": 6,
         "name": "subscription_id",
-        "type_info": "Int4"
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "subscription_id"
+          }
+        }
       },
       {
         "ordinal": 7,
         "name": "event_time",
-        "type_info": "Int8"
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "strava_events",
+            "name": "event_time"
+          }
+        }
       }
     ],
     "parameters": {
