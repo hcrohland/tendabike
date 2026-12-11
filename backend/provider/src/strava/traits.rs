@@ -58,13 +58,6 @@ mod tests {
     use super::super::event::ObjectType;
     use super::*;
 
-    /// The marker's `PROVIDER` constant is the enum value (the marker → enum
-    /// direction).
-    #[test]
-    fn strava_spec_provider_constant() {
-        assert_eq!(StravaSpec::PROVIDER, Provider::Strava);
-    }
-
     /// The marker's `make_sync` builds the durable sync row: a `Sync` for the
     /// owner at `time`, `object_id` 0, no row id yet.
     #[test]

@@ -47,9 +47,21 @@ async fn accept_queues_event_and_returns_tbid() {
     store
         .expect_user_get_by_provider_id()
         .returning(|_id| Ok(Some(icu_user(UserId::from(1), "a1", true))));
-    store.expect_event_create().returning(|_e| Ok(()));
+    // The queued row is captured so the test proves it was queued (an
+    // unpinned `expect_*` is satisfied by zero calls).
+    let created: std::sync::Arc<std::sync::Mutex<Vec<IcuEvent>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let created_rec = created.clone();
+    store.expect_event_create().times(1).returning(move |ev| {
+        created_rec.lock().unwrap().push(ev);
+        Ok(())
+    });
     let tbid = e.accept(&mut store).await.unwrap();
     assert_eq!(tbid, UserId::from(1));
+    let created = created.lock().unwrap();
+    assert_eq!(created.len(), 1, "the event is queued");
+    assert_eq!(created[0].icu_athlete_id, crate::icu::IcuId::from("a1"));
+    assert_eq!(created[0].activity_id, "10");
 }
 
 #[tokio::test]
@@ -141,11 +153,26 @@ async fn process_401_disables_user() {
         .returning(|_id| Ok(icu_user(UserId::from(1), "a1", true)));
     queue_event(&mut store, event(1, "10"));
     // The 401 disables the user: the store's single `user_disable` op drops the
-    // queued events and clears the token.
-    store.expect_user_disable().returning(|_owner| Ok(()));
+    // queued events and clears the token. The disable is recorded so the test
+    // proves it ran (an unpinned `expect_*` is satisfied by zero calls).
+    let disabled: std::sync::Arc<std::sync::Mutex<Vec<crate::icu::IcuId>>> =
+        std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let disabled_rec = disabled.clone();
+    store
+        .expect_user_disable()
+        .times(1)
+        .returning(move |owner| {
+            disabled_rec.lock().unwrap().push(owner);
+            Ok(())
+        });
     queue_error("/activity/10", Error::NotAuth("revoked".to_string()));
     let summary = process(UserId::from(1), &facade, &mut store).await.unwrap();
     assert!(summary.is_empty());
+    assert_eq!(
+        disabled.lock().unwrap().as_slice(),
+        [crate::icu::IcuId::from("a1")],
+        "the user is disabled"
+    );
 }
 
 #[tokio::test]

@@ -30,19 +30,6 @@ impl StravaId {
         store.user_get_by_provider_id(self).await
     }
 
-    /// update the refresh token for the user
-    ///
-    /// sets a five minute buffer for the access token
-    /// returns the updated user
-    #[cfg(test)]
-    pub(crate) async fn update_token(
-        self,
-        refresh: Option<String>,
-        store: &mut impl Store<StravaSpec>,
-    ) -> TbResult<StravaUser> {
-        store.user_update_token(self, refresh).await
-    }
-
     /// disable a user
     pub async fn disable(self, store: &mut impl Store<StravaSpec>) -> TbResult<()> {
         info!("disabling user {self}");

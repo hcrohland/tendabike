@@ -391,9 +391,9 @@ async fn insert_sync_enqueues_the_strava_sync_event() {
     );
 }
 
-/// The Strava marker rejects a future sync time (the guard — both providers,
-/// both doors): the owner lookup runs first, then the `BadRequest`; nothing
-/// is queued.
+/// The Strava marker rejects a future sync time: the guard is the kit's
+/// (every marker inherits it identically, so one marker pins it) — the owner
+/// lookup runs first, then the `BadRequest`; nothing is queued.
 #[cfg(feature = "strava")]
 #[tokio::test]
 async fn insert_sync_rejects_a_future_time_strava() {
@@ -450,24 +450,4 @@ async fn insert_sync_enqueues_the_icu_sync_event() {
         "the direction: the time is the `oldest` bound"
     );
     assert_eq!(events[0].event_time, 0, "the newest sentinel is 0");
-}
-
-/// The icu marker rejects a future sync time too — the guard is the kit's,
-/// so every marker inherits it identically: the owner lookup runs first,
-/// then the `BadRequest`; nothing is queued.
-#[cfg(feature = "icu")]
-#[tokio::test]
-async fn insert_sync_rejects_a_future_time_icu() {
-    use crate::icu::IcuSpec;
-    use crate::icu::test_support::icu_user;
-
-    let mut store = MockStore::<IcuSpec>::new();
-    store
-        .expect_user_get_by_tbid()
-        .times(1)
-        .returning(|_| Ok(icu_user(UserId::from(1), "a1", true)));
-    store.expect_event_create().times(0);
-
-    let res = insert_sync::<IcuSpec, _>(UserId::from(1), FUTURE_TIME, &mut store).await;
-    assert!(matches!(res, Err(Error::BadRequest(_))));
 }

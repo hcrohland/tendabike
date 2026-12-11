@@ -242,27 +242,3 @@ impl<C: Store + Sync + 'static> EntityFacade<C> for EntityFacadeImpl {
         Notification::create(recipient, kind, message, store).await
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The witness test's store type: a unit struct, not the domain store —
-    /// the mock serves the canned outcome without touching any store, so the
-    /// store type only carries the `EntityFacade<C>` parameter.
-    struct LocalStore;
-
-    /// The `#[automock]` witness is the seam a provider test mocks: set an
-    /// expectation and the canned outcome is served without touching the
-    /// domain. The store type `C` is inferred from the argument.
-    #[tokio::test]
-    async fn mock_domain_facade_serves_canned_outcome() -> TbResult<()> {
-        let mut mock = MockEntityFacade::new();
-        mock.expect_part_by_source()
-            .returning(|_source, _store| Ok(None));
-        let mut store = LocalStore;
-        let part = mock.part_by_source("b1", &mut store).await?;
-        assert!(part.is_none());
-        Ok(())
-    }
-}

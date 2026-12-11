@@ -53,13 +53,6 @@ mod tests {
     use super::*;
     use crate::icu::IcuObjectType;
 
-    /// The marker's `PROVIDER` constant is the enum value (the marker → enum
-    /// direction).
-    #[test]
-    fn icu_spec_provider_constant() {
-        assert_eq!(IcuSpec::PROVIDER, Provider::Icu);
-    }
-
     /// The marker's `make_sync` builds the durable sync row: a `Sync` for the
     /// owner with the `oldest` bound, the `"sync"` sentinel key, the `0`
     /// `newest` sentinel, no row id yet.

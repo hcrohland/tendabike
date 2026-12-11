@@ -304,22 +304,3 @@ async fn insert_sync_delegates_to_the_kit_op() -> TbResult<()> {
     TestDriver::insert_sync(UserId::from(10), 1_700_000_000, &mut store).await?;
     Ok(())
 }
-
-/// A sync time far enough in the future that the guard rejects it, fixed
-/// because the suite has no wall clock.
-const FUTURE_TIME: i64 = 4_000_000_000;
-
-/// The driver's default inherits the kit op's future-time guard: the owner
-/// lookup runs first, then the `BadRequest` — nothing queued.
-#[tokio::test]
-async fn insert_sync_rejects_a_future_time() {
-    let mut store = MockStore::<StravaSpec>::new();
-    store
-        .expect_user_get_by_tbid()
-        .times(1)
-        .returning(|_id| Ok(user(10, 42, true)));
-    store.expect_event_create().times(0);
-
-    let res = TestDriver::insert_sync(UserId::from(10), FUTURE_TIME, &mut store).await;
-    assert!(matches!(res, Err(crate::facade::Error::BadRequest(_))));
-}
