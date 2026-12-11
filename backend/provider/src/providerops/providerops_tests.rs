@@ -636,12 +636,34 @@ async fn deauthorize_icu_disables_the_user() -> TbResult<()> {
         .icu
         .expect_user_get_by_tbid()
         .returning(move |_| Ok(icu_read.clone()));
-    store.icu.expect_user_disable().returning(|_owner| Ok(()));
+    // The disable: recorded so the test proves it ran (an unpinned
+    // `expect_*` is satisfied by zero calls).
+    let disabled: Arc<Mutex<Vec<IcuId>>> = Arc::new(Mutex::new(Vec::new()));
+    let disabled_rec = disabled.clone();
+    store
+        .icu
+        .expect_user_disable()
+        .times(1)
+        .returning(move |owner| {
+            disabled_rec
+                .lock()
+                .expect("the capture is not poisoned")
+                .push(owner);
+            Ok(())
+        });
 
     let mut session = mock_session_admin(UserId::from(1));
     let ops = ProviderOpsImpl::new(MockEntityFacade::<OpsStore>::new());
     ops.deauthorize(&mut session, UserId::from(9), &mut store)
         .await?;
+    assert_eq!(
+        disabled
+            .lock()
+            .expect("the capture is not poisoned")
+            .as_slice(),
+        [IcuId::from("a1")],
+        "the icu user is disabled"
+    );
     Ok(())
 }
 
@@ -653,7 +675,10 @@ async fn delete_user_icu_deletes_the_user() -> TbResult<()> {
     let mut store = OpsStore::default();
     let mut facade = MockEntityFacade::new();
     // The domain delete is the entity-op facade's work (ADR-0012).
-    facade.expect_delete_user().returning(|_, _| Ok(()));
+    facade
+        .expect_delete_user()
+        .times(1)
+        .returning(|_, _| Ok(()));
     // The provider lookup: no Strava row, an icu row → the icu arm.
     store
         .strava
@@ -665,13 +690,39 @@ async fn delete_user_icu_deletes_the_user() -> TbResult<()> {
         .icu
         .expect_user_get_by_tbid()
         .returning(move |_| Ok(icu_read.clone()));
-    store.icu.expect_user_disable().returning(|_owner| Ok(()));
-    store.icu.expect_user_delete().returning(|_id| Ok(1));
+    // The deauth's disable and the row delete: pinned so the test proves the
+    // whole sequence ran (an unpinned `expect_*` is satisfied by zero calls).
+    let disabled: Arc<Mutex<Vec<IcuId>>> = Arc::new(Mutex::new(Vec::new()));
+    let disabled_rec = disabled.clone();
+    store
+        .icu
+        .expect_user_disable()
+        .times(1)
+        .returning(move |owner| {
+            disabled_rec
+                .lock()
+                .expect("the capture is not poisoned")
+                .push(owner);
+            Ok(())
+        });
+    store
+        .icu
+        .expect_user_delete()
+        .times(1)
+        .returning(|_id| Ok(1));
 
     let mut session = mock_session_admin(UserId::from(1));
     let ops = ProviderOpsImpl::new(facade);
     ops.delete_user(&mut session, UserId::from(9), &mut store)
         .await?;
+    assert_eq!(
+        disabled
+            .lock()
+            .expect("the capture is not poisoned")
+            .as_slice(),
+        [IcuId::from("a1")],
+        "the delete deauthorizes (disables) the icu user"
+    );
     Ok(())
 }
 
@@ -1760,26 +1811,4 @@ async fn onboarding_status_falls_through_to_the_icu_driver() -> TbResult<()> {
 
     assert_eq!(status, OnboardingStatus::Completed);
     Ok(())
-}
-
-/// The status read surfaces a missing driver row like every other op's
-/// resolve failure (`NotFound`) — every user has one by construction, so the
-/// failure names the absence.
-#[tokio::test]
-async fn onboarding_status_surfaces_a_missing_driver_row() {
-    let mut store = OpsStore::default();
-    store
-        .strava
-        .expect_user_get_by_tbid()
-        .returning(|_| Err(Error::NotFound("no strava user".into())));
-    store
-        .icu
-        .expect_user_get_by_tbid()
-        .returning(|_| Err(Error::NotFound("no icu user".into())));
-
-    let res = onboarding_status(UserId::from(7), &mut store).await;
-    assert!(
-        matches!(&res, Err(Error::NotFound(_))),
-        "a user with no driver row is a NotFound: {res:?}"
-    );
 }

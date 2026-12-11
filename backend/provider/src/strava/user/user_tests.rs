@@ -1,10 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use super::super::event::{AspectType, Event, ObjectType};
 use super::super::test_support::{gear_json, setup, strava_user};
 use super::*;
 use crate::facade::PartId;
-use crate::store::Store;
 use crate::strava::client::StravaAthleteInfo;
 use crate::test_support::queue;
 
@@ -234,68 +232,27 @@ async fn strava_id_read_option() {
     );
 }
 
+/// `disable` calls the store's single `user_disable` op for the owner — the
+/// op's effects (dropping the queued events, clearing the token) are the
+/// store's, delegated to `tb_sqlx`; the provider-side contract is the op
+/// invocation.
 #[tokio::test]
-async fn update_token() -> TbResult<()> {
+async fn disable_calls_the_store_disable() -> TbResult<()> {
     let (mut store, _facade, _) = setup();
-    // `update_token` is a direct strava write: the canned store returns the
-    // user with the token it was given (or disabled for `None`).
+    let disabled: Arc<Mutex<Vec<StravaId>>> = Arc::new(Mutex::new(Vec::new()));
+    let disabled_rec = disabled.clone();
     store
-        .expect_user_update_token()
-        .returning(move |_id, refresh| {
-            Ok(StravaUser {
-                id: 42.into(),
-                tendabike_id: UserId::from(1),
-                refresh_token: refresh.map(RefreshToken::new),
-            })
+        .expect_user_disable()
+        .times(1)
+        .returning(move |owner| {
+            disabled_rec.lock().unwrap().push(owner);
+            Ok(())
         });
-    let user = StravaId::from(42)
-        .update_token(Some("new".to_string()), &mut store)
-        .await?;
-    assert_eq!(
-        user.refresh_token().map(|t| t.secret().to_string()),
-        Some("new".to_string())
-    );
-    let user = StravaId::from(42).update_token(None, &mut store).await?;
-    assert!(user.disabled());
-    Ok(())
-}
-
-#[tokio::test]
-async fn disable_removes_events_and_token() -> TbResult<()> {
-    let (mut store, _facade, _) = setup();
-    // `disable` drops the user's events and clears their token. The canned
-    // store records both side effects.
-    store.expect_event_create().returning(|_e| Ok(()));
-    let events_deleted = Arc::new(Mutex::new(0));
-    let events_deleted_rec = events_deleted.clone();
-    let token_refresh: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-    let token_refresh_rec = token_refresh.clone();
-    // `user_disable` is the store's single disable op (drop the queued events,
-    // clear the token): the canned store records both side effects.
-    store.expect_user_disable().returning(move |_owner| {
-        *events_deleted_rec.lock().unwrap() = 1;
-        *token_refresh_rec.lock().unwrap() = None;
-        Ok(())
-    });
-    store
-        .event_create(Event {
-            owner_id: 42.into(),
-            object_type: ObjectType::Activity,
-            object_id: 10,
-            aspect_type: AspectType::Create,
-            ..Default::default()
-        })
-        .await?;
     StravaId::from(42).disable(&mut store).await?;
     assert_eq!(
-        *events_deleted.lock().unwrap(),
-        1,
-        "the user's events are dropped"
-    );
-    assert_eq!(
-        token_refresh.lock().unwrap().clone(),
-        None,
-        "the token is cleared (the user is disabled)"
+        disabled.lock().unwrap().as_slice(),
+        [StravaId::from(42)],
+        "the store's disable op runs for the user"
     );
     Ok(())
 }

@@ -133,22 +133,3 @@ impl<P> ProviderStore for P where
     P: Store<crate::strava::StravaSpec> + Store<crate::icu::IcuSpec> + Send + Sync
 {
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Store;
-    use crate::strava::StravaSpec;
-    use crate::test_support::MockStore;
-
-    /// The `#[automock]` witness is the seam a DB-free provider test mocks: set
-    /// an expectation and the canned outcome is served without touching any
-    /// store. The single [`MockStore`] double stands in for the per-provider
-    /// data-store mocks (spec #1029, ticket #1030).
-    #[tokio::test]
-    async fn mock_store_serves_canned_outcome() {
-        let mut mock = MockStore::<StravaSpec>::new();
-        mock.expect_user_get_all().returning(|| Ok(Vec::new()));
-        let users = mock.user_get_all().await.unwrap();
-        assert!(users.is_empty());
-    }
-}

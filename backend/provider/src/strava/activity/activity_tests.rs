@@ -161,11 +161,17 @@ async fn upsert_activity_stores_new() -> TbResult<()> {
 async fn upsert_activity_updates_existing() -> TbResult<()> {
     let (mut store, mut facade, _) = setup();
     queue("/activities/10", &activity_json(10, "Ride", None));
-    // The facade's upsert returns a summary with the activity (both calls).
+    // The facade's upsert returns a summary with the activity (both calls) and
+    // records each upserted activity's distance — the second fetch's changed
+    // distance proves the second call carries the update, not a re-import of
+    // the first row.
+    let distances: Arc<Mutex<Vec<Option<i32>>>> = Arc::new(Mutex::new(Vec::new()));
+    let distances_rec = distances.clone();
     facade
         .expect_upsert_activity()
         .times(2)
         .returning(move |act, _user, _store| {
+            distances_rec.lock().unwrap().push(act.distance);
             let mut summary = Summary::default();
             summary.activities.upsert(act);
             Ok(summary)
@@ -177,6 +183,11 @@ async fn upsert_activity_updates_existing() -> TbResult<()> {
     assert!(
         summary.activities.get(&strava_id(10)).is_some(),
         "the updated activity is in the summary"
+    );
+    assert_eq!(
+        distances.lock().unwrap().as_slice(),
+        [Some(25000), Some(30000)],
+        "the second upsert carries the updated distance"
     );
     Ok(())
 }

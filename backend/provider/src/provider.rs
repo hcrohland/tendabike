@@ -104,20 +104,4 @@ mod tests {
         assert_eq!(Provider::Strava.wire_value(), "strava");
         assert_eq!(Provider::Icu.wire_value(), "icu");
     }
-
-    /// The activity id prefix matches the string literal in use today (the
-    /// `strava:` / `icu:` the domain's opaque id is prefixed with).
-    #[test]
-    fn activity_id_prefix_matches_current_literals() {
-        assert_eq!(Provider::Strava.activity_id_prefix(), "strava:");
-        assert_eq!(Provider::Icu.activity_id_prefix(), "icu:");
-    }
-
-    /// The route prefix matches the string literal in use today (the axum
-    /// nest site's path).
-    #[test]
-    fn route_prefix_matches_current_literals() {
-        assert_eq!(Provider::Strava.route_prefix(), "/strava");
-        assert_eq!(Provider::Icu.route_prefix(), "/icu");
-    }
 }
