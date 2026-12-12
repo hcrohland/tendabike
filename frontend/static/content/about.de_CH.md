@@ -18,4 +18,4 @@ Das chasch du mache:
 2. Lad d'Aktivitätsliste vo dr Garmin-Connect-Website mit dütsche Spracheinstellige ache. Die Datei wo drus entstaht, het dr Höcheverlust drin.
 3. Importier d'Datei i TendaBike: im Benutzermenü (obne rechts) **Synchronisiere** → **Mit CSV-Datei** wähle
 
-De Import lauft i dim Browser: D'Datei wird direkt bim Uswähle gläse, und e Vorschau zeigt, was sich ändert — jedi Spalte wird em Aktivitätsfeldd zueordnet, jedi Zeile a ihrer Startziit dim Aktivität zuegwiese. Entferne oder überspringe Zeile, wo du nöd ändere wotsch, ordne e falsch zueordneti Zeile em richtige Aktivität zue und bestätig denn de Import: Dr Höcheverlust — und was de Export suscht no het — langet uf ei Schlag uf dine Aktivitäte.
+De Import lauft i dim Browser: D'Datei wird direkt bim Uswähle gläse, und e Vorschau zeigt, was sich ändert — jedi Spalte wird em Aktivitätsfeldd zueordnet, jedi Zeile a ihrer Startziit dim Aktivität zuegwiese. Überspringe Zeile, wo du nöd ändere wotsch, ordne e falsch zueordneti Zeile em richtige Aktivität zue und bestätig denn de Import: Dr Höcheverlust — und was de Export suscht no het — langet uf ei Schlag uf dine Aktivitäte.
