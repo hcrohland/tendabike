@@ -11,7 +11,6 @@
 //! truth.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 
 use super::*;
 use crate::test_support::{
@@ -202,19 +201,12 @@ async fn part_change_dispatches() -> TbResult<()> {
 async fn part_delete_reports_tombstone() -> TbResult<()> {
     let id = PartId::from(13);
     let mut store = MockStore::new();
-    // The counter stages the op's single read of the part (the ownership
-    // check): a second read would get a not-found and fail the op.
-    let counter = Arc::new(Mutex::new(0));
-    let counter_calls = counter.clone();
-    store.expect_partid_get_part().returning(move |_| {
-        let n = *counter_calls.lock().unwrap();
-        *counter_calls.lock().unwrap() += 1;
-        if n == 0 {
-            Ok(part_row(id, test_user()))
-        } else {
-            Err(Error::NotFound("part".into()))
-        }
-    });
+    // The op's single read of the part (the ownership check), pinned: a
+    // second read would find no available expectation and fail the op.
+    store
+        .expect_partid_get_part()
+        .times(1)
+        .returning(move |_| Ok(part_row(id, test_user())));
     store
         .expect_attachments_all_by_part()
         .returning(|_| Ok(vec![]));
@@ -294,20 +286,13 @@ async fn activity_update_dispatches_the_whole_vec() -> TbResult<()> {
 async fn activity_delete_reports_tombstone() -> TbResult<()> {
     let id = ActivityId::from("3");
     let mut store = MockStore::new();
-    // The counter stages the delete's single read of the activity: a second
-    // read would get None and fail the op.
-    let counter = Arc::new(Mutex::new(0));
-    let counter_calls = counter.clone();
+    // The delete's single read of the activity, pinned: a second read would
+    // find no available expectation and fail the op.
     let closure_id = id.clone();
-    store.expect_activity_read_by_id().returning(move |_| {
-        let n = *counter_calls.lock().unwrap();
-        *counter_calls.lock().unwrap() += 1;
-        if n == 0 {
-            Ok(Some(activity_row(closure_id.clone(), "Ride")))
-        } else {
-            Ok(None)
-        }
-    });
+    store
+        .expect_activity_read_by_id()
+        .times(1)
+        .returning(move |_| Ok(Some(activity_row(closure_id.clone(), "Ride"))));
     store
         .expect_activity_delete()
         .times(1)
@@ -355,20 +340,13 @@ async fn partnote_create_text_and_delete_dispatch() -> TbResult<()> {
     store
         .expect_partnote_create_text()
         .returning(move |_, _, _| Ok(note_created.clone()));
-    // The counter stages the delete's access-check read of the note: a second
-    // read would get a not-found and fail the op.
-    let counter = Arc::new(Mutex::new(0));
-    let counter_calls = counter.clone();
+    // The delete's access-check read of the note, pinned: a second read would
+    // find no available expectation and fail the op.
     let note_get = note.clone();
-    store.expect_partnote_get().returning(move |_| {
-        let n = *counter_calls.lock().unwrap();
-        *counter_calls.lock().unwrap() += 1;
-        if n == 0 {
-            Ok(note_get.clone())
-        } else {
-            Err(Error::NotFound("note".into()))
-        }
-    });
+    store
+        .expect_partnote_get()
+        .times(1)
+        .returning(move |_| Ok(note_get.clone()));
     let note_id = note.id;
     store
         .expect_partnote_delete()

@@ -1082,7 +1082,7 @@ async fn assembly_get_by_types_gear_position_and_time() -> tb_domain::TbResult<(
 /// same pair hits the primary key and maps to `Error::DatabaseFailure`, no
 /// matter how the rest of the row differs. The cut + create sequence that
 /// must not produce such a duplicate — the move algorithm — is owned by the
-/// domain pin (`attach_assembly_moves_onto_occupied_slot` in `tb_domain`).
+/// domain (`tb_domain`).
 #[tokio::test]
 #[ignore]
 async fn attachment_create_rejects_duplicate_part_and_attached() -> tb_domain::TbResult<()> {

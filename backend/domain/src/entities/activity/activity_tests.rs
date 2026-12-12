@@ -530,6 +530,7 @@ async fn set_default_part_no_matching_activity_returns_empty_summary() -> TbResu
     let mut store = MockStore::new();
     store
         .expect_partid_get_part()
+        .times(1)
         .returning(move |_| Ok(part_row(bike, test_user(), BIKE, usage_id(1))));
     // No activity matches the bike's act_types, or none is left null-gear.
     store

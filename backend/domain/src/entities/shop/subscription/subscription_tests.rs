@@ -605,8 +605,8 @@ async fn subscription_reject_non_owner_forbidden() -> TbResult<()> {
 // === cancel ===
 
 /// Only the subscriber can cancel: the shop owner is forbidden, the
-/// subscriber cancels, and the (deleted) subscription is no longer readable.
-/// Side effect: a `sub_cancelled` (persistent) notification to the shop owner.
+/// subscriber cancels. Side effect: a `sub_cancelled` (persistent)
+/// notification to the shop owner.
 #[tokio::test]
 async fn subscription_cancel_subscriber_only() -> TbResult<()> {
     let shop = ShopId::from(1);
@@ -630,20 +630,14 @@ async fn subscription_cancel_subscriber_only() -> TbResult<()> {
     );
 
     let mut store = MockStore::new();
-    // cancel(owner) reads the sub then denies; cancel(subscriber) reads it
-    // again then deletes it. The same `subscription_get` is called twice,
-    // so a stateful counter drives the canned responses in call order.
+    // Both cancel attempts read the subscription once (the owner's read is
+    // denied, the subscriber's leads to the delete): one stateless
+    // expectation serves both, pinned `.times(2)`.
     let sub_owned = sub.clone();
-    let counter = std::sync::Arc::new(std::sync::Mutex::new(0));
-    let counter_calls = counter.clone();
-    store.expect_subscription_get().returning(move |_| {
-        let n = *counter_calls.lock().unwrap();
-        *counter_calls.lock().unwrap() += 1;
-        match n {
-            0 | 1 => Ok(sub_owned.clone()),
-            _ => Err(Error::NotFound("subscription".into())),
-        }
-    });
+    store
+        .expect_subscription_get()
+        .times(2)
+        .returning(move |_| Ok(sub_owned.clone()));
     store.expect_part_get_for_shop().returning(|_| Ok(vec![]));
     store.expect_subscription_delete().returning(|_| Ok(()));
     store

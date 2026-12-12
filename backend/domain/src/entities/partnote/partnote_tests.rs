@@ -11,8 +11,6 @@
 //! source of truth; the read-after-write persistence pass-throughs are
 //! covered there too, so they are dropped here.
 
-use std::sync::{Arc, Mutex};
-
 use super::*;
 use crate::test_support::fixtures::sample_purchase_date;
 use crate::test_support::{MockStore, mock_session, mock_session_with_shop};
@@ -525,19 +523,12 @@ async fn shop_owner_can_access_partnotes() -> TbResult<()> {
         .returning(move |_, name, _| {
             Ok(note_row(PartNoteId::from(1), part, name, None, None, None))
         });
-    // list: one note after the create.
-    let notes_counter = Arc::new(Mutex::new(0));
-    let nc = notes_counter.clone();
+    // list: one note after the create — the single list read, pinned.
     let note_for_list = note.clone();
-    store.expect_partnote_all_by_part().returning(move |_| {
-        let n = *nc.lock().unwrap();
-        *nc.lock().unwrap() += 1;
-        if n == 0 {
-            Ok(vec![note_for_list.clone()])
-        } else {
-            Ok(vec![])
-        }
-    });
+    store
+        .expect_partnote_all_by_part()
+        .times(1)
+        .returning(move |_| Ok(vec![note_for_list.clone()]));
     // update and delete both read the note first (note()).
     let note_for_read = note.clone();
     store

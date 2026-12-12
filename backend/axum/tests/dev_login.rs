@@ -8,7 +8,7 @@
 //! `populate` function the `db-populate` bin wraps).
 //!
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
-//! disposable Postgres), so it is `#[ignore]`d (run with `-- --include-ignored`).
+//! disposable Postgres), so it is `#[ignore]`d (run with `-- --ignored`).
 //! It runs in its own process so it can initialize the provider crate with no
 //! enabled providers (the offline state) — the `lib_tests` contract suite
 //! initializes it with providers enabled and is a separate process.
