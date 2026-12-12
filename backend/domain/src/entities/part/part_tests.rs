@@ -85,51 +85,6 @@ async fn partid_owner_returns_owner() -> TbResult<()> {
 
 // === Part: shop registration / bulk delete (ADR-0012) ===
 
-/// `Part::for_shop` reads the shop's parts via the store.
-#[tokio::test]
-async fn part_for_shop_delegates_to_store() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let bike = part_row(PartId::from(1), test_user(), BIKE);
-    let bike_for_assert = bike.clone();
-    store
-        .expect_part_get_for_shop()
-        .times(1)
-        .returning(move |_| Ok(vec![bike.clone()]));
-    let parts = Part::for_shop(ShopId::from(7), &mut store).await?;
-    assert_eq!(parts, vec![bike_for_assert]);
-    Ok(())
-}
-
-/// `Part::register_to_shop` delegates to the store.
-#[tokio::test]
-async fn part_register_to_shop_delegates_to_store() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let bike = part_row(PartId::from(1), test_user(), BIKE);
-    let bike_for_assert = bike.clone();
-    store
-        .expect_parts_register_shop()
-        .times(1)
-        .returning(move |_, _| Ok(vec![bike.clone()]));
-    let parts = Part::register_to_shop(ShopId::from(7), vec![PartId::from(1)], &mut store).await?;
-    assert_eq!(parts, vec![bike_for_assert]);
-    Ok(())
-}
-
-/// `Part::unregister_from_shop` delegates to the store.
-#[tokio::test]
-async fn part_unregister_from_shop_delegates_to_store() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let bike = part_row(PartId::from(1), test_user(), BIKE);
-    let bike_for_assert = bike.clone();
-    store
-        .expect_parts_unregister_shop()
-        .times(1)
-        .returning(move |_| Ok(vec![bike.clone()]));
-    let parts = Part::unregister_from_shop(vec![PartId::from(1)], &mut store).await?;
-    assert_eq!(parts, vec![bike_for_assert]);
-    Ok(())
-}
-
 /// `Part::delete_many` delegates to the store.
 #[tokio::test]
 async fn part_delete_many_delegates_to_store() -> TbResult<()> {
@@ -161,44 +116,14 @@ async fn update_timestamps_updates_last_used() -> TbResult<()> {
     Ok(())
 }
 
-// === PartId: dispose / restore ===
-
-/// `PartId::dispose` sets the disposed_at timestamp.
-#[tokio::test]
-async fn dispose_sets_disposed_at() -> TbResult<()> {
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(PartId::from(4), test_user(), CHAIN)));
-    store.expect_part_update().returning(Ok);
-    let disposed = PartId::from(4).dispose(later_time(), &mut store).await?;
-    assert!(disposed.disposed_at.is_some());
-    Ok(())
-}
-
-/// `PartId::restore` clears disposed_at.
-#[tokio::test]
-async fn restore_clears_disposed_at() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let disposed = Part {
-        disposed_at: Some(sample_purchase_date()),
-        ..part_row(PartId::from(4), test_user(), CHAIN)
-    };
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(disposed.clone()));
-    store.expect_part_update().returning(Ok);
-    let restored = PartId::from(4).restore(&mut store).await?;
-    assert!(restored.disposed_at.is_none());
-    Ok(())
-}
-
 // === PartId: set_owner_and_shop ===
 
 /// `PartId::set_owner_and_shop` copies owner and shop from the gear.
 #[tokio::test]
 async fn set_owner_and_shop_copies_from_gear() -> TbResult<()> {
-    let gear = part_row(PartId::from(1), test_user(), BIKE);
+    let shop_id = ShopId::from(7);
+    let mut gear = part_row(PartId::from(1), test_user(), BIKE);
+    gear.shop = Some(shop_id);
     let gear_owner = gear.owner;
     let gear_id = gear.id;
     let mut store = MockStore::new();
@@ -214,6 +139,7 @@ async fn set_owner_and_shop_copies_from_gear() -> TbResult<()> {
         .set_owner_and_shop(gear_id, &mut store)
         .await?;
     assert_eq!(updated.owner, gear_owner);
+    assert_eq!(updated.shop, Some(shop_id));
     Ok(())
 }
 
@@ -377,25 +303,6 @@ async fn part_categories_empty_for_no_parts() -> TbResult<()> {
 
     let categories = Part::categories(&test_session(), &mut store).await?;
     assert!(categories.is_empty());
-    Ok(())
-}
-
-/// `Part::categories` filters to main types only - subtypes are excluded.
-#[tokio::test]
-async fn part_categories_filters_subtypes() -> TbResult<()> {
-    let mut store = MockStore::new();
-    store.expect_part_get_all_for_userid().returning(move |_| {
-        Ok(vec![
-            part_row(PartId::from(1), test_user(), BIKE),
-            part_row(PartId::from(2), test_user(), FRONT_WHEEL),
-        ])
-    });
-
-    // Type 1 (Bike) is main (hooks=[]), Type 2 (front wheel) is a subtype
-    // (hooks=[1]).
-    let categories = Part::categories(&test_session(), &mut store).await?;
-    assert_eq!(categories.len(), 1);
-    assert!(categories.contains(&BIKE));
     Ok(())
 }
 

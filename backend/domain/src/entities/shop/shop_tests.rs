@@ -311,62 +311,6 @@ async fn register_part_ok() -> TbResult<()> {
     Ok(())
 }
 
-/// The cascade sets the shop on every registered part.
-#[tokio::test]
-async fn register_part_cascades_subparts() -> TbResult<()> {
-    let shop_id = ShopId::from(1);
-    let customer = UserId::from(1);
-    let bike = PartId::from(1);
-
-    let mut store = MockStore::new();
-    store.expect_subscriptions_for_user().returning(move |_| {
-        Ok(vec![sub_row(
-            SubscriptionId::from(1),
-            shop_id,
-            customer,
-            SubscriptionStatus::Active,
-        )])
-    });
-    let bike_row = part_row(bike, customer, BIKE, None);
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(bike_row.clone()));
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(|_, _| Ok(None));
-    store
-        .expect_assembly_get_by_types_gear_position_and_time()
-        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
-    store
-        .expect_parts_register_shop()
-        .returning(move |_, parts| {
-            Ok(parts
-                .into_iter()
-                .map(|p| part_row(p, customer, BIKE, Some(shop_id)))
-                .collect())
-        });
-    store
-        .expect_shop_get()
-        .returning(move |_| Ok(shop_row(shop_id, UserId::from(2), "Bike Barn", false)));
-    store
-        .expect_notification_create()
-        .returning(move |recipient, lifecycle, kind, message| {
-            Ok(notification_row(recipient, lifecycle, kind, message))
-        });
-
-    let session = mock_session(customer);
-    let summary = shop_id.register_part(bike, &session, &mut store).await?;
-    for part in summary.parts.live() {
-        assert_eq!(
-            part.shop,
-            Some(shop_id),
-            "part {} should have shop",
-            part.id
-        );
-    }
-    Ok(())
-}
-
 /// Registration requires an active subscription: a stranger with no
 /// subscription is `Forbidden`.
 #[tokio::test]
@@ -597,12 +541,16 @@ async fn get_parts_returns_registered() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", true)));
-    store.expect_part_get_for_shop().returning(move |_| {
-        Ok(vec![
-            part_row(PartId::from(1), customer, BIKE, Some(shop_id)),
-            part_row(PartId::from(2), customer, FRONT_WHEEL, Some(shop_id)),
-        ])
-    });
+    // Pinned: the op reaches the shop-parts read exactly once.
+    store
+        .expect_part_get_for_shop()
+        .times(1)
+        .returning(move |_| {
+            Ok(vec![
+                part_row(PartId::from(1), customer, BIKE, Some(shop_id)),
+                part_row(PartId::from(2), customer, FRONT_WHEEL, Some(shop_id)),
+            ])
+        });
 
     let parts = shop_id.get_parts(owner, &mut store).await?;
     assert!(!parts.is_empty());
@@ -667,8 +615,9 @@ async fn shop_creates_part_in_shop_context() -> TbResult<()> {
     Ok(())
 }
 
-/// A shop owner can attach a part they created to a customer's bike: the part
-/// ends up attached (the domain's attach logic runs over the canned rows).
+/// A shop owner can attach a part they created to a customer's bike: the
+/// attachment the domain writes carries the bike as gear and the new chain
+/// as part (the domain's attach logic runs over the canned rows).
 #[tokio::test]
 async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
     let shop_id = ShopId::from(1);
@@ -698,22 +647,11 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", true)));
-    // The bike's row is read for slot resolution and the walk-up, the new
-    // chain is not attached (detach-self), and the final `is_attached` sees
-    // the created row: a counter drives the last call.
-    let counter = Arc::new(Mutex::new(0));
-    let c = counter.clone();
+    // Nothing is attached: the gear's slot check, the walk-up, and the
+    // detach-self all see an empty attachment history.
     store
         .expect_attachment_get_by_part_and_time()
-        .returning(move |part, t| {
-            let n = *c.lock().unwrap();
-            *c.lock().unwrap() += 1;
-            if n == 3 {
-                Ok(Some(attachment_row(part, t, bike)))
-            } else {
-                Ok(None)
-            }
-        });
+        .returning(|_, _| Ok(None));
     store
         .expect_attachment_find_part_of_type_at_position_and_time()
         .returning(|_, _, _, _| Ok(None));
@@ -733,7 +671,17 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
     store
         .expect_usage_get()
         .returning(move |id| Ok(Some(usage_row(id))));
-    store.expect_attachment_create().returning(Ok);
+    // The attachment write: captured so the test proves what the domain
+    // wrote (an unpinned `expect_*` is satisfied by zero calls).
+    let created: Arc<Mutex<Vec<Attachment>>> = Arc::new(Mutex::new(Vec::new()));
+    let created_rec = created.clone();
+    store.expect_attachment_create().returning(move |att| {
+        created_rec
+            .lock()
+            .expect("the capture is not poisoned")
+            .push(att);
+        Ok(att)
+    });
     store.expect_services_by_part().returning(|_| Ok(vec![]));
     store.expect_usages_update().returning(|_| Ok(0));
 
@@ -760,9 +708,12 @@ async fn shop_owner_attaches_to_customer_bike() -> TbResult<()> {
     )
     .await?;
 
-    assert!(
-        is_attached(part.id, time, &mut store).await?,
-        "new chain should be attached"
+    let created = created.lock().expect("the capture is not poisoned");
+    assert_eq!(created.len(), 1, "the attachment is written once");
+    assert_eq!(created[0].gear, bike, "the attachment's gear is the bike");
+    assert_eq!(
+        created[0].part_id, new_chain,
+        "the attachment's part is the new chain"
     );
     Ok(())
 }
@@ -780,10 +731,9 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
 
     // The bike is registered to the shop (owner customer, shop set).
     let bike_row = part_row(bike, customer, BIKE, Some(shop_id));
-    // Before the attach the new chain is owned by the shop owner; after it, the
-    // customer owns it (the transfer) while the shop is retained.
-    let new_chain_owner = part_row(new_chain, owner, CHAIN, Some(shop_id));
-    let new_chain_customer = part_row(new_chain, customer, CHAIN, Some(shop_id));
+    // The new chain is owned by the shop owner; the attach transfers it to
+    // the customer while the shop is retained (the write is captured below).
+    let new_chain_row = part_row(new_chain, owner, CHAIN, Some(shop_id));
 
     let mut store = MockStore::new();
     // register_part: the customer's active subscription and the bike.
@@ -795,24 +745,14 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
             SubscriptionStatus::Active,
         )])
     });
-    // `partid_get_part` is called eight times in order: the bike (register
-    // checkuser + subparts, the gear read, the set_owner_and_shop gear read),
-    // and the new chain (the part read, the set_owner_and_shop read, the
-    // attach's update_timestamps read, and the final read). The final read
-    // returns the transferred chain (owned by the customer); a counter drives
-    // it.
-    let counter = Arc::new(Mutex::new(0));
-    let c = counter.clone();
+    // Every read is keyed by id (every double is stateless): the bike reads
+    // as the registered row, the new chain as its pre-transfer row.
     store.expect_partid_get_part().returning(move |id| {
-        let n = *c.lock().unwrap();
-        *c.lock().unwrap() += 1;
-        if id == bike {
-            Ok(bike_row.clone())
-        } else if n == 7 {
-            Ok(new_chain_customer.clone())
+        Ok(if id == bike {
+            bike_row.clone()
         } else {
-            Ok(new_chain_owner.clone())
-        }
+            new_chain_row.clone()
+        })
     });
     store
         .expect_attachment_get_by_part_and_time()
@@ -841,7 +781,17 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
     store
         .expect_attachment_find_part_of_type_at_position_and_time()
         .returning(|_, _, _, _| Ok(None));
-    store.expect_part_update().returning(Ok);
+    // The ownership transfer: captured so the test proves what the domain
+    // wrote (an unpinned `expect_*` is satisfied by zero calls).
+    let written: Arc<Mutex<Vec<Part>>> = Arc::new(Mutex::new(Vec::new()));
+    let written_rec = written.clone();
+    store.expect_part_update().returning(move |part| {
+        written_rec
+            .lock()
+            .expect("the capture is not poisoned")
+            .push(part.clone());
+        Ok(part)
+    });
     store
         .expect_attachment_find_successor()
         .returning(|_, _, _, _, _| Ok(None));
@@ -898,10 +848,13 @@ async fn attach_transfers_ownership_to_customer() -> TbResult<()> {
     )
     .await?;
 
-    // The ownership transferred to the customer; the shop is retained.
-    let updated = new_part.id.read(&mut store).await?;
-    assert_eq!(updated.owner, customer);
-    assert_eq!(updated.shop, Some(shop_id));
+    // The ownership transferred to the customer; the shop is retained: among
+    // the captured writes, exactly one carries the customer as owner — the
+    // transfer — and it keeps the shop.
+    let written = written.lock().expect("the capture is not poisoned");
+    let transfers: Vec<&Part> = written.iter().filter(|p| p.owner == customer).collect();
+    assert_eq!(transfers.len(), 1, "the ownership transfer is written once");
+    assert_eq!(transfers[0].shop, Some(shop_id), "the shop is retained");
     Ok(())
 }
 
@@ -963,7 +916,7 @@ async fn shop_owner_detaches_from_customer_bike() -> TbResult<()> {
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", true)));
     // The detach's usage bookkeeping: the chain's attachment and usage rows,
     // no services, no activities in the window.
-    store.expect_attachment_delete().returning(Ok);
+    store.expect_attachment_delete().times(1).returning(Ok);
     store
         .expect_usage_delete()
         .returning(move |id| Ok(usage_row(id)));

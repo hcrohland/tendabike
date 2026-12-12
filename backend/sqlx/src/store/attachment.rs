@@ -350,14 +350,6 @@ mod tests {
     }
 
     #[test]
-    fn attachment_db_is_clone() {
-        let a = DbAttachment::from(attachment());
-        let b = a.clone();
-        assert_eq!(a, b);
-        assert_eq!(a.part_id, 5);
-    }
-
-    #[test]
     fn attachment_null_position_maps_to_single() {
         // Legacy rows carry a NULL position; the domain maps it to single.
         let db = DbAttachment {

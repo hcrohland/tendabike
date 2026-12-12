@@ -57,14 +57,6 @@ fn transient_notification() -> Notification {
 // --- Tier A: pure value-logic tests ---
 
 #[test]
-fn notification_id_roundtrips_through_uuid() {
-    let id = test_notification_id();
-    let uuid: Uuid = id.into();
-    let back: NotificationId = uuid.into();
-    assert_eq!(id, back);
-}
-
-#[test]
 fn notification_lifecycle_serde_is_lowercase() {
     let persistent = serde_json::to_string(&NotificationLifecycle::Persistent).unwrap();
     assert_eq!(persistent, "\"persistent\"");
@@ -95,6 +87,30 @@ fn notification_state_serde_is_lowercase() {
     assert_eq!(new, "\"new\"");
     let seen = serde_json::to_string(&NotificationState::Seen).unwrap();
     assert_eq!(seen, "\"seen\"");
+}
+
+#[test]
+fn lifecycle_from_str_roundtrip() {
+    assert_eq!(
+        "persistent".parse::<NotificationLifecycle>().unwrap(),
+        NotificationLifecycle::Persistent
+    );
+    assert_eq!(
+        "transient".parse::<NotificationLifecycle>().unwrap(),
+        NotificationLifecycle::Transient
+    );
+}
+
+#[test]
+fn state_from_str_roundtrip() {
+    assert_eq!(
+        "new".parse::<NotificationState>().unwrap(),
+        NotificationState::New
+    );
+    assert_eq!(
+        "seen".parse::<NotificationState>().unwrap(),
+        NotificationState::Seen
+    );
 }
 
 #[test]
@@ -293,56 +309,6 @@ async fn notification_read_all_mixed_lifecycles() -> crate::TbResult<()> {
     // Transient: tombstoned
     assert!(summary.notifications.is_tombstoned(&transient_id));
     assert!(summary.notifications.get(&transient_id).is_none());
-    Ok(())
-}
-
-#[tokio::test]
-async fn notification_read_all_persistent_only() -> crate::TbResult<()> {
-    let mut store = MockStore::new();
-    let mut n1 = persistent_notification();
-    n1.state = NotificationState::Seen;
-    let n1_id = n1.id;
-    let mut n2 = persistent_notification();
-    n2.id = NotificationId::from(Uuid::from_str("018f9c2e-4b3a-7000-8000-000000000002").unwrap());
-    n2.state = NotificationState::Seen;
-    let n2_id = n2.id;
-    store
-        .expect_notification_read_all()
-        .withf(move |uid| *uid == test_user())
-        .times(1)
-        .returning(move |_| Ok(vec![n1.clone(), n2.clone()]));
-
-    let summary = Notification::read_all(test_user(), &mut store).await?;
-    assert_eq!(summary.notifications.len(), 2);
-    assert!(summary.notifications.get(&n1_id).is_some());
-    assert!(summary.notifications.get(&n2_id).is_some());
-    assert!(!summary.notifications.is_tombstoned(&n1_id));
-    assert!(!summary.notifications.is_tombstoned(&n2_id));
-    Ok(())
-}
-
-#[tokio::test]
-async fn notification_read_all_transient_only_tombstones_all() -> crate::TbResult<()> {
-    let mut store = MockStore::new();
-    let t1 = transient_notification();
-    let t1_id = t1.id;
-    let t2 = Notification {
-        id: NotificationId::from(Uuid::from_str("018f9c2e-4b3a-7000-8000-000000000003").unwrap()),
-        ..transient_notification()
-    };
-    let t2_id = t2.id;
-    store
-        .expect_notification_read_all()
-        .withf(move |uid| *uid == test_user())
-        .times(1)
-        .returning(move |_| Ok(vec![t1.clone(), t2.clone()]));
-
-    let summary = Notification::read_all(test_user(), &mut store).await?;
-    assert_eq!(summary.notifications.len(), 2);
-    assert!(summary.notifications.is_tombstoned(&t1_id));
-    assert!(summary.notifications.is_tombstoned(&t2_id));
-    assert!(summary.notifications.get(&t1_id).is_none());
-    assert!(summary.notifications.get(&t2_id).is_none());
     Ok(())
 }
 

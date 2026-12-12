@@ -142,27 +142,3 @@ impl<C: Store + Sync + 'static> DomainFacade<C> for DomainFacadeImpl {
         id.check_owner(user, store).await
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The witness test's store type: a unit struct, not the domain store —
-    /// the mock serves the canned outcome without touching any store, so the
-    /// store type only carries the `DomainFacade<C>` parameter.
-    struct LocalStore;
-
-    /// The `#[automock]` witness is the seam the executor's tests mock: set
-    /// an expectation and the canned outcome is served without touching the
-    /// domain. The store type `C` is inferred from the argument.
-    #[tokio::test]
-    async fn mock_domain_facade_serves_canned_outcome() -> TbResult<()> {
-        let mut mock = MockDomainFacade::new();
-        mock.expect_part_owner()
-            .returning(|_id, _store| Box::pin(async { Ok(UserId::from(99)) }));
-        let mut store = LocalStore;
-        let result = mock.part_owner(PartId::from(1), &mut store).await?;
-        assert_eq!(result, UserId::from(99));
-        Ok(())
-    }
-}

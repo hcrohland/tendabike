@@ -23,7 +23,7 @@
 //!
 //! This is a real-database contract: it needs `SCRATCH_DATABASE_URL` (a
 //! disposable Postgres), so it is `#[ignore]`d (run with
-//! `-- --include-ignored`). It is an integration-test file rather than a test
+//! `-- --ignored`). It is an integration-test file rather than a test
 //! module in the bin: the crate's database-dependent tests all live in
 //! `tests/`, sharing the crate's scratch plumbing (`tb_sqlx::scratch`).
 //!

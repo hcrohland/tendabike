@@ -11,7 +11,6 @@
 //! truth.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 
 use super::*;
 use crate::test_support::{
@@ -21,7 +20,6 @@ use crate::test_support::{
     part_type_ids::CHAIN,
     sole_live,
 };
-use crate::traits::{ActivityStore, PartNoteStore, PartStore};
 use crate::{
     ActTypeId, Activity, ActivityId, Error, MAX_TIME, NotificationId, Part, PartId, PartNote,
     PartNoteId, Service, ServiceId, ServicePlan, ServicePlanId, Shop, ShopId, ShopSubscription,
@@ -203,30 +201,25 @@ async fn part_change_dispatches() -> TbResult<()> {
 async fn part_delete_reports_tombstone() -> TbResult<()> {
     let id = PartId::from(13);
     let mut store = MockStore::new();
-    // The part is read by the op's ownership check, then read again by the
-    // test's post-delete assert — the second read must be a not-found.
-    let counter = Arc::new(Mutex::new(0));
-    let counter_calls = counter.clone();
-    store.expect_partid_get_part().returning(move |_| {
-        let n = *counter_calls.lock().unwrap();
-        *counter_calls.lock().unwrap() += 1;
-        if n == 0 {
-            Ok(part_row(id, test_user()))
-        } else {
-            Err(Error::NotFound("part".into()))
-        }
-    });
+    // The op's single read of the part (the ownership check), pinned: a
+    // second read would find no available expectation and fail the op.
+    store
+        .expect_partid_get_part()
+        .times(1)
+        .returning(move |_| Ok(part_row(id, test_user())));
     store
         .expect_attachments_all_by_part()
         .returning(|_| Ok(vec![]));
     store.expect_services_by_part().returning(|_| Ok(vec![]));
     store.expect_by_part().returning(|_| Ok(vec![]));
     store.expect_plans_snoozing().returning(|_| Ok(vec![]));
-    store.expect_part_delete().returning(move |_| Ok(id));
+    store
+        .expect_part_delete()
+        .times(1)
+        .returning(move |_| Ok(id));
 
     let summary = exec(ApiWrite::PartDelete { id }, &test_session(), &mut store).await?;
     assert_eq!(summary.parts, only_tombstone(id));
-    assert!(store.partid_get_part(id).await.is_err());
     Ok(())
 }
 
@@ -293,21 +286,17 @@ async fn activity_update_dispatches_the_whole_vec() -> TbResult<()> {
 async fn activity_delete_reports_tombstone() -> TbResult<()> {
     let id = ActivityId::from("3");
     let mut store = MockStore::new();
-    // The activity is read by the delete, then read again by the test's
-    // post-delete assert — the second read must be gone.
-    let counter = Arc::new(Mutex::new(0));
-    let counter_calls = counter.clone();
+    // The delete's single read of the activity, pinned: a second read would
+    // find no available expectation and fail the op.
     let closure_id = id.clone();
-    store.expect_activity_read_by_id().returning(move |_| {
-        let n = *counter_calls.lock().unwrap();
-        *counter_calls.lock().unwrap() += 1;
-        if n == 0 {
-            Ok(Some(activity_row(closure_id.clone(), "Ride")))
-        } else {
-            Ok(None)
-        }
-    });
-    store.expect_activity_delete().returning(move |_| Ok(1));
+    store
+        .expect_activity_read_by_id()
+        .times(1)
+        .returning(move |_| Ok(Some(activity_row(closure_id.clone(), "Ride"))));
+    store
+        .expect_activity_delete()
+        .times(1)
+        .returning(move |_| Ok(1));
 
     let summary = exec(
         ApiWrite::ActivityDelete { id: id.clone() },
@@ -315,8 +304,7 @@ async fn activity_delete_reports_tombstone() -> TbResult<()> {
         &mut store,
     )
     .await?;
-    assert_eq!(summary.activities, only_tombstone(id.clone()));
-    assert!(store.activity_read_by_id(&id).await?.is_none());
+    assert_eq!(summary.activities, only_tombstone(id));
     Ok(())
 }
 
@@ -352,23 +340,17 @@ async fn partnote_create_text_and_delete_dispatch() -> TbResult<()> {
     store
         .expect_partnote_create_text()
         .returning(move |_, _, _| Ok(note_created.clone()));
-    // The note is read by the delete's access check, then read again by the
-    // test's post-delete assert — the second read must be a not-found.
-    let counter = Arc::new(Mutex::new(0));
-    let counter_calls = counter.clone();
+    // The delete's access-check read of the note, pinned: a second read would
+    // find no available expectation and fail the op.
     let note_get = note.clone();
-    store.expect_partnote_get().returning(move |_| {
-        let n = *counter_calls.lock().unwrap();
-        *counter_calls.lock().unwrap() += 1;
-        if n == 0 {
-            Ok(note_get.clone())
-        } else {
-            Err(Error::NotFound("note".into()))
-        }
-    });
+    store
+        .expect_partnote_get()
+        .times(1)
+        .returning(move |_| Ok(note_get.clone()));
     let note_id = note.id;
     store
         .expect_partnote_delete()
+        .times(1)
         .returning(move |_| Ok(note_id));
 
     let summary = exec(
@@ -393,7 +375,6 @@ async fn partnote_create_text_and_delete_dispatch() -> TbResult<()> {
     )
     .await?;
     assert_eq!(summary.part_notes, only_tombstone(note.id));
-    assert!(store.partnote_get(note.id).await.is_err());
     Ok(())
 }
 
@@ -443,7 +424,7 @@ async fn service_create_and_delete_dispatch() -> TbResult<()> {
     store
         .expect_usage_delete()
         .returning(|_| Ok(Usage::default()));
-    store.expect_service_delete().returning(|_| Ok(1));
+    store.expect_service_delete().times(1).returning(|_| Ok(1));
 
     let summary = exec(
         ApiWrite::ServiceCreate {
@@ -536,7 +517,10 @@ async fn serviceplan_create_and_delete_dispatch() -> TbResult<()> {
         .expect_part_get_all_for_userid()
         .returning(move |_| Ok(vec![part_row(part, test_user())]));
     store.expect_services_by_part().returning(|_| Ok(vec![]));
-    store.expect_serviceplan_delete().returning(|_| Ok(1));
+    store
+        .expect_serviceplan_delete()
+        .times(1)
+        .returning(|_| Ok(1));
 
     let summary = exec(
         ApiWrite::ServicePlanCreate { plan },
@@ -699,11 +683,15 @@ async fn shop_register_and_unregister_part_dispatch() -> TbResult<()> {
         shop: Some(shop_id),
         ..part_row(part, test_user())
     };
+    // Pinned: the dispatch reaches the shop register/unregister store ops
+    // exactly once each.
     store
         .expect_parts_register_shop()
+        .times(1)
         .returning(move |_, _| Ok(vec![registered.clone()]));
     store
         .expect_parts_unregister_shop()
+        .times(1)
         .returning(move |_| Ok(vec![part_row(part, test_user())]));
     store
         .expect_notification_create()

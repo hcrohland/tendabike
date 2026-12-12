@@ -71,11 +71,11 @@ pub static SETUP: OnceCell<Setup> = OnceCell::const_new();
 pub const SETUP_STEP_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The one failure message shared by every test when the suite was
-/// explicitly run (`-- --include-ignored`) but no scratch database is
+/// explicitly run (`-- --ignored`) but no scratch database is
 /// configured: the run has nothing to verify against, so the tests fail
 /// loudly instead of passing without verifying anything.
 pub const NO_SCRATCH_URL: &str = "SCRATCH_DATABASE_URL is not set — the seam suite \
-was explicitly run (-- --include-ignored) but has no scratch database to run \
+was explicitly run (-- --ignored) but has no scratch database to run \
 against; set it to a disposable database URL and re-run";
 
 /// The run's one-time scratch-database setup, shared by every test.

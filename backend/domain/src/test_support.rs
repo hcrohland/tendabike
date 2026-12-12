@@ -16,17 +16,7 @@ pub mod part_type_ids {
     pub const BIKE: PartTypeId = PartTypeId::from_id(1);
     pub const REAR_WHEEL: PartTypeId = PartTypeId::from_id(5);
     pub const CASSETTE: PartTypeId = PartTypeId::from_id(9);
-    pub const SEATPOST: PartTypeId = PartTypeId::from_id(10);
-    pub const SADDLE: PartTypeId = PartTypeId::from_id(11);
-    pub const DERAILLEUR: PartTypeId = PartTypeId::from_id(12);
-    pub const CRANK: PartTypeId = PartTypeId::from_id(13);
-    pub const CHAINRING: PartTypeId = PartTypeId::from_id(14);
-    pub const BRAKE_ROTOR: PartTypeId = PartTypeId::from_id(15);
-    pub const FORK: PartTypeId = PartTypeId::from_id(16);
-    pub const REAR_SHOCK: PartTypeId = PartTypeId::from_id(17);
-    pub const HANDLEBAR: PartTypeId = PartTypeId::from_id(18);
     pub const BOTTOM_BRACKET: PartTypeId = PartTypeId::from_id(19);
-    pub const HEADSET: PartTypeId = PartTypeId::from_id(20);
     pub const FRONT_WHEEL: PartTypeId = PartTypeId::from_id(2);
     pub const TIRE: PartTypeId = PartTypeId::from_id(3);
     pub const BRAKE_PAD: PartTypeId = PartTypeId::from_id(6);

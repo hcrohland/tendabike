@@ -26,11 +26,11 @@ cargo test -q -p tb_sqlx --test store_seam -- --ignored
 
 ## The executor-seam integration suite (`tests/executor_seam.rs`)
 
-The tier contract ([ADR-0023](../../../docs/adr/0023-the-db-test-tier-proves-only-what-mocks-cannot.md)): `executor_seam.rs` owns **only what a mocked `TxnSource` cannot prove** — the transaction semantics, the SQL effects, and the canary (8 tests). It drives the real executor stack — the `Registry` and `LoopContext` over the real `DbPool` (`TxnSource`/`Txn` implemented on the live `SqlxConn`) — against real Postgres, asserting the fact on the live adapter.
+The tier contract ([ADR-0023](../../../docs/adr/0023-the-db-test-tier-proves-only-what-mocks-cannot.md)): `executor_seam.rs` owns **only what a mocked `TxnSource` cannot prove** — the transaction semantics, the SQL effects, and the canary (7 tests). It drives the real executor stack — the `Registry` and `LoopContext` over the real `DbPool` (`TxnSource`/`Txn` implemented on the live `SqlxConn`) — against real Postgres, asserting the fact on the live adapter.
 
 The survivors, by kind:
 
-- **Transaction semantics** — `failed_write_rolls_back_and_reclaims` (the rolled-back write leaves no partial row, and the loop keeps going), `read_sees_every_earlier_write` (the FIFO read-your-writes order per user), `shop_context_read_is_scoped_to_the_request_session` and `personal_read_returns_personal_data` (the read runs against the request's session, not its spawn-time one).
+- **Transaction semantics** — `failed_write_rolls_back_and_reclaims` (the rolled-back write leaves no partial row, and the loop keeps going), `read_sees_every_earlier_write` (the FIFO read-your-writes order per user), `shop_context_read_is_scoped_to_the_request_session` (the read runs against the request's session, not its spawn-time one — the shop-context read is scoped to the shop's parts, and the personal read enqueued after it stays personal).
 - **SQL effects** — `api_write_end_to_end` (the write rides the channel, runs in one live transaction, commits, and the row is visible to a fresh connection), `accept_event_stores_a_64bit_owner_id` (the queue row's 64-bit owner column, read back on a fresh connection), `delete_user_with_notifications` (the `notifications.recipient` and `shops.owner` FK cascades take the user's notifications and garage with them).
 - **The canary** — `database_is_reachable`.
 
@@ -50,7 +50,7 @@ cargo test -q -p tb_sqlx --test executor_seam -- --ignored
 
 ## The db-populate integration suite (`tests/db_populate.rs`)
 
-`tb_sqlx`'s `db_populate.rs` owns the **`db-populate` prep step's contract on the live pool**: `snapshot::populate` (the library function the `db-populate` bin wraps) loads the canonical fixture into a wiped (reset) database — the dev workflow resets the database before populating, and a re-run over a populated database fails loudly on the duplicate inserts — leaving the dev user (id 1) readable with the provider row in place. It is an integration-test file rather than a test module in the bin: the crate's database-dependent tests all live in `tests/`, sharing the crate's scratch plumbing (`tb_sqlx::scratch`).
+`tb_sqlx`'s `db_populate.rs` owns the **`db-populate` prep step's contract on the live pool**: `snapshot::populate` (the library function the `db-populate` bin wraps) loads the canonical fixture into a wiped (reset) database — the dev workflow resets the database before populating — leaving the dev user (id 1) readable with the provider row in place. It is an integration-test file rather than a test module in the bin: the crate's database-dependent tests all live in `tests/`, sharing the crate's scratch plumbing (`tb_sqlx::scratch`).
 
 - **Ignored by default, run explicitly.** Like the other suites, the test carries `#[ignore]` and the suite runs with `-- --ignored` + a scratch Postgres URL.
 - **Suffixed scratch database.** The suite works on a **suffixed** scratch database (`<scratch>_db_populate`): cargo runs test binaries in parallel, and each suite's one-time setup force-drops the database its URL names, so two suites on one URL would drop each other's database out from under the run. The lifecycle is shared through `tb_sqlx::scratch` (the same canary, the same one-time setup, the same lock).
