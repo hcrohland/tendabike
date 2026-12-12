@@ -11,7 +11,6 @@
 
 <script lang="ts">
   import { Fileupload, Select } from "flowbite-svelte";
-  import { CloseOutline } from "flowbite-svelte-icons";
   import Modal from "../Widgets/Modal.svelte";
   import NeutralButton from "../Widgets/NeutralButton.svelte";
   import Chip from "../Widgets/Chip.svelte";
@@ -52,11 +51,6 @@
   let sourceOf = $state<Partial<Record<ImportField, string | undefined>>>({});
   /// rowIndex → activity id: the rider's manual picks, always honoured.
   let manualPicks = $state<Record<number, string>>({});
-  /// The row indexes the rider dropped out of the import: a dropped row
-  /// leaves the preview and the commit and releases its claim on its
-  /// activity — unlike a skip, which keeps the row visible as no-match,
-  /// out of the commit.
-  let dropped = $state<Record<number, boolean>>({});
 
   /// Parse the picked file in-browser — no server round-trip.
   async function onFile() {
@@ -68,7 +62,6 @@
       FIELDS.map((f) => [f, parsed!.headers.find((h) => mapping[h] === f)]),
     );
     manualPicks = {};
-    dropped = {};
   }
 
   /// The header → field mapping `matchRows` expects, inverted from
@@ -85,15 +78,12 @@
   let matched = $derived(
     parsed ? matchRows(parsed, mapping, stateValues(activities)) : [],
   );
-  /// The rows in the import: the matched rows minus the dropped ones — the
-  /// summary bar counts these, so a dropped row leaves the counts too. The
-  /// de-duplication runs on these, so dropping the first row of a duplicate
-  /// pair lets the second claim the activity.
-  let rows = $derived(matched.filter((x) => !dropped[x.index]));
   /// First-come-first-served de-duplication in one ordered pass.
-  let resolved = $derived(resolvePicks(rows, manualPicks));
-  let accepted = $derived(rows.filter((r) => resolved.picks[r.index] !== ""));
-  let skipped = $derived(rows.length - accepted.length);
+  let resolved = $derived(resolvePicks(matched, manualPicks));
+  let accepted = $derived(
+    matched.filter((r) => resolved.picks[r.index] !== ""),
+  );
+  let skipped = $derived(matched.length - accepted.length);
 
   /// The CSV columns field `f` may draw from: every header not already
   /// drawn by another field, so a CSV column feeds at most one field.
@@ -181,7 +171,6 @@
     parsed = undefined;
     sourceOf = {};
     manualPicks = {};
-    dropped = {};
     open = false;
   }
 
@@ -189,7 +178,7 @@
     try {
       await importValues(
         commitActivities(
-          rows,
+          matched,
           resolved.picks,
           parsed!,
           sourceOf,
@@ -206,7 +195,7 @@
   }
 </script>
 
-<Modal bind:open title={m.import_title()}>
+<Modal bind:open title={m.import_title()} size="lg">
   {#if !parsed}
     <Fileupload
       bind:files
@@ -225,7 +214,7 @@
         class="tb-surface-secondary rounded-lg border p-3 mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm"
       >
         <span>
-          <b class="tb-text-strong">{rows.length}</b>
+          <b class="tb-text-strong">{matched.length}</b>
           <span class="tb-text-muted"> {m.import_parsed()}</span>
         </span>
         <span class="text-green-600 dark:text-green-400">
@@ -291,70 +280,53 @@
          post-import activity as ActCard-style metric chips below, a
          skipped one stands as no-match — header and picker only, nothing
          that could read as applied. -->
-      {#if rows.length === 0}
-        <p class="tb-text-muted text-sm">{m.import_all_dropped()}</p>
-      {:else}
-        <div class="flex flex-col gap-3">
-          {#each rows as row (row.index)}
-            <div class="tb-surface-primary rounded-lg border p-3">
-              <div
-                class="flex flex-wrap items-center justify-between gap-2 mb-3"
-              >
-                <div class="min-w-0 tb-text-heading">
-                  <span class="text-sm">{row.start}</span>
-                  <span> — </span>
-                  <span class="text-sm font-bold wrap-break-word">
-                    {row.title}
-                  </span>
-                </div>
-                <div class="flex items-center gap-2 shrink-0 w-64">
-                  <Select
-                    size="sm"
-                    placeholder=""
-                    items={pickOptions(row)}
-                    value={resolved.picks[row.index]}
-                    onchange={(e) =>
-                      (manualPicks[row.index] = (
-                        e.currentTarget as HTMLSelectElement
-                      ).value)}
-                  />
-                  <!-- Drop the row out of the import: it leaves the preview
-                     and the commit, and releases its claim on its activity.
-                     type="button": the modal's form would submit otherwise. -->
-                  <button
-                    type="button"
-                    class="text-tb-400 hover:text-red-500 dark:hover:text-red-400 shrink-0"
-                    onclick={() => (dropped[row.index] = true)}
-                    aria-label={m.import_drop_row({ title: row.title })}
-                  >
-                    <CloseOutline class="h-4 w-4" />
-                  </button>
-                </div>
+      <div class="flex flex-col gap-3">
+        {#each matched as row (row.index)}
+          <div class="tb-surface-primary rounded-lg border p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="min-w-0 tb-text-heading">
+                <span class="text-sm">{row.start}</span>
+                <span> — </span>
+                <span class="text-sm font-bold wrap-break-word">
+                  {row.title}
+                </span>
               </div>
-              <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
-                {#each VALUE_FIELDS as f (f)}
-                  {#if resolved.picks[row.index]}
-                    <!-- A matched row: the full post-import activity —
-                       every field with its post-import value; a field that
-                       differs from the stored one carries the accent tint
-                       plus the old-value badge (US 19 amended, US 36). -->
-                    <Chip
-                      value={chipText(row, f)}
-                      label={METRIC_LABEL[f]}
-                      changed={changedText(row, f)}
-                    />
-                  {/if}
-                {/each}
+              <div class="flex items-center gap-2 shrink-0 w-64">
+                <Select
+                  size="sm"
+                  placeholder=""
+                  items={pickOptions(row)}
+                  value={resolved.picks[row.index]}
+                  onchange={(e) =>
+                    (manualPicks[row.index] = (
+                      e.currentTarget as HTMLSelectElement
+                    ).value)}
+                />
               </div>
             </div>
-          {/each}
-        </div>
-      {/if}
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
+              {#each VALUE_FIELDS as f (f)}
+                {#if resolved.picks[row.index]}
+                  <!-- A matched row: the full post-import activity —
+                     every field with its post-import value; a field that
+                     differs from the stored one carries the accent tint
+                     plus the old-value badge (US 19 amended, US 36). -->
+                  <Chip
+                    value={chipText(row, f)}
+                    label={METRIC_LABEL[f]}
+                    changed={changedText(row, f)}
+                  />
+                {/if}
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </div>
     </div>
   {/if}
   {#snippet footer()}
     <div class="flex justify-end w-full gap-2">
-      {#if parsed && rows.length > 0}
+      {#if parsed && matched.length > 0}
         <NeutralButton
           onclick={commit}
           class="border"

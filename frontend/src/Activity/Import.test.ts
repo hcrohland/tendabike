@@ -146,6 +146,9 @@ describe("Import", () => {
       "2026-12-01 08:30 — Morning Ride",
     );
     expect(options.map((o) => o.textContent)).toContain("Skip");
+    // The picker's Skip is the row's only exclusion control: no drop
+    // button beside it.
+    expect(screen.queryByLabelText(/^Drop row/)).toBeNull();
   });
 
   it("commits the matched activity as a full object to the unified lane", async () => {
@@ -316,85 +319,5 @@ describe("Import", () => {
     );
     expect(options.length).toBeGreaterThanOrEqual(2);
     expect(options.some((o) => (o as HTMLOptionElement).disabled)).toBe(true);
-  });
-
-  it("drops a row from the import: it leaves the preview and the commit", async () => {
-    render(Import, { open: true });
-    await upload();
-    await waitFor(() =>
-      expect(document.body.textContent).toMatch(/2\s*parsed/),
-    );
-    // Drop the unmatched row out of the import.
-    await fireEvent.click(screen.getByLabelText("Drop row: Ghost Ride"));
-    // The row leaves the preview …
-    await waitFor(() =>
-      expect(document.body.textContent).not.toContain("Ghost Ride"),
-    );
-    // … and the summary counts follow: one row in the import, it will import.
-    expect(document.body.textContent).toMatch(/1\s*parsed/);
-    expect(document.body.textContent).toMatch(/1\s*will import/);
-    expect(document.body.textContent).toMatch(/0\s*skipped/);
-    // The commit carries only the row that stayed — as its full object,
-    // with the rider's manual mappings applied.
-    await mapColumn("distance", "Distanz");
-    fireEvent.click(screen.getByText("Import 1 rows"));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [, option] = fetchMock.mock.calls[0];
-    expect(JSON.parse(option.body)).toEqual([
-      committed({ climb: 250, distance: 25400 }),
-    ]);
-  });
-
-  it("dropping the first of two duplicate rows lets the second claim the activity", async () => {
-    render(Import, { open: true });
-    await upload(
-      [
-        "Datum,Title,climb",
-        "2026-12-01 08:30:00,Morning Ride,250",
-        "2026-12-01 08:30:30,Morning Ride again,260",
-      ].join("\n"),
-    );
-    // First-come-first-served: the second row on the same minute is skipped.
-    await waitFor(() =>
-      expect(document.body.textContent).toMatch(/1\s*skipped/),
-    );
-    // Drop the claiming row …
-    await fireEvent.click(screen.getByLabelText("Drop row: Morning Ride"));
-    // … and the second row claims the activity: nothing is skipped any more.
-    await waitFor(() =>
-      expect(document.body.textContent).toMatch(/1\s*will import/),
-    );
-    expect(document.body.textContent).toMatch(/0\s*skipped/);
-    // The commit carries the surviving row's values — composed onto the
-    // stored activity: climb 260 from the row, every other field stored
-    // (the export has no distance column, so the stored distance rides).
-    fireEvent.click(screen.getByText("Import 1 rows"));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [, option] = fetchMock.mock.calls[0];
-    expect(JSON.parse(option.body)).toEqual([committed({ climb: 260 })]);
-  });
-
-  it("skip keeps the row visible while drop removes it", async () => {
-    render(Import, { open: true });
-    await upload();
-    await waitFor(() =>
-      expect(document.body.textContent).toMatch(/2\s*parsed/),
-    );
-    const dropButtons = () => screen.getAllByLabelText(/^Drop row/);
-    // Skip the matched row through its picker: the row stays in the preview,
-    // its values are out of the commit.
-    const rowSelect = Array.from(document.querySelectorAll("select")).find(
-      (s) =>
-        Array.from(s.options).some((o) =>
-          o.textContent?.startsWith("2026-12-01 08:30 — Morning Ride"),
-        ),
-    )!;
-    await fireEvent.change(rowSelect, { target: { value: "" } });
-    expect(dropButtons()).toHaveLength(2);
-    expect(document.body.textContent).toMatch(/2\s*skipped/);
-    // Drop the row instead: it leaves the preview and the counts entirely.
-    await fireEvent.click(dropButtons()[0]);
-    await waitFor(() => expect(dropButtons()).toHaveLength(1));
-    expect(document.body.textContent).toMatch(/1\s*parsed/);
   });
 });
