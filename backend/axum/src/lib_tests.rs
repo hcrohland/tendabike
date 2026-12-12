@@ -23,7 +23,7 @@ use tb_domain::{
     ActTypeId, Activity, ActivityId, ApiRead, ApiWrite, Error, Part, PartId, PartNote, PartNoteId,
     PartTypeId, ReadOutcome, Service, ServicePlan, Session as TbSession, Shop, ShopId,
     ShopSubscription, ShopSubscriptionWithDetails, SubscriptionId, SubscriptionStatus, Summary,
-    TbResult, UsageId, User, UserId, UserPublic, UserState, WriteOutcome,
+    TbResult, UsageId, User, UserId, UserPublic, UserState,
 };
 use tb_exec::{DomainService, ExecutorStatus, MockDomainService};
 use tb_provider::{MockProviderService, Provider, ProviderService};
@@ -1453,7 +1453,7 @@ async fn get_subscription_returns_200_and_subscription() {
     );
 }
 
-// ─── Write routes (canned `WriteOutcome` in, status + body) ───────────────
+// ─── Write routes (canned `Summary` in, status + body) ────────────────────
 
 fn part_body(name: &str) -> String {
     format!(
@@ -1468,7 +1468,7 @@ async fn create_part_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(summary_with_part())));
+        .returning(|_session, _write| Ok(summary_with_part()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) = run_json(
@@ -1493,7 +1493,7 @@ async fn update_part_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1516,7 +1516,7 @@ async fn write_with_active_shop_header_rides_the_shop_session() {
     mock.expect_write()
         .times(1)
         .withf(|session, _write| session.shop() == Some(ShopId::from(1)))
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_headers(
@@ -1540,7 +1540,7 @@ async fn write_without_active_shop_header_rides_the_personal_session() {
     mock.expect_write()
         .times(1)
         .withf(|session, _write| session.shop().is_none())
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1561,7 +1561,7 @@ async fn delete_part_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(app, Method::DELETE, "/api/part/1", Some(&cookie)).await;
@@ -1575,7 +1575,7 @@ async fn create_text_note_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(summary_with_note())));
+        .returning(|_session, _write| Ok(summary_with_note()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) = run_json(
@@ -1600,14 +1600,14 @@ async fn create_text_note_returns_201_and_entity() {
 async fn create_file_note_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write().times(1).returning(|_session, _write| {
-        Ok(WriteOutcome::Summary(Summary {
+        Ok(Summary {
             part_notes: {
                 let mut m = tb_domain::IdKeyedMap::default();
                 m.upsert(file_note());
                 m
             },
             ..Summary::default()
-        }))
+        })
     });
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
@@ -1645,7 +1645,7 @@ async fn update_text_note_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1666,7 +1666,7 @@ async fn update_file_note_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let multipart = concat!(
@@ -1696,7 +1696,7 @@ async fn remove_file_note_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) =
@@ -1711,7 +1711,7 @@ async fn delete_note_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) =
@@ -1726,7 +1726,7 @@ async fn create_shop_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(summary_with_shop())));
+        .returning(|_session, _write| Ok(summary_with_shop()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) = run_json(
@@ -1751,7 +1751,7 @@ async fn update_shop_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1772,7 +1772,7 @@ async fn delete_shop_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(app, Method::DELETE, "/api/shop/1", Some(&cookie)).await;
@@ -1786,7 +1786,7 @@ async fn register_shop_part_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1807,7 +1807,7 @@ async fn unregister_shop_part_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) =
@@ -1824,7 +1824,7 @@ async fn create_subscription_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     mock.expect_read().times(1).returning(|_session, _read| {
         Ok(ReadOutcome::ShopSubscriptions(vec![
             subscription_with_details(),
@@ -1854,7 +1854,7 @@ async fn approve_subscription_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1875,7 +1875,7 @@ async fn reject_subscription_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1896,7 +1896,7 @@ async fn cancel_subscription_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(
@@ -1927,7 +1927,7 @@ async fn update_activity_returns_204() {
                         && activities[0].climb == Some(100)
             )
         })
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) = run_json(
@@ -1949,7 +1949,7 @@ async fn delete_activity_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) =
@@ -1964,7 +1964,7 @@ async fn default_gear_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -1997,7 +1997,7 @@ async fn update_activity_import_commit_returns_204() {
                         && activities[1].climb == Some(800)
             )
         })
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let body = r#"[{"id":"strava:1","user_id":1,"what":1,"name":"Morning Ride","start":"2024-01-01T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":900,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null},{"id":"strava:2","user_id":1,"what":1,"name":"Evening Ride","start":"2024-01-02T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":800,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null}]"#;
@@ -2037,7 +2037,7 @@ async fn attach_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2077,7 +2077,7 @@ async fn detach_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2098,7 +2098,7 @@ async fn dispose_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2119,7 +2119,7 @@ async fn recover_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2140,7 +2140,7 @@ async fn create_service_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(summary_with_service())));
+        .returning(|_session, _write| Ok(summary_with_service()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) = run_json(
@@ -2165,7 +2165,7 @@ async fn update_service_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2186,7 +2186,7 @@ async fn delete_service_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(
@@ -2206,7 +2206,7 @@ async fn redo_service_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2227,7 +2227,7 @@ async fn create_plan_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(summary_with_plan())));
+        .returning(|_session, _write| Ok(summary_with_plan()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, body) = run_json(
@@ -2252,7 +2252,7 @@ async fn update_plan_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2273,7 +2273,7 @@ async fn snooze_plan_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run_json(
@@ -2294,7 +2294,7 @@ async fn delete_plan_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(
@@ -2328,7 +2328,7 @@ async fn read_notification_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(
@@ -2348,7 +2348,7 @@ async fn read_all_notifications_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(
@@ -2395,7 +2395,7 @@ async fn delete_notification_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
-        .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
+        .returning(|_session, _write| Ok(Summary::default()));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let (status, _headers, _body) = run(

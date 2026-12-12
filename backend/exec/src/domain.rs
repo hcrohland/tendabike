@@ -52,7 +52,6 @@ use tokio::sync::{broadcast, watch};
 use crate::ExecutorStatus;
 use crate::facade::{
     ApiRead, ApiWrite, ReadOutcome, Session, ShopId, Summary, TbResult, UserId, UserStat,
-    WriteOutcome,
 };
 
 /// The app's presentation-agnostic domain surface (spec #558 §2): the generic
@@ -78,9 +77,9 @@ pub trait DomainService: Send + Sync {
     async fn read(&self, session: Box<dyn Session>, read: ApiRead) -> TbResult<ReadOutcome>;
 
     /// One per-user write on the user's executor (spec §6.2): the loop runs
-    /// it in its own transaction and resolves the [`WriteOutcome`] (the
-    /// `Summary` — the frame). The oneshot wait is unbounded.
-    async fn write(&self, session: Box<dyn Session>, write: ApiWrite) -> TbResult<WriteOutcome>;
+    /// it in its own transaction and resolves the write's `Summary` (the
+    /// frame). The oneshot wait is unbounded.
+    async fn write(&self, session: Box<dyn Session>, write: ApiWrite) -> TbResult<Summary>;
 
     /// Register a stream for the user (spawning the executor if it is not
     /// running): a subscription to the frame channel plus a handle to the

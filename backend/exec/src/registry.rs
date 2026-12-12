@@ -57,7 +57,7 @@ use tb_provider::ProviderService;
 use crate::domain::DomainService;
 use crate::facade::{
     ActivityId, ApiRead, ApiWrite, Error, PartId, ReadOutcome, Session, ShopId, Summary, TbResult,
-    UserId, UserStat, WriteOutcome,
+    UserId, UserStat,
 };
 use crate::message::Request;
 use crate::{DomainFacade, Txn, TxnSource};
@@ -412,8 +412,8 @@ where
     /// outcome (the `Summary`) (spec §6.2): the oneshot is unbounded —
     /// through a 15-minute rate-limit backoff the write may wait long, and
     /// that is the spec'd behavior. The route projects its payload: a
-    /// create's `201` entity from the `WriteOutcome`, a `204` otherwise.
-    async fn write(&self, session: Box<dyn Session>, write: ApiWrite) -> TbResult<WriteOutcome> {
+    /// create's `201` entity from the `Summary`, a `204` otherwise.
+    async fn write(&self, session: Box<dyn Session>, write: ApiWrite) -> TbResult<Summary> {
         let user_id = session.user_id();
         let (request, reply) = Request::new_write(session, write);
         self.send_request(user_id, request, reply, "write").await

@@ -39,11 +39,6 @@ pub enum Error {
     Conflict(String),
     #[error("Try again: {0}")]
     TryAgain(&'static str),
-    /// A lookup by user and time matched more than one row: the maintainer
-    /// confirmed rule for the activity import lookup is that a
-    /// same-minute duplicate is an error, not a silent first-match.
-    #[error("Ambiguous match: {0}")]
-    Ambiguous(String),
     /// The requested service is not available on this server: the
     /// provider it belongs to is disabled by configuration (ADR-0016).
     /// The message states the reason, so the failure is loud and clear

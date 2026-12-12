@@ -72,7 +72,7 @@ async fn create(
             },
         )
         .await?;
-    let service = created_entity(&outcome.summary().services, "service")?;
+    let service = created_entity(&outcome.services, "service")?;
     Ok((StatusCode::CREATED, Json(service)))
 }
 

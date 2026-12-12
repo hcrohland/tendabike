@@ -113,7 +113,7 @@ async fn post_part(
             },
         )
         .await?;
-    let part = created_entity(&outcome.summary().parts, "part")?;
+    let part = created_entity(&outcome.parts, "part")?;
     Ok((StatusCode::CREATED, Json(part)))
 }
 

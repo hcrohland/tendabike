@@ -125,7 +125,7 @@ async fn create_shop(
             },
         )
         .await?;
-    let shop = created_entity(&outcome.summary().shops, "shop")?;
+    let shop = created_entity(&outcome.shops, "shop")?;
     Ok((StatusCode::CREATED, Json(shop)))
 }
 
