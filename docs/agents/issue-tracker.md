@@ -39,17 +39,19 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 **Check PR:** verify a PR on a current branch, in order:
 1. **Sync** to current `main` (see the **Sync** convention) — `git fetch origin`; only if behind (`git rev-list --count HEAD..origin/main` > 0), `git merge origin/main`, resolve any conflict (see the `resolving-merge-conflicts` skill), then `git push`.
 2. **CI:** wait for green via events (see **Waiting on events** below).
-3. **Mergeable:** `gh pr view <n> --json mergeStateStatus` reports `CLEAN` — not `BEHIND`, `DIRTY`, or `BLOCKED`. `mergeable: MERGEABLE` alone is not enough: it can read `MERGEABLE` while the branch is `BEHIND` or `BLOCKED`.
+3. **Mergeable:** `gh pr view <n> --json mergeStateStatus` reports `CLEAN` — not `BEHIND`, `DIRTY`, or `BLOCKED`. `mergeable: MERGEABLE` alone is not enough: it can read `MERGEABLE` while the branch is `BEHIND` or `BLOCKED`. `BLOCKED` with green checks and an approval usually means unresolved review threads: a reply does not resolve one, and a thread on a file later deleted stays unresolved. Find them via GraphQL `pullRequest.reviewThreads` (`isResolved`); resolve with the `resolveReviewThread` mutation.
 
 **Failure logs:** Get the run ID first (`gh run list --branch <b> --limit 1 --json databaseId --jq '.[0].databaseId'`), then `gh run view <id> --log-failed`. Don't chain the ID extraction into the view command.
 
-**Review comments:** `gh pr view --json comments` returns only the review body, not the inline review comments. When replying, `-F in_reply_to=<id>` sends the id as a number — `-f` stringifies it and the API 422s.
+**Review comments:** `gh pr view --json comments` returns only the review body, not the inline review comments. Fetch them with `gh api repos/<owner>/<repo>/pulls/<n>/comments` (`--jq '.[] | {id, path, line, original_line, diff_hunk, body}'`); an anchor may be file-level (`line: null`) or pinned to a stale line — compare `original_line`/`diff_hunk` against the current file before editing. When replying, `-F in_reply_to=<id>` sends the id as a number — `-f` stringifies it and the API 422s.
 
 **Body gotcha:** a markdown body with backticks (or other shell-special characters) passed inline to `--body` trips the shell's command-substitution scanner. Write the body to a temp file and pass `--body-file` instead.
 
+**Hint noise:** gh may append an extension `hint:` block (about waiting for review or merge) after command output. When consuming output programmatically, filter it: `gh ... 2>&1 | sed '/^hint:/,$d'`.
+
 ## Waiting on events
 
-`gh event listen --resource <pr-url> --event <type>` blocks until the event fires on the PR — push, not polling. Each event is a thin JSON object whose `data.api_url` points at the changed object — fetch it with `gh api` to learn what changed. Events that happen before the listener attaches are not replayed: read the resource once per listen for anything that landed earlier. The preview is github.com-only and needs an account with event subscriptions enabled; if the command errors on start, poll instead — see `docs/agents/issue-tracker-polling.md`.
+`gh event listen --resource <pr-url> --event <type>` blocks until the event fires on the PR — push, not polling. Each event is a thin JSON object whose `data.api_url` points at the changed object — fetch it with `gh api` to learn what changed. Events that happen before the listener attaches are not replayed: read the resource once per listen for anything that landed earlier. Events fire for your own actions too: a review reply re-fires `review.submitted` (check the review's `user`), and marking a PR ready fires `state.changed` — check the actor before acting. The listener exits on the first event: after any state-changing action of your own, expect to relaunch it. Stream drops (`Event stream failed, reconnecting`) are normal; the listener recovers on its own. The preview is github.com-only and needs an account with event subscriptions enabled; if the command errors on start, poll instead — see `docs/agents/issue-tracker-polling.md`.
 
 Event types — pass several comma-separated to listen for all of them:
 
