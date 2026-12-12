@@ -893,7 +893,7 @@ async fn replace_gear_change_moves_usage_between_bikes() -> TbResult<()> {
     Ok(())
 }
 
-// === Suite 11: the unified vec-based update lane ===
+// === Suite 11: the vec-based update lane ===
 
 /// update_many applies a single-item vec — the ride editor's shape: the
 /// stored activity is replaced with the sent one as-is, and the summary

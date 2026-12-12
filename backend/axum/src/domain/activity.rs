@@ -6,11 +6,6 @@
 ///
 /// The module also provides endpoints for managing activity parts, such as
 /// setting a default part and rescanning all parts.
-///
-/// The update lane is the unified vec-based one: `PUT /api/activ` takes a vec
-/// of full activity objects — a single-ride edit is a one-item vec, a value
-/// import commit is the N matched activities the rider resolved in the browser
-/// — and the domain replaces each one in a single transaction.
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -69,14 +64,13 @@ async fn act_get(
     }
 }
 
-/// web interface to update activities — the unified vec-based update lane:
-/// a single-ride edit is a one-item vec, an import commit the N matched
-/// activities. The ids ride inside each item, so there is no path id and no
-/// id-match check. The write rides the user's executor (like every write) and
-/// answers `204` with no body: the updated activities reach the client as the
-/// executor's `Summary` frame, the standard write contract. An activity that
-/// is unknown or not the caller's fails the whole write with a `400` naming
-/// the offending rows.
+/// web interface to update activities — `PUT /api/activ` takes a vec of
+/// full activity objects, the ids ride inside each item, so there is no
+/// path id. The write rides the user's executor (like every write) and
+/// answers `204` with no body: the updated activities reach the client as
+/// the executor's `Summary` frame, the standard write contract. An activity
+/// that is unknown or not the caller's fails the whole write with a `400`
+/// naming the offending rows.
 async fn act_put(
     user: RequestSession,
     State(state): State<AppState>,

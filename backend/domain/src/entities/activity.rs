@@ -250,9 +250,8 @@ impl Activity {
         Ok(res)
     }
 
-    /// Replace the caller's activities with the ones sent, in the one
-    /// vec-based update lane: a single-ride edit is a one-item vec, an import
-    /// commit is the N matched activities (spec #1164, as amended).
+    /// Replace the caller's activities with the ones sent, one vec item per
+    /// activity.
     ///
     /// Update-only: every activity must exist and belong to the caller. The
     /// validation runs over the whole vec before anything is written, and an
@@ -262,8 +261,8 @@ impl Activity {
     /// Per row the stored activity is read fresh and replaced with the sent
     /// one as-is — [`Activity::update`]: `register(Sub)` + update +
     /// `register(Add)`, so the part usage and `last_used` move with the
-    /// values — and the `Summary`es are summed. There is no duplicate-id
-    /// guard: the per-row fresh reads compose last-wins harmlessly.
+    /// values — and the `Summary`es are summed. Rows apply in order and each
+    /// reads the stored activity fresh, so a repeated id composes last-wins.
     ///
     /// `pub` because the store seam drives it over the real adapter (the
     /// accumulation of several rows' usage deltas in one transaction is a

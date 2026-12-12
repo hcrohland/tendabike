@@ -85,11 +85,10 @@ pub struct NoteFile {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiWrite {
     // --- activity (`/api/activ`) ---
-    /// `PUT /api/activ` — the unified vec-based update lane: the ids ride
-    /// inside each item, no path id. A single-ride edit is a one-item vec, an
-    /// import commit the N matched activities. Update-only — an unknown or
-    /// foreign id fails the whole write, nothing is created. One executor
-    /// message = one transaction over the whole vec (ADR-0012).
+    /// `PUT /api/activ` — the vec-based update lane: the ids ride inside
+    /// each item, no path id. Update-only — an unknown or foreign id fails
+    /// the whole write, nothing is created. One executor message = one
+    /// transaction over the whole vec (ADR-0012).
     ActivityUpdate { activities: Vec<Activity> },
     /// `DELETE /api/activ/{id}`.
     ActivityDelete { id: ActivityId },
