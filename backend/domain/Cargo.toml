@@ -1,6 +1,6 @@
 [package]
 name = "tb_domain"
-version = "2026.1.0"
+version = "26.1.0"
 authors = ["Christoph Rohland <tendabike@rohland.net>"]
 edition = { workspace = true }
 
