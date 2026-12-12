@@ -51,7 +51,9 @@ A hand-built fixture row (an attachment, a part, a plan) is a claim that the dom
 
 ## Test hygiene
 
-The prune criteria — the signs an audit looks for and the reviewer rejects, established by the #1160 provider prune and reapplied across the crates in #1180. Each line names the sign, then the healthy form:
+The prune criteria — the signs an audit looks for and the reviewer rejects, established by the #1160 provider prune and reapplied across the crates in #1180. Each line names the sign, then the healthy form.
+
+The home is deliberate: the shared test guide (`backend/docs/tests.md`) is the implementer's required read, and the implementer carries the most context pressure — enforcement material lives here instead, with the reviewer/fixer, who has the least (they receive the diff, no exploration needed).
 
 - **Mock-echo**: the assertion checks the double's own canned reply — the test proves the double, not the code. Healthy: the assertion consumes what the production code computed — a transformed value, a captured argument, a summary shape.
 - **Tautology**: a `Default`/`Clone`/`PartialEq` derive, a constant asserted against its own definition, or a library's formatting pinned as domain behaviour. Healthy: pin the domain's computation or the wire contract.
