@@ -27,8 +27,6 @@
 //! Most operations are done on the ActivityId though
 //!
 
-use std::collections::HashSet;
-
 use derive_more::{Display, From, Into};
 use log::{debug, info, trace, warn};
 use serde_derive::{Deserialize, Serialize};
@@ -68,56 +66,6 @@ impl From<&str> for ActivityId {
 /// rely on returned activities carrying a 30-minute-granularity offset.
 pub fn round_offset(whole_seconds: i32) -> i32 {
     (whole_seconds + 900) / 1800 * 1800
-}
-
-/// The updatable values of an activity that a value import can commit: every
-/// field is optional, and a field the row does not carry is left as the stored
-/// activity has it.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-pub struct ActivityValues {
-    /// Total climbing
-    pub climb: Option<i32>,
-    /// Total descending
-    pub descend: Option<i32>,
-    /// Covered distance
-    pub distance: Option<i32>,
-    /// Activity time
-    pub time: Option<i32>,
-    /// Duration
-    pub duration: Option<i32>,
-    /// Average energy output
-    pub energy: Option<i32>,
-}
-
-impl ActivityValues {
-    /// The activity with these values applied on top: every field the row
-    /// carries replaces the stored one, every field it does not carries keeps
-    /// the stored value.
-    fn apply_to(&self, act: &Activity) -> Activity {
-        Activity {
-            climb: self.climb.or(act.climb),
-            descend: self.descend.or(act.descend),
-            distance: self.distance.or(act.distance),
-            time: self.time.or(act.time),
-            duration: self.duration.unwrap_or(act.duration),
-            energy: self.energy.or(act.energy),
-            ..act.clone()
-        }
-    }
-}
-
-/// One committed row of a value import (`Activity::import_values`): the
-/// activity the row matched and the values to apply onto it.
-///
-/// The client's match is authoritative — the rider may have re-pointed a row —
-/// so the domain validates that the activity belongs to the caller and applies
-/// the values; it does not re-derive the match.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct ImportRow {
-    /// The activity the row's values land on.
-    pub activity_id: ActivityId,
-    /// The values to commit onto it.
-    pub values: ActivityValues,
 }
 
 /// The database's representation of an activity.
@@ -302,6 +250,71 @@ impl Activity {
         Ok(res)
     }
 
+    /// Replace the caller's activities with the ones sent, in the one
+    /// vec-based update lane: a single-ride edit is a one-item vec, an import
+    /// commit is the N matched activities (spec #1164, as amended).
+    ///
+    /// Update-only: every activity must exist and belong to the caller. The
+    /// validation runs over the whole vec before anything is written, and an
+    /// unknown or foreign id fails the whole commit with a [`Error::BadRequest`]
+    /// aggregating every offending row — nothing is created.
+    ///
+    /// Per row the stored activity is read fresh and replaced with the sent
+    /// one as-is — [`Activity::update`]: `register(Sub)` + update +
+    /// `register(Add)`, so the part usage and `last_used` move with the
+    /// values — and the `Summary`es are summed. There is no duplicate-id
+    /// guard: the per-row fresh reads compose last-wins harmlessly.
+    ///
+    /// `pub` because the store seam drives it over the real adapter (the
+    /// accumulation of several rows' usage deltas in one transaction is a
+    /// read-your-writes fact the canned `MockStore` cannot show).
+    pub async fn update_many(
+        activities: Vec<Activity>,
+        session: &dyn Session,
+        store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
+    ) -> TbResult<Summary> {
+        // Validate every row before writing anything, so a stale or tampered
+        // payload fails the whole commit and the error names every offending
+        // row at once rather than one per attempt.
+        let mut offenders = Vec::new();
+        for act in &activities {
+            match store.activity_read_by_id(&act.id).await? {
+                // An activity that is gone is not the caller's either: the
+                // update does not distinguish the two, so a stale payload
+                // cannot probe for activities that exist.
+                None => offenders.push(act.id.to_string()),
+                Some(stored) => {
+                    // The session's ownership rule decides; the failure is
+                    // collected (not raised) so every offending row is named
+                    // in one error. The rule's message never surfaces — the
+                    // aggregated error below names the rows — so the
+                    // signature's string stays a fixed placeholder.
+                    let owned = session
+                        .check_owner(stored.user_id, "activity update: not yours".into())
+                        .is_ok();
+                    if !owned {
+                        offenders.push(act.id.to_string());
+                    }
+                }
+            }
+        }
+        if !offenders.is_empty() {
+            return Err(Error::BadRequest(format!(
+                "activity update: activities do not exist or are not yours: {}",
+                offenders.join(", ")
+            )));
+        }
+
+        // The per-row update reads the stored activity fresh (the read the
+        // validation just proved is the caller's) and replaces it with the
+        // sent one as-is, so the usage moves with the values.
+        let mut summary = Summary::default();
+        for act in activities {
+            summary += act.update(session, store).await?;
+        }
+        Ok(summary)
+    }
+
     /// Extract the usage out of an activity
     ///
     /// If the descend value is missing, assume descend = climb
@@ -375,95 +388,6 @@ impl Activity {
         store: &mut impl ActivityStore,
     ) -> TbResult<Vec<Activity>> {
         store.activity_get_all(user).await
-    }
-
-    /// Apply a committed value import: every row's values land on the activity
-    /// it matched, and the part usage is re-registered exactly as any activity
-    /// change re-registers it.
-    ///
-    /// Returns the `Summary` of everything it touched — the updated activities
-    /// and the parts and usages their new values account for.
-    ///
-    /// The commit is all-or-nothing: every row's activity is validated to
-    /// belong to the caller before anything is written, and a row that does not
-    /// (or whose activity is gone) fails the whole import with a
-    /// [`Error::BadRequest`] naming the offending rows. A payload that names
-    /// the same activity twice fails the same way: two rows on one activity
-    /// would both pass the ownership check, and the second replace would
-    /// unregister the stored values a second time. The client's match is
-    /// authoritative — this validates ownership and applies, it does not
-    /// re-derive the match.
-    ///
-    /// `pub` because the store seam drives it over the real adapter (the
-    /// accumulation of several rows' usage deltas in one transaction is a
-    /// read-your-writes fact the canned `MockStore` cannot show).
-    pub async fn import_values(
-        rows: &[ImportRow],
-        session: &dyn Session,
-        store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
-    ) -> TbResult<Summary> {
-        // A payload that names the same activity twice would apply the second
-        // row's replace on top of the first's stale baseline, unregistering
-        // the stored values a second time — the client de-duplicates, but the
-        // commit does not trust the payload. Reject before any read, naming
-        // every offender.
-        let mut seen = HashSet::new();
-        let mut duplicates = Vec::new();
-        for row in rows {
-            if !seen.insert(&row.activity_id) {
-                duplicates.push(row.activity_id.to_string());
-            }
-        }
-        if !duplicates.is_empty() {
-            return Err(Error::BadRequest(format!(
-                "activity import: rows reference the same activity more than once: {}",
-                duplicates.join(", ")
-            )));
-        }
-
-        // Validate every row before writing anything, so a stale or tampered
-        // payload fails the whole commit and the error names every offending
-        // row at once rather than one per attempt.
-        let mut stored = Vec::with_capacity(rows.len());
-        let mut offenders = Vec::new();
-        for row in rows {
-            match store.activity_read_by_id(&row.activity_id).await? {
-                // A row whose activity is gone is not the caller's either: the
-                // import does not distinguish the two, so a stale preview
-                // cannot probe for activities that exist.
-                None => offenders.push(row.activity_id.to_string()),
-                Some(act) => {
-                    // The session's ownership rule decides; the failure is
-                    // collected (not raised) so every offending row is named
-                    // in one error. The rule's message never surfaces — the
-                    // aggregated error below names the rows — so the
-                    // signature's string stays a fixed placeholder.
-                    let owned = session
-                        .check_owner(act.user_id, "activity import: not yours".into())
-                        .is_ok();
-                    if owned {
-                        stored.push((row, act));
-                    } else {
-                        offenders.push(row.activity_id.to_string());
-                    }
-                }
-            }
-        }
-        if !offenders.is_empty() {
-            return Err(Error::BadRequest(format!(
-                "activity import: rows reference activities that are not yours: {}",
-                offenders.join(", ")
-            )));
-        }
-
-        let mut summary = Summary::default();
-        for (row, act) in stored {
-            let updated = row.values.apply_to(&act);
-            // The replace path unregisters the stored values and registers the
-            // imported ones, so the usage moves with them.
-            summary += act.replace(updated, store).await?;
-        }
-        Ok(summary)
     }
 
     pub(crate) async fn set_default_part(

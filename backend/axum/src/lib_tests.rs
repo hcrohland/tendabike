@@ -1909,45 +1909,37 @@ async fn cancel_subscription_returns_204() {
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
-/// `POST /api/activ/{id}` enqueues the `ActivityUpdate` write (the path
-/// id and the body's id must agree) and answers `204`.
+/// `PUT /api/activ` enqueues the `ActivityUpdate` write — the whole vec,
+/// parsed from the JSON body — and answers `204` with no body: a one-item
+/// vec is the ride editor's shape, and the updated activity reaches the
+/// client as the executor's `Summary` frame, the standard write contract.
 #[tokio::test]
 async fn update_activity_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
+        .withf(|_session, write| {
+            matches!(
+                write,
+                ApiWrite::ActivityUpdate { activities }
+                    if activities.len() == 1
+                        && activities[0].id == ActivityId::from("strava:1")
+                        && activities[0].climb == Some(100)
+            )
+        })
         .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
-    let (status, _headers, _body) = run_json(
+    let (status, _headers, body) = run_json(
         app,
         Method::PUT,
-        "/api/activ/strava:1",
+        "/api/activ",
         Some(&cookie),
-        r#"{"id":"strava:1","user_id":1,"what":1,"name":"Morning Ride","start":"2024-01-01T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":100,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null}"#,
+        r#"[{"id":"strava:1","user_id":1,"what":1,"name":"Morning Ride","start":"2024-01-01T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":100,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null}]"#,
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-}
-
-/// `PUT /api/activ/{id}` answers `400` when the path id differs from the
-/// body's id: the request-internal consistency check is the presentation's,
-/// and it fires before any write is enqueued (the op has no path-id concept).
-#[tokio::test]
-async fn update_activity_id_mismatch_returns_400() {
-    let (store, mock, provider) = mock_ctx();
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    // Path id strava:1, body id strava:2: the mismatch is the presentation's guard.
-    let (status, _headers, _body) = run_json(
-        app,
-        Method::PUT,
-        "/api/activ/strava:1",
-        Some(&cookie),
-        r#"{"id":"strava:2","user_id":1,"what":1,"name":"Morning Ride","start":"2024-01-01T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":100,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null}"#,
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.is_empty(), "a 204 write carries no body");
 }
 
 /// `DELETE /api/activ/{id}` enqueues the `ActivityDelete` write and
@@ -1986,51 +1978,51 @@ async fn default_gear_returns_204() {
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
-/// `POST /api/activ/import` enqueues the `ActivityImport` write (the
-/// committed rows, parsed from the JSON commit body) and answers `204` with
-/// no body: the updated activities reach the client as the executor's
-/// `Summary` frame, the standard write contract.
+/// `PUT /api/activ` carries an import commit as the N matched activities:
+/// the whole vec is enqueued as one `ActivityUpdate` write (one executor
+/// message, one transaction) and answered `204` with no body.
 #[tokio::test]
-async fn import_answers_204() {
+async fn update_activity_import_commit_returns_204() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write()
         .times(1)
         .withf(|_session, write| {
             matches!(
                 write,
-                ApiWrite::ActivityImport { rows }
-                    if rows.len() == 1
-                        && rows[0].activity_id == ActivityId::from("strava:1")
-                        && rows[0].values.climb == Some(900)
-                        && rows[0].values.descend.is_none()
+                ApiWrite::ActivityUpdate { activities }
+                    if activities.len() == 2
+                        && activities[0].id == ActivityId::from("strava:1")
+                        && activities[0].climb == Some(900)
+                        && activities[1].id == ActivityId::from("strava:2")
+                        && activities[1].climb == Some(800)
             )
         })
         .returning(|_session, _write| Ok(WriteOutcome::Summary(Summary::default())));
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
-    let body = r#"{"rows":[{"activity_id":"strava:1","values":{"climb":900}}]}"#;
+    let body = r#"[{"id":"strava:1","user_id":1,"what":1,"name":"Morning Ride","start":"2024-01-01T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":900,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null},{"id":"strava:2","user_id":1,"what":1,"name":"Evening Ride","start":"2024-01-02T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":800,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null}]"#;
     let (status, _headers, body) =
-        run_json(app, Method::POST, "/api/activ/import", Some(&cookie), body).await;
+        run_json(app, Method::PUT, "/api/activ", Some(&cookie), body).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(body.is_empty(), "a 204 write carries no body");
 }
 
-/// `POST /api/activ/import` answers `400` when the domain rejects the commit
-/// (a row whose activity is not the caller's): the error names the offending
-/// rows.
+/// `PUT /api/activ` answers `400` when the domain rejects the commit (an
+/// activity that is not the caller's): the one aggregated error names the
+/// offending rows.
 #[tokio::test]
-async fn import_rejection_maps_to_400() {
+async fn update_activity_rejection_maps_to_400() {
     let (store, mut mock, provider) = mock_ctx();
     mock.expect_write().times(1).returning(|_session, _write| {
         Err(Error::BadRequest(
-            "activity import: rows reference activities that are not yours: strava:9".to_string(),
+            "activity update: activities do not exist or are not yours: strava:9".to_string(),
         ))
     });
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
-    let body = r#"{"rows":[{"activity_id":"strava:9","values":{"climb":900}}]}"#;
+    let body = r#"[{"id":"strava:9","user_id":1,"what":1,"name":"Morning Ride","start":"2024-01-01T08:00:00Z","duration":3600,"time":null,"distance":20000,"climb":900,"descend":100,"energy":5000,"gear":null,"device_name":null,"external_id":null}]"#;
     let (status, _headers, body) =
-        run_json(app, Method::POST, "/api/activ/import", Some(&cookie), body).await;
+        run_json(app, Method::PUT, "/api/activ", Some(&cookie), body).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(
         String::from_utf8_lossy(&body).contains("strava:9"),

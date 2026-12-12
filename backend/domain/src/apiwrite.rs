@@ -54,10 +54,10 @@
 //!   delivery.
 
 use crate::{
-    Activity, ActivityId, ImportRow, Notification, NotificationId, Part, PartId, PartNote,
-    PartNoteId, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId, Session,
-    Shop, ShopId, Store, SubscriptionId, Summary, TbResult, attach_assembly, detach_assembly,
-    dispose_assembly, recover_assembly,
+    Activity, ActivityId, Notification, NotificationId, Part, PartId, PartNote, PartNoteId,
+    PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId, Session, Shop, ShopId,
+    Store, SubscriptionId, Summary, TbResult, attach_assembly, detach_assembly, dispose_assembly,
+    recover_assembly,
 };
 use time::OffsetDateTime;
 
@@ -86,16 +86,14 @@ pub struct NoteFile {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiWrite {
     // --- activity (`/api/activ`) ---
-    /// `PUT /api/activ/{id}` — change an activity. The path id and the
-    /// body's id must agree; that check is the presentation's (the domain op
-    /// has no path-id concept).
-    ActivityUpdate { activity: Activity },
+    /// `PUT /api/activ` — the unified vec-based update lane: the ids ride
+    /// inside each item, no path id. A single-ride edit is a one-item vec, an
+    /// import commit the N matched activities. Update-only — an unknown or
+    /// foreign id fails the whole write, nothing is created. One executor
+    /// message = one transaction over the whole vec (ADR-0012).
+    ActivityUpdate { activities: Vec<Activity> },
     /// `DELETE /api/activ/{id}`.
     ActivityDelete { id: ActivityId },
-    /// `POST /api/activ/import` — commit the rows of a value import: each
-    /// row's activity id and the values to apply. The client's match is
-    /// authoritative; the domain validates ownership and applies.
-    ActivityImport { rows: Vec<ImportRow> },
     /// `POST /api/activ/defaultgear` — make this gear the default for the
     /// activity types it serves.
     ActivityDefaultGear { gear: PartId },
@@ -290,15 +288,12 @@ pub async fn exec(
 ) -> TbResult<WriteOutcome> {
     match write {
         // --- activity ---
-        ApiWrite::ActivityUpdate { activity } => Ok(WriteOutcome::Summary(
-            activity.update(session, store).await?,
+        ApiWrite::ActivityUpdate { activities } => Ok(WriteOutcome::Summary(
+            Activity::update_many(activities, session, store).await?,
         )),
         ApiWrite::ActivityDelete { id } => {
             Ok(WriteOutcome::Summary(id.delete(session, store).await?))
         }
-        ApiWrite::ActivityImport { rows } => Ok(WriteOutcome::Summary(
-            Activity::import_values(&rows, session, store).await?,
-        )),
         ApiWrite::ActivityDefaultGear { gear } => Ok(WriteOutcome::Summary(
             Activity::set_default_part(gear, session, store).await?,
         )),

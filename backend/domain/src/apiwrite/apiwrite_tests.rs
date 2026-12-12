@@ -23,9 +23,9 @@ use crate::test_support::{
 };
 use crate::traits::{ActivityStore, PartNoteStore, PartStore};
 use crate::{
-    ActTypeId, Activity, ActivityId, ActivityValues, Error, ImportRow, MAX_TIME, NotificationId,
-    Part, PartId, PartNote, PartNoteId, Service, ServiceId, ServicePlan, ServicePlanId, Shop,
-    ShopId, ShopSubscription, SubscriptionId, SubscriptionStatus, Summary, Usage, UsageId, UserId,
+    ActTypeId, Activity, ActivityId, Error, MAX_TIME, NotificationId, Part, PartId, PartNote,
+    PartNoteId, Service, ServiceId, ServicePlan, ServicePlanId, Shop, ShopId, ShopSubscription,
+    SubscriptionId, SubscriptionStatus, Summary, Usage, UsageId, UserId,
 };
 use time::macros::datetime;
 
@@ -265,27 +265,41 @@ async fn part_delete_missing_is_not_found() -> TbResult<()> {
 // --- Activity ---
 
 #[tokio::test]
-async fn activity_update_dispatches() -> TbResult<()> {
+async fn activity_update_dispatches_the_whole_vec() -> TbResult<()> {
     let mut store = MockStore::new();
-    let stored = activity_row(ActivityId::from("1"), "Morning Ride");
-    let stored_read = stored.clone();
-    store
-        .expect_activity_read_by_id()
-        .returning(move |_| Ok(Some(stored_read.clone())));
+    let stored_a = activity_row(ActivityId::from("1"), "Morning Ride");
+    let stored_b = activity_row(ActivityId::from("2"), "Evening Ride");
+    let mut act_a = stored_a.clone();
+    act_a.name = "Renamed Ride".to_string();
+    let mut act_b = stored_b.clone();
+    act_b.name = "Also Renamed".to_string();
+    store.expect_activity_read_by_id().returning(move |id| {
+        if *id == ActivityId::from("1") {
+            Ok(Some(stored_a.clone()))
+        } else {
+            Ok(Some(stored_b.clone()))
+        }
+    });
     store.expect_activity_update().returning(Ok);
 
-    let mut act = stored.clone();
-    let id = act.id.clone();
-    act.name = "Renamed Ride".to_string();
     let summary = outcome_summary(
         exec(
-            ApiWrite::ActivityUpdate { activity: act },
+            ApiWrite::ActivityUpdate {
+                activities: vec![act_a, act_b],
+            },
             &test_session(),
             &mut store,
         )
         .await?,
     );
-    assert_eq!(summary.activities.get(&id).unwrap().name, "Renamed Ride");
+    assert_eq!(
+        summary.activities.get(&ActivityId::from("1")).unwrap().name,
+        "Renamed Ride"
+    );
+    assert_eq!(
+        summary.activities.get(&ActivityId::from("2")).unwrap().name,
+        "Also Renamed"
+    );
     Ok(())
 }
 
@@ -337,41 +351,6 @@ async fn activity_delete_missing_is_not_found() -> TbResult<()> {
     .await
     .unwrap_err();
     assert!(matches!(err, Error::NotFound(_)));
-    Ok(())
-}
-
-#[tokio::test]
-async fn activity_import_applies_the_committed_rows() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let stored = activity_row(ActivityId::from("1"), "Morning Ride");
-    store
-        .expect_activity_read_by_id()
-        .returning(move |_| Ok(Some(stored.clone())));
-    store.expect_activity_update().returning(Ok);
-
-    let outcome = exec(
-        ApiWrite::ActivityImport {
-            rows: vec![ImportRow {
-                activity_id: ActivityId::from("1"),
-                values: ActivityValues {
-                    climb: Some(900),
-                    ..Default::default()
-                },
-            }],
-        },
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-    let summary = outcome_summary(outcome);
-    assert_eq!(
-        summary
-            .activities
-            .get(&ActivityId::from("1"))
-            .unwrap()
-            .climb,
-        Some(900)
-    );
     Ok(())
 }
 

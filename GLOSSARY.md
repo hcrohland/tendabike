@@ -92,7 +92,7 @@ _Avoid_: severity (the display state it yields), status, deadline
 ### Activity
 
 **value import**:
-The rider-initiated flow that brings a provider CSV export (a Garmin export) into TendaBike: the client parses the file, maps its columns onto activity fields, matches each row to an activity by the minute-level start-time rule, and previews the whole import — the match is a client-side derivative (a preview, never stored state, ADR-0002) — then commits the resolved rows, which the domain applies in one all-or-nothing transaction; the updated activities reach the client as the executor's `Summary` frame. Each activity can be matched only once: duplicate rows are skipped automatically.
+The rider-initiated flow that brings a provider CSV export (a Garmin export) into TendaBike: the client parses the file, maps its columns onto activity fields, matches each row to an activity by the minute-level start-time rule, and previews the whole import — the match is a client-side derivative (a preview, never stored state, ADR-0002) — then commits the matched activities as a vec of full activity objects, which the domain replaces the stored activities with in one all-or-nothing transaction (the unified update lane, `PUT /api/activ`); the updated activities reach the client as the executor's `Summary` frame. Each activity can be matched only once: duplicate rows are skipped automatically.
 _Avoid_: Garmin upload (the old modal and its `{good, bad}` match report), sync (the provider lane is a separate flow)
 
 ### Session
