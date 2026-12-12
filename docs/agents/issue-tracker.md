@@ -19,18 +19,17 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 |---|---|
 | List open issues | `gh issue list --state open --json number,title,assignees,labels` |
 | View an issue | `gh issue view <n> --json title,body,labels,assignees,state,comments,subIssues` |
-| Create an issue | `gh issue create --title "…" --body "…" --label "…"` |
-| Create as sub-issue | `gh issue create --title "…" --body "…" --parent <n>` |
-| Create blocked by | `gh issue create --title "…" --body "…" --blocked-by <n1>,<n2>` |
+| Create an issue | `gh issue create --title "…" --body-file /tmp/body.md --label "…"` |
+| Create as sub-issue | `gh issue create --title "…" --body-file /tmp/body.md --parent <n>` |
+| Create blocked by | `gh issue create --title "…" --body-file /tmp/body.md --blocked-by <n1>,<n2>` |
 | Edit labels | `gh issue edit <n> --add-label "…" --remove-label "…"` |
 | Assign | `gh issue edit <n> --add-assignee <login>` |
-| Comment | `gh issue comment <n> --body "…"` |
+| Comment | `gh issue comment <n> --body-file /tmp/body.md` |
 | Close | `gh issue close <n> --reason completed` |
-| Create PR | `gh pr create --head <branch> --title "…" --body "…"` |
+| Create PR | `gh pr create --head <branch> --title "…" --body-file /tmp/body.md` |
 | Check PR | sync to current `main`, then verify CI + mergeability — see **Check PR** below |
 | Merge PR | **Check PR** (above), then `gh pr merge <n> --squash` |
-| View PR inline review comments | `gh api repos/<owner>/<repo>/pulls/<n>/comments` |
-| Reply to a review comment | `gh api repos/<owner>/<repo>/pulls/<n>/comments -F in_reply_to=<id> -f body="…"` |
+| PR inline review comments | Fetch and reply — see **Review comments** below |
 | Add sub-issue | `gh issue edit <parent> --add-sub-issue <child1>,<child2>` |
 | Add blocked-by | `gh issue edit <n> --add-blocked-by <blocker1>,<blocker2>` |
 | Add blocking | `gh issue edit <n> --add-blocking <n1>,<n2>` |
@@ -45,7 +44,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 **Review comments:** `gh pr view --json comments` returns only the review body, not the inline review comments. Fetch them with `gh api repos/<owner>/<repo>/pulls/<n>/comments` (`--jq '.[] | {id, path, line, original_line, diff_hunk, body}'`); an anchor may be file-level (`line: null`) or pinned to a stale line — compare `original_line`/`diff_hunk` against the current file before editing. When replying, `-F in_reply_to=<id>` sends the id as a number — `-f` stringifies it and the API 422s.
 
-**Body gotcha:** a markdown body with backticks (or other shell-special characters) passed inline to `--body` trips the shell's command-substitution scanner. Write the body to a temp file and pass `--body-file` instead.
+**Body gotcha:** a markdown body with backticks (or other shell-special characters) passed inline to `--body` trips the shell's command-substitution scanner. Write the body to a temp file and pass `--body-file` instead — the create/comment/PR rows above do.
 
 **Hint noise:** gh may append an extension `hint:` block (about waiting for review or merge) after command output. When consuming output programmatically, filter it: `gh ... 2>&1 | sed '/^hint:/,$d'`.
 

@@ -37,8 +37,11 @@ Every suite runs the crate's own logic for real and scripts only its I/O seams, 
 
 ## The shared provider kit
 
-The provider HTTP seams share one canned-response kit, `tb_provider::test_support` (`provider/src/test_support.rs`): `CannedState`, the single shared per-thread `thread_local` map, and the `begin_test` / `in_test_mode` / `queue` / `queue_error` / `pop_test_canned` / `requests` free functions over it. The kit is the one canned seam — the thread-local map is the only scripted-response store (the process-wide global that once served the DB suite's spawned-thread session is retired, #1150). The kit owns the `thread_local` and the accessors; each driver's seam keeps only its fixture constructors and its provider-specific extras (e.g. Strava's deauthorization recorder and token-cache seeder). The hermeticity guard — a script cannot leak across tests — is pinned in the kit's own suite. The shared scripting surface:
+The provider HTTP seams share one canned-response kit, `tb_provider::test_support` (`provider/src/test_support.rs`): the per-thread `thread_local` map is the only scripted-response store — the kit is the one canned seam. The kit owns the map and the accessors below; each driver's seam keeps only its fixture constructors and its provider-specific extras (e.g. Strava's deauthorization recorder and token-cache seeder). The hermeticity guard — a script cannot leak across tests — is pinned in the kit's own suite. The shared surface:
 
+- `begin_test()` — reset the map to a fresh state and mark the thread in test mode (per-test isolation); driver `setup()` helpers call it
+- `in_test_mode()` — whether the thread is in test mode
 - `queue(uri, json)` — script a JSON response body for an **exact** request URI (FIFO per URI)
-- `queue_error(uri, error)` — script an error for an exact URI; unscripted URIs yield `Error::BadRequest`
+- `queue_error(uri, error)` — script an error for an exact URI
+- `pop_test_canned(uri, provider)` — the seams' read-side entry: records the request, returns the queued body/error; in test mode an unqueued URI yields `Error::BadRequest`
 - `requests() -> Vec<String>` — every requested URI, in order (assert on it to verify API calls)
