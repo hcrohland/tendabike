@@ -4,7 +4,7 @@ All `tb_domain` tests run DB-free (no database). One `<name>_tests.rs` module pe
 
 ## Behavior ownership
 
-`tb_domain` owns the **domain-level results** (the `Summary`, the `TbResult`): pure value-logic needs no store, and every store-touching test runs the real domain operation over [`MockStore`], asserting the domain result. The domain logic runs for real; only the store I/O the operation calls is scripted. Store *behavior* (keying, normalization, commit/abort, `RowNotFound` mapping, the read/write roundtrips) is not duplicated here — it is verified once on the sqlx seam suite (see [`sqlx.md`](sqlx.md)); the seam contract is recorded in [`docs/agents/domain-flow.md`](../../../docs/agents/domain-flow.md), "The store seam".
+`tb_domain` owns the **domain-level results** (`Summary`, `TbResult`) — the seam table in [tests.md](../tests.md) is the source of truth. Store *behavior* is not re-verified here: keying, normalization, commit/abort, the `RowNotFound` → `NotFound` mapping, the `PartId::read`/`name` lossless roundtrip, and the 30-minute activity offset rounding live once on the sqlx seam suite ([`sqlx.md`](sqlx.md)); the seam contract is recorded in [`docs/agents/domain-flow.md`](../../../docs/agents/domain-flow.md), "The store seam".
 
 ## Test tiers
 
@@ -13,8 +13,6 @@ All `tb_domain` tests run DB-free (no database). One `<name>_tests.rs` module pe
 | A | Pure logic (types, enums, ID wrappers, field projection) | None | `parttypeid_is_main_bike` |
 | B | Single-entity CRUD + validation (domain logic over canned rows) | `MockStore` | `partid_is_main_for_bike` |
 | C | Cross-entity integration (dispose/restore, registration, usage aggregation) | `MockStore` | `dispose_assembly_all_disposes_subparts` |
-
-The `MockStore` is a canned dependency: the domain logic runs for real, only the store I/O is scripted. Tests that would exercise the *database's* behavior (the `PartId::read`/`name` lossless roundtrip, `RowNotFound` → `NotFound`, the 30-minute activity offset rounding) are not run here — they live on the sqlx seam.
 
 ## Key infrastructure
 
