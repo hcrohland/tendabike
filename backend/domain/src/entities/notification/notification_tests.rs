@@ -90,6 +90,30 @@ fn notification_state_serde_is_lowercase() {
 }
 
 #[test]
+fn lifecycle_from_str_roundtrip() {
+    assert_eq!(
+        "persistent".parse::<NotificationLifecycle>().unwrap(),
+        NotificationLifecycle::Persistent
+    );
+    assert_eq!(
+        "transient".parse::<NotificationLifecycle>().unwrap(),
+        NotificationLifecycle::Transient
+    );
+}
+
+#[test]
+fn state_from_str_roundtrip() {
+    assert_eq!(
+        "new".parse::<NotificationState>().unwrap(),
+        NotificationState::New
+    );
+    assert_eq!(
+        "seen".parse::<NotificationState>().unwrap(),
+        NotificationState::Seen
+    );
+}
+
+#[test]
 fn notification_wire_roundtrip_preserves_kind_data() {
     // A shop-scoped part notification carries the part and shop data in its kind.
     let notification = transient_notification();

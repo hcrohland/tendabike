@@ -19,10 +19,10 @@
 //! database and verifies the store's I/O contract: the fixture roundtrip,
 //! and the store-path rules that only the database adapter can exercise —
 //! attachment delete identity, successor lookup, adjacent-merge trigger,
-//! `find_part_attached_already` for a never-attached part, activity
-//! duplicate-id rejection, update field preservation, time-range boundary,
-//! `get_all` ordering, and the first-user admin seat
-//! (the first user of an empty `users` table is the admin, atomically).
+//! attachment duplicate-key rejection, activity duplicate-id rejection,
+//! update field preservation, time-range boundary, `get_all` ordering, and
+//! the first-user admin seat (the first user of an empty `users` table is
+//! the admin, atomically).
 //!
 //! Domain-level rules (attach, detach, dispose, upsert, delete, and the
 //! `ApiWrite`/`ApiRead` dispatch paths) are owned by the in-memory suite in
@@ -49,9 +49,9 @@
 //!
 //! The suite is ignored by default: every test carries
 //! `#[ignore]`, so a plain `cargo test --workspace` run (no database)
-//! reports the 32 tests ignored and executes none of them,
+//! reports the whole suite ignored and executes none of it,
 //! and the existing in-memory suites stay green. It runs with
-//! `cargo test -- --include-ignored` (the `--` matters: `--include-ignored`
+//! `cargo test -- --ignored` (the `--` matters: `--ignored`
 //! is a libtest flag, not a cargo flag), and it fails loudly whenever it
 //! cannot run: without `SCRATCH_DATABASE_URL`, every test fails with the
 //! no-URL message, and a scratch database that cannot be prepared fails
@@ -61,8 +61,9 @@
 //! The CI job that runs this suite against a real Postgres service is the
 //! required `rust` job in `.github/workflows/test.yml`: it
 //! carries a `postgres:18` service, sets `SCRATCH_DATABASE_URL` to a scratch
-//! database, and runs `cargo test --release -- --include-ignored`, so the
-//! suite is part of the one required gate.
+//! database, and runs the whole suite in one invocation (the offline tests
+//! plus the ignored seam suites), so the suite is part of the one required
+//! gate.
 //! `database_is_reachable` is the named canary: it fails the job loudly when
 //! the scratch database cannot be prepared.
 
@@ -1076,118 +1077,76 @@ async fn assembly_get_by_types_gear_position_and_time() -> tb_domain::TbResult<(
     .await
 }
 
-/// Moving an assembly onto an occupied slot, through the real store: the
-/// domain op runs its insert/delete sequence on real Postgres, where the
-/// (part_id, attached) primary key rejects any row inserted twice. The front
-/// brake assembly (brake + pad) moves to the rear slot, where the rear brake
-/// assembly sits: the sitting rows are cut off, the moved assembly takes the
-/// new slot (the pad follows the brake), and the sitting assembly's pad
-/// stays on its loose brake.
+/// The attachment row is keyed by `(part_id, attached)` — the database's key,
+/// the row identity the domain's delete addresses: a second insert with the
+/// same pair hits the primary key and maps to `Error::DatabaseFailure`, no
+/// matter how the rest of the row differs. The cut + create sequence that
+/// must not produce such a duplicate — the move algorithm — is owned by the
+/// domain pin (`attach_assembly_moves_onto_occupied_slot` in `tb_domain`).
 #[tokio::test]
 #[ignore]
-async fn attach_assembly_moves_onto_occupied_slot_on_real_store() -> tb_domain::TbResult<()> {
+async fn attachment_create_rejects_duplicate_part_and_attached() -> tb_domain::TbResult<()> {
     with_seam(|mut store| async move {
         let bike = create_part("Main Bike", "TendaBike", "Standard", BIKE, &mut store).await;
-        let f_brake = create_part(
-            "Front Brake",
+        let brake = create_part(
+            "Brake",
             "Shimano",
             "BR-R580",
             part_type_ids::BRAKE,
-            &mut store,
-        )
-        .await;
-        let f_pad = create_part(
-            "Front Brake Pad",
-            "Shimano",
-            "J03C",
-            part_type_ids::BRAKE_PAD,
-            &mut store,
-        )
-        .await;
-        let r_brake = create_part(
-            "Rear Brake",
-            "Shimano",
-            "BR-R580",
-            part_type_ids::BRAKE,
-            &mut store,
-        )
-        .await;
-        let r_pad = create_part(
-            "Rear Brake Pad",
-            "Shimano",
-            "J03C",
-            part_type_ids::BRAKE_PAD,
             &mut store,
         )
         .await;
 
-        // The initial flat rows: front brake + pad at the front slot, rear
-        // brake + pad at the rear slot, all on the bike.
         let t0 = attachment_time();
-        for (part, position) in [
-            (f_brake.id, tb_domain::Position::Front),
-            (f_pad.id, tb_domain::Position::Front),
-            (r_brake.id, tb_domain::Position::Rear),
-            (r_pad.id, tb_domain::Position::Rear),
-        ] {
-            store
-                .attachment_create(att(part, t0, bike.id, position, MAX_TIME))
-                .await?;
-        }
+        store
+            .attachment_create(att(
+                brake.id,
+                t0,
+                bike.id,
+                tb_domain::Position::Front,
+                MAX_TIME,
+            ))
+            .await?;
 
-        // Move the front brake assembly to the rear slot: no duplicate
-        // (part, attached) row may be inserted.
-        let move_at = later_time();
-        tb_domain::attach_assembly(
-            &test_session(),
-            f_brake.id,
-            move_at,
-            bike.id,
-            tb_domain::Position::Rear,
-            true,
-            &mut store,
-        )
-        .await?;
+        // The first row is stored, and the same part at a later time succeeds.
+        let stored = store
+            .attachment_get_by_part_and_time(brake.id, t0)
+            .await?
+            .expect("the first row is stored");
+        assert_eq!(stored.part_id, brake.id);
+        store
+            .attachment_create(att(
+                brake.id,
+                later_time(),
+                bike.id,
+                tb_domain::Position::Rear,
+                MAX_TIME,
+            ))
+            .await?;
 
-        // The moved assembly (brake + pad) sits at the rear slot, cut off
-        // from its front rows at the move time …
-        let moved = store.attachments_all_by_part(f_brake.id).await?;
-        assert_eq!(moved.len(), 2);
-        assert!(moved.iter().any(|a| {
-            a.attached == t0 && a.position == tb_domain::Position::Front && a.detached == move_at
-        }));
-        assert!(moved.iter().any(|a| {
-            a.attached == move_at
-                && a.gear == bike.id
-                && a.position == tb_domain::Position::Rear
-                && a.detached == MAX_TIME
-        }));
-        let pad = store.attachments_all_by_part(f_pad.id).await?;
-        assert_eq!(pad.len(), 2);
-        assert!(pad.iter().any(|a| {
-            a.attached == move_at
-                && a.gear == bike.id
-                && a.position == tb_domain::Position::Rear
-                && a.detached == MAX_TIME
-        }));
-        // … and the sitting assembly is cut off, its pad staying on its
-        // loose brake.
-        let r_brake_rows = store.attachments_all_by_part(r_brake.id).await?;
-        assert_eq!(r_brake_rows.len(), 1);
-        assert_eq!(r_brake_rows[0].detached, move_at);
-        let r_pad_rows = store.attachments_all_by_part(r_pad.id).await?;
-        assert_eq!(r_pad_rows.len(), 2);
+        // The duplicate comes last: the same `(part_id, attached)` pair in a
+        // different slot must fail — the pair is the key. A failed statement
+        // aborts the Postgres transaction, so nothing may follow it inside
+        // this test.
+        let err = store
+            .attachment_create(att(
+                brake.id,
+                t0,
+                bike.id,
+                tb_domain::Position::Rear,
+                MAX_TIME,
+            ))
+            .await
+            .expect_err("a duplicate (part_id, attached) must fail");
         assert!(
-            r_pad_rows.iter().any(|a| {
-                a.attached == move_at && a.gear == r_brake.id && a.detached == MAX_TIME
-            })
+            matches!(err, tb_domain::Error::DatabaseFailure(_)),
+            "a duplicate (part_id, attached) must be a DatabaseFailure, got {err:?}"
         );
 
         Ok(())
     })
     .await
 }
-
 /// Finding the attachment already attached to a part: the row of this part
 /// at this gear and slot that ended exactly at the query time — the
 /// adjacent-merge trigger (unified rule #407).

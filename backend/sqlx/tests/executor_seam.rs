@@ -50,7 +50,7 @@
 //!
 //! ## The scratch database this suite uses
 //!
-//! The suite is ignored by default (`-- --include-ignored` runs it) and
+//! The suite is ignored by default (`-- --ignored` runs it) and
 //! fails loudly whenever it cannot run, exactly like the store seam suite
 //! (`store_seam.rs`): without `SCRATCH_DATABASE_URL` every test fails with
 //! the no-URL message, and a scratch database that cannot be prepared fails
