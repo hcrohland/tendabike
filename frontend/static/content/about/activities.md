@@ -69,7 +69,7 @@ it:
   long as you haven't imported it. See [Getting started](/about/onboarding) for
   the first import and the **Import Activities** button in the top bar.
 - **With CSV File** — Strava doesn't record descent, so the descent your
-  Garmin measured is missing from your Strava rides; a CSV export carries it.
+  device measured is missing from your Strava rides; a CSV export carries it.
   The file is parsed in your browser and a preview shows what the import will
   change: every column mapped onto an activity field — the columns are yours
   to map — every row matched to a ride by its start time. Skip the rows you
