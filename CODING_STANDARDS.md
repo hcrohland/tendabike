@@ -49,6 +49,18 @@ A crate's test suite and its guide narrate only their own crate. Naming another 
 
 A hand-built fixture row (an attachment, a part, a plan) is a claim that the domain can produce that shape. When the fixture's shape is load-bearing for the behaviour under test, ground it in the domain's write path — its tests, the store's writes, the ADR — before encoding it. A test that passes on a row the domain can never write encodes a hypothesis as fact, and the next reader takes the comment at face value.
 
+## Test hygiene
+
+The prune criteria — the signs an audit looks for and the reviewer rejects, established by the #1160 provider prune and reapplied across the crates in #1180. Each line names the sign, then the healthy form:
+
+- **Mock-echo**: the assertion checks the double's own canned reply — the test proves the double, not the code. Healthy: the assertion consumes what the production code computed — a transformed value, a captured argument, a summary shape.
+- **Tautology**: a `Default`/`Clone`/`PartialEq` derive, a constant asserted against its own definition, or a library's formatting pinned as domain behaviour. Healthy: pin the domain's computation or the wire contract.
+- **Witness test**: a test of an `#[automock]`/`mock!` double itself — set an expectation, assert the canned outcome. Healthy: tests drive the production logic across the seam; the double's generation is mockall's job.
+- **Test-only-helper test**: a test of a `#[cfg(test)]`-only helper whose production counterpart is pinned elsewhere or nowhere. Healthy: pin the production path; when the helper goes, its tests go with it or move to the production pin.
+- **Unpinned `expect_*`**: the test name claims a call the mock satisfies with zero calls. Healthy: `.times(n)` wherever the call happening *is* the behaviour.
+- **Stateful double**: a hand-rolled call-order counter scripting canned responses. Healthy: stateless id-keyed expectations; `.times(n)` for the call count. An observation recorder that shares its recording (the `RecordingPusher` pattern) is not the violation — the statelessness rule binds scripting responses, not observing calls.
+- **Delegation violation**: a test asserting behaviour another suite owns — a domain test simulating store keying or PK enforcement, a seam test re-asserting a domain result. Healthy: the shared guide's seam-model table assigns ownership; pin your own layer's facts, delegate the rest.
+
 ## Public surface
 
 Every item has the narrowest visibility that compiles: `pub` only if a different crate names it, `pub(crate)` only if a different module names it, `private` otherwise.
