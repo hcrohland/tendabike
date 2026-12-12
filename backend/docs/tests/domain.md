@@ -12,7 +12,7 @@ All `tb_domain` tests run DB-free (no database). One `<name>_tests.rs` module pe
 |------|-------|-------|---------|
 | A | Pure logic (types, enums, ID wrappers, field projection) | None | `parttypeid_is_main_bike` |
 | B | Single-entity CRUD + validation (domain logic over canned rows) | `MockStore` | `partid_is_main_for_bike` |
-| C | Cross-entity integration (dispose/restore, registration, usage aggregation) | `MockStore` | `part_dispose_restores_usage` |
+| C | Cross-entity integration (dispose/restore, registration, usage aggregation) | `MockStore` | `dispose_assembly_all_disposes_subparts` |
 
 The `MockStore` is a canned dependency: the domain logic runs for real, only the store I/O is scripted. Tests that would exercise the *database's* behavior (the `PartId::read`/`name` lossless roundtrip, `RowNotFound` → `NotFound`, the 30-minute activity offset rounding) are not run here — they live on the sqlx seam.
 

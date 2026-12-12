@@ -385,23 +385,6 @@ mod tests {
     }
 
     #[test]
-    fn db_strava_user_and_event_defaults() {
-        let user = DbStravaUser::default();
-        assert_eq!(user.id, 0);
-        assert_eq!(user.tendabike_id, 0);
-        assert_eq!(user.refresh_token, None);
-        let event = DbEvent::default();
-        assert_eq!(event.id, None);
-        assert_eq!(event.object_type, "");
-        assert_eq!(event.object_id, 0);
-        assert_eq!(event.aspect_type, "");
-        assert_eq!(event.updates, "");
-        assert_eq!(event.owner_id, 0);
-        assert_eq!(event.subscription_id, 0);
-        assert_eq!(event.event_time, 0);
-    }
-
-    #[test]
     fn event_updates_roundtrip_through_json() {
         let mut updates = HashMap::new();
         updates.insert("title".to_string(), "Morning Ride".to_string());

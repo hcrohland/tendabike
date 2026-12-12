@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use super::*;
 use crate::MAX_TIME;
-use crate::test_support::{MockStore, fixtures, mock_session, mock_session_with_shop, sole_live};
+use crate::test_support::{
+    MockStore, fixtures, mock_session, mock_session_with_shop, part_type_ids, sole_live,
+};
 
 use fixtures::{sample_purchase_date, test_session, test_user};
 
@@ -781,14 +783,18 @@ async fn service_plan_snooze_positioned_incoherent_position_rejected() -> TbResu
 // === ServicePlan — position validation ===
 
 /// SP-40: creating a generic plan with a valid position for a positioned type
-/// (the dev-only light type) succeeds.
+/// (the dev-only light type) succeeds. The light type is dev-only — absent
+/// from the registry in release builds — so the test is gated like the
+/// sibling light/bulb tests.
+#[cfg(debug_assertions)]
 #[tokio::test]
 async fn service_plan_create_with_valid_position() -> TbResult<()> {
+    let light = part_type_ids::LIGHT;
     let mut store = MockStore::new();
     let plan = ServicePlan {
         id: ServicePlanId::new(),
         part: None,
-        what: PartTypeId::from(21), // light type (dev-only, positioned)
+        what: light, // light type (dev-only, positioned)
         position: Some(Position::Front),
         name: "Front light service".to_string(),
         days: Some(90),
@@ -806,7 +812,7 @@ async fn service_plan_create_with_valid_position() -> TbResult<()> {
     let created = ServicePlan::create(plan, &test_session(), &mut store).await?;
 
     assert_eq!(created.position, Some(Position::Front));
-    assert_eq!(created.what, PartTypeId::from(21));
+    assert_eq!(created.what, light);
     Ok(())
 }
 

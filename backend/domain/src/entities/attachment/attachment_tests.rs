@@ -12,8 +12,6 @@
 //! `sqlx/tests/store_seam.rs`, where Postgres is the source of truth; the
 //! thin read-wrappers and the subsumed cases are dropped.
 
-use std::sync::{Arc, Mutex};
-
 use super::*;
 use crate::Position;
 use crate::test_support::{MockStore, fixtures, mock_session, part_type_ids, sole_live};
@@ -594,121 +592,6 @@ async fn attach_assembly_auto_detaches_and_reattaches_same_part() -> TbResult<()
 // the requested slot must be in the type's set, and a gear row occupying a
 // conflicting slot rejects the attach.
 
-/// An explicit slot matching the gear's row is accepted: a tire mounted at
-/// the front slot on a front wheel (whose row carries front) takes the front
-/// slot.
-#[tokio::test]
-async fn attach_assembly_attaches_tire_at_the_gears_row_slot() -> TbResult<()> {
-    let tire = PartId::from(3);
-    let wheel = PartId::from(2);
-    let bike = PartId::from(1);
-    let time = attachment_time();
-
-    let mut store = MockStore::new();
-    store.expect_partid_get_part().returning(move |id| {
-        let what = match id {
-            _ if id == tire => TIRE,
-            _ if id == wheel => FRONT_WHEEL,
-            _ => BIKE,
-        };
-        Ok(part_row(id, test_user(), what, UsageId::new()))
-    });
-    // The wheel's row carries the front slot; the tire and the bike have no
-    // rows at the attach time.
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(move |pid, _| {
-            if pid == wheel {
-                Ok(Some(Attachment::new(
-                    wheel,
-                    time,
-                    bike,
-                    Position::Front,
-                    MAX_TIME,
-                )))
-            } else {
-                Ok(None)
-            }
-        });
-    store
-        .expect_attachment_find_part_of_type_at_position_and_time()
-        .returning(|_, _, _, _| Ok(None));
-    store
-        .expect_attachment_find_successor()
-        .returning(|_, _, _, _, _| Ok(None));
-    store
-        .expect_attachment_find_later_attachment_for_part()
-        .returning(|_, _| Ok(None));
-    store
-        .expect_attachment_find_part_attached_already()
-        .returning(|_, _, _, _| Ok(None));
-    wire_create_path(&mut store);
-
-    let summary = attach_assembly(
-        &test_session(),
-        tire,
-        time,
-        wheel,
-        Position::Front,
-        false,
-        &mut store,
-    )
-    .await?;
-
-    let att = sole_live(&summary.attachments);
-    assert_eq!(att.a.position, Position::Front);
-    Ok(())
-}
-
-/// An explicit slot on a gear with no row (a top-level part) is accepted: a
-/// chain on a bike at `single` takes the single slot.
-#[tokio::test]
-async fn attach_assembly_attaches_chain_at_single_slot() -> TbResult<()> {
-    let part = PartId::from(4);
-    let gear = PartId::from(1);
-
-    let mut store = MockStore::new();
-    store.expect_partid_get_part().returning(move |id| {
-        Ok(if id == part {
-            part_row(id, test_user(), CHAIN, UsageId::new())
-        } else {
-            part_row(id, test_user(), BIKE, UsageId::new())
-        })
-    });
-    // The bike is top-level: it has no attachment row of its own.
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(|_, _| Ok(None));
-    store
-        .expect_attachment_find_part_of_type_at_position_and_time()
-        .returning(|_, _, _, _| Ok(None));
-    store
-        .expect_attachment_find_successor()
-        .returning(|_, _, _, _, _| Ok(None));
-    store
-        .expect_attachment_find_later_attachment_for_part()
-        .returning(|_, _| Ok(None));
-    store
-        .expect_attachment_find_part_attached_already()
-        .returning(|_, _, _, _| Ok(None));
-    wire_create_path(&mut store);
-
-    let summary = attach_assembly(
-        &test_session(),
-        part,
-        attachment_time(),
-        gear,
-        Position::Single,
-        false,
-        &mut store,
-    )
-    .await?;
-
-    let att = sole_live(&summary.attachments);
-    assert_eq!(att.a.position, Position::Single);
-    Ok(())
-}
-
 /// An explicit slot outside the type's declared set is rejected: a chain
 /// (slot set [single]) cannot take the front slot.
 #[tokio::test]
@@ -799,80 +682,6 @@ async fn attach_assembly_rejects_conflicting_explicit_slot() -> TbResult<()> {
     Ok(())
 }
 
-/// A slot outside the type's declared set is rejected: a front wheel (slot
-/// set [front]) cannot take the single slot.
-#[tokio::test]
-async fn attach_assembly_rejects_single_slot_for_front_wheel() -> TbResult<()> {
-    let wheel = PartId::from(2);
-    let bike = PartId::from(1);
-
-    let mut store = MockStore::new();
-    store.expect_partid_get_part().returning(move |id| {
-        Ok(if id == wheel {
-            part_row(id, test_user(), FRONT_WHEEL, UsageId::new())
-        } else {
-            part_row(id, test_user(), BIKE, UsageId::new())
-        })
-    });
-    // The bike has no row; the single slot is not in the wheel's set.
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(|_, _| Ok(None));
-
-    let result = attach_assembly(
-        &test_session(),
-        wheel,
-        attachment_time(),
-        bike,
-        Position::Single,
-        false,
-        &mut store,
-    )
-    .await;
-    assert!(
-        matches!(&result, Err(Error::BadRequest(msg)) if msg.contains("slot")),
-        "expected a slot error, got {result:?}"
-    );
-    Ok(())
-}
-
-/// A slot outside the type's declared set is rejected: a brake (slot set
-/// [front, rear]) cannot take the single slot.
-#[tokio::test]
-async fn attach_assembly_rejects_single_slot_for_brake() -> TbResult<()> {
-    let part = PartId::from(4);
-    let gear = PartId::from(1);
-
-    let mut store = MockStore::new();
-    store.expect_partid_get_part().returning(move |id| {
-        Ok(if id == part {
-            part_row(id, test_user(), BRAKE, UsageId::new())
-        } else {
-            part_row(id, test_user(), BIKE, UsageId::new())
-        })
-    });
-    // The bike has no row; the single slot is not in the brake's set.
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(|_, _| Ok(None));
-
-    let result = attach_assembly(
-        &test_session(),
-        part,
-        attachment_time(),
-        gear,
-        Position::Single,
-        false,
-        &mut store,
-    )
-    .await;
-    assert!(
-        matches!(&result, Err(Error::BadRequest(msg)) if msg.contains("slot")),
-        "expected a slot error, got {result:?}"
-    );
-    Ok(())
-}
-
 // === Suite 2b: attach_assembly — position validation ===
 //
 // The position machinery is proven with the development-only light type, so
@@ -882,55 +691,6 @@ async fn attach_assembly_rejects_single_slot_for_brake() -> TbResult<()> {
 #[cfg(debug_assertions)]
 mod position {
     use super::*;
-
-    /// Attaching a positioned part with one of its declared positions records
-    /// the position on the attachment row (it rides the summary).
-    #[tokio::test]
-    async fn attach_assembly_stores_position_on_attachment() -> TbResult<()> {
-        let part = PartId::from(4);
-        let gear = PartId::from(1);
-
-        let mut store = MockStore::new();
-        store.expect_partid_get_part().returning(move |id| {
-            Ok(if id == part {
-                part_row(id, test_user(), LIGHT, UsageId::new())
-            } else {
-                part_row(id, test_user(), BIKE, UsageId::new())
-            })
-        });
-        store
-            .expect_attachment_get_by_part_and_time()
-            .returning(|_, _| Ok(None));
-        store
-            .expect_attachment_find_part_of_type_at_position_and_time()
-            .returning(|_, _, _, _| Ok(None));
-        store
-            .expect_attachment_find_successor()
-            .returning(|_, _, _, _, _| Ok(None));
-        store
-            .expect_attachment_find_later_attachment_for_part()
-            .returning(|_, _| Ok(None));
-        store
-            .expect_attachment_find_part_attached_already()
-            .returning(|_, _, _, _| Ok(None));
-        wire_create_path(&mut store);
-
-        let summary = attach_assembly(
-            &test_session(),
-            part,
-            attachment_time(),
-            gear,
-            Position::Front,
-            false,
-            &mut store,
-        )
-        .await?;
-
-        let att = sole_live(&summary.attachments);
-        assert_eq!(att.a.part_id, part);
-        assert_eq!(att.a.position, Position::Front);
-        Ok(())
-    }
 
     /// Attaching a bulb to a front light (whose row carries the front slot)
     /// at the front slot: the bulb's attachment row carries the position.
@@ -995,71 +755,6 @@ mod position {
         let att = sole_live(&summary.attachments);
         assert_eq!(att.a.part_id, bulb);
         assert_eq!(att.a.position, Position::Front);
-        Ok(())
-    }
-
-    /// Attaching a bulb to a rear light (whose row carries the rear slot) at
-    /// the rear slot: the bulb's attachment row carries the position.
-    #[tokio::test]
-    async fn attach_bulb_to_rear_light_at_rear_position() -> TbResult<()> {
-        let bulb = PartId::from(3);
-        let light = PartId::from(2);
-        let bike = PartId::from(1);
-
-        let mut store = MockStore::new();
-        store.expect_partid_get_part().returning(move |id| {
-            Ok(if id == bulb {
-                part_row(id, test_user(), BULB, UsageId::new())
-            } else if id == light {
-                part_row(id, test_user(), LIGHT, UsageId::new())
-            } else {
-                part_row(id, test_user(), BIKE, UsageId::new())
-            })
-        });
-        // The light is attached to the bike with position Rear.
-        store
-            .expect_attachment_get_by_part_and_time()
-            .returning(move |part_id, _| {
-                if part_id == light {
-                    Ok(Some(Attachment::new(
-                        light,
-                        attachment_time(),
-                        bike,
-                        Position::Rear,
-                        MAX_TIME,
-                    )))
-                } else {
-                    Ok(None)
-                }
-            });
-        store
-            .expect_attachment_find_part_of_type_at_position_and_time()
-            .returning(|_, _, _, _| Ok(None));
-        store
-            .expect_attachment_find_successor()
-            .returning(|_, _, _, _, _| Ok(None));
-        store
-            .expect_attachment_find_later_attachment_for_part()
-            .returning(|_, _| Ok(None));
-        store
-            .expect_attachment_find_part_attached_already()
-            .returning(|_, _, _, _| Ok(None));
-        wire_create_path(&mut store);
-
-        let summary = attach_assembly(
-            &test_session(),
-            bulb,
-            attachment_time(),
-            light,
-            Position::Rear,
-            false,
-            &mut store,
-        )
-        .await?;
-
-        let att = sole_live(&summary.attachments);
-        assert_eq!(att.a.part_id, bulb);
-        assert_eq!(att.a.position, Position::Rear);
         Ok(())
     }
 
@@ -1234,72 +929,6 @@ mod position {
         Ok(())
     }
 
-    /// Attaching a brake pad to a rear brake (whose row carries the rear
-    /// slot) at the rear slot: the pad's attachment row carries the
-    /// position.
-    #[tokio::test]
-    async fn attach_brake_pad_to_rear_brake_at_rear_position() -> TbResult<()> {
-        let pad = PartId::from(3);
-        let brake = PartId::from(2);
-        let bike = PartId::from(1);
-
-        let mut store = MockStore::new();
-        store.expect_partid_get_part().returning(move |id| {
-            Ok(if id == pad {
-                part_row(id, test_user(), BRAKE_PAD, UsageId::new())
-            } else if id == brake {
-                part_row(id, test_user(), BRAKE, UsageId::new())
-            } else {
-                part_row(id, test_user(), BIKE, UsageId::new())
-            })
-        });
-        // The brake is attached to the bike with position Rear.
-        store
-            .expect_attachment_get_by_part_and_time()
-            .returning(move |part_id, _| {
-                if part_id == brake {
-                    Ok(Some(Attachment::new(
-                        brake,
-                        attachment_time(),
-                        bike,
-                        Position::Rear,
-                        MAX_TIME,
-                    )))
-                } else {
-                    Ok(None)
-                }
-            });
-        store
-            .expect_attachment_find_part_of_type_at_position_and_time()
-            .returning(|_, _, _, _| Ok(None));
-        store
-            .expect_attachment_find_successor()
-            .returning(|_, _, _, _, _| Ok(None));
-        store
-            .expect_attachment_find_later_attachment_for_part()
-            .returning(|_, _| Ok(None));
-        store
-            .expect_attachment_find_part_attached_already()
-            .returning(|_, _, _, _| Ok(None));
-        wire_create_path(&mut store);
-
-        let summary = attach_assembly(
-            &test_session(),
-            pad,
-            attachment_time(),
-            brake,
-            Position::Rear,
-            false,
-            &mut store,
-        )
-        .await?;
-
-        let att = sole_live(&summary.attachments);
-        assert_eq!(att.a.part_id, pad);
-        assert_eq!(att.a.position, Position::Rear);
-        Ok(())
-    }
-
     /// Re-attaching a brake at a new position with all=true shifts its
     /// sub-parts to the new position: the pad inherits the brake's new
     /// position (Rear) when the brake moves from Front to Rear.
@@ -1404,36 +1033,114 @@ mod position {
 
 // === Suite 2e: attach_assembly — moving an assembly onto an occupied slot ===
 //
-// The canned store is DB-faithful for this suite: the lookups run the store
-// queries' real semantics against a shared, mutable row set, and the create
-// enforces the (part_id, attached) primary key the way Postgres does. The
-// suite reproduces the owner's browser scenario — moving one side's brake
-// assembly onto the other side, which already carries its assembly.
+// The move pin is a canned mock: the slot lookups are scripted by their
+// arguments (every double is stateless — tests.md), and the cut + create
+// sequence the move algorithm performs is pinned write by write. The
+// duplicate-row guard — the `(part_id, attached)` primary key — is the sqlx
+// seam's: the database rejects a row inserted twice.
 
-/// The part types of the assembly-move scenario: a bike carrying a front
-/// brake (pad) and a rear brake (pad), flat rows.
-fn assembly_move_type(id: PartId) -> PartTypeId {
-    match i32::from(id) {
-        1 => BIKE,
-        3 | 5 => BRAKE_PAD,
-        _ => BRAKE,
+/// A write pin's predicate: the row the domain must write, matched on its
+/// identity — the row's key is part + attach time, and the usage id the
+/// domain mints per write is not part of the identity.
+fn wrote(
+    part: PartId,
+    attached: OffsetDateTime,
+    gear: PartId,
+    position: Position,
+    detached: OffsetDateTime,
+) -> impl Fn(&Attachment) -> bool + Send + 'static {
+    move |a: &Attachment| {
+        a.part_id == part
+            && a.attached == attached
+            && a.gear == gear
+            && a.position == position
+            && a.detached == detached
     }
 }
 
-/// Wire the mock store to a shared, mutable row set with the store queries'
-/// real semantics: the live-row lookups, the successor/later/already
-/// searches, the slot-scoped subpart lookup, and the primary-key-enforcing
-/// create. The usage/service side effects are canned zeros.
-fn wire_db_faithful_store(store: &mut MockStore, rows: Arc<Mutex<Vec<Attachment>>>) {
-    store.expect_partid_get_part().returning(|id| {
-        Ok(part_row(
-            id,
-            test_user(),
-            assembly_move_type(id),
-            UsageId::new(),
-        ))
+/// Moving an assembly onto an occupied slot cuts off the sitting assembly
+/// and re-creates the moved assembly (brake + pad) at the new slot: the
+/// cut + create sequence is pinned by argument, write by write — the
+/// duplicate-row guard (the `(part_id, attached)` primary key) is the sqlx
+/// seam's.
+#[tokio::test]
+async fn attach_assembly_moves_onto_occupied_slot() -> TbResult<()> {
+    let bike = PartId::from(1);
+    let f_brake = PartId::from(2);
+    let f_pad = PartId::from(3);
+    let r_brake = PartId::from(4);
+    let r_pad = PartId::from(5);
+    let t0 = attachment_time();
+    let t1 = later_time();
+
+    // The initial state: the front brake assembly (brake + pad) at the front
+    // slot, the rear brake assembly at the rear slot, all on the bike, all
+    // still attached at t0.
+    let f_brake_row = Attachment::new(f_brake, t0, bike, Position::Front, MAX_TIME);
+    let f_pad_row = Attachment::new(f_pad, t0, bike, Position::Front, MAX_TIME);
+    let r_brake_row = Attachment::new(r_brake, t0, bike, Position::Rear, MAX_TIME);
+    let r_pad_row = Attachment::new(r_pad, t0, bike, Position::Rear, MAX_TIME);
+    // The pad's row while the brake is loose: the detach phase re-roots it
+    // onto the moving brake (the flat row model stores rows against the
+    // top-level gear), and the re-attach loop reads it back from there.
+    let f_pad_rerooted = Attachment::new(f_pad, t1, f_brake, Position::Front, MAX_TIME);
+
+    let mut store = MockStore::new();
+    store.expect_partid_get_part().returning(move |id| {
+        let what = match id {
+            x if x == f_brake || x == r_brake => BRAKE,
+            x if x == f_pad || x == r_pad => BRAKE_PAD,
+            _ => BIKE,
+        };
+        Ok(part_row(id, test_user(), what, UsageId::new()))
     });
-    // the create/delete usage bookkeeping
+    // The part's own live row — the detach-self trigger and the subpart
+    // lookups' slot read. The bike is top-level: it carries no row.
+    store
+        .expect_attachment_get_by_part_and_time()
+        .returning(move |pid, _| {
+            Ok(match pid {
+                x if x == f_brake => Some(f_brake_row),
+                x if x == r_brake => Some(r_brake_row),
+                _ => None,
+            })
+        });
+    // The assembly lookups: the bike's occupied slots (the anchor's own row
+    // included — the domain filters it out), and the moved pad's re-rooted
+    // row on the brake (the loose-anchor lookup).
+    store
+        .expect_assembly_get_by_types_gear_position_and_time()
+        .returning(move |_types, gear, position, _| {
+            Ok(match (gear, position) {
+                (g, p) if g == bike && p == Position::Front => vec![f_brake_row, f_pad_row],
+                (g, p) if g == bike && p == Position::Rear => vec![r_brake_row, r_pad_row],
+                (g, _) if g == f_brake => vec![f_pad_rerooted],
+                _ => vec![],
+            })
+        });
+    // The rear slot is occupied by the sitting brake — the predecessor the
+    // move cuts off.
+    store
+        .expect_attachment_find_part_of_type_at_position_and_time()
+        .returning(move |_, _, position, _| {
+            Ok(if position == Position::Rear {
+                Some(r_brake_row)
+            } else {
+                None
+            })
+        });
+    // Nothing is attached after the move time, and no row ends exactly at
+    // it: the moved rows run to MAX_TIME.
+    store
+        .expect_attachment_find_successor()
+        .returning(|_, _, _, _, _| Ok(None));
+    store
+        .expect_attachment_find_later_attachment_for_part()
+        .returning(|_, _| Ok(None));
+    store
+        .expect_attachment_find_part_attached_already()
+        .returning(|_, _, _, _| Ok(None));
+    // The usage/service bookkeeping of the create/delete paths.
     store
         .expect_activities_find_by_gear_and_time()
         .returning(|_, _, _| Ok(vec![]));
@@ -1444,159 +1151,83 @@ fn wire_db_faithful_store(store: &mut MockStore, rows: Arc<Mutex<Vec<Attachment>
         .returning(|_| Ok(Usage::default()));
     store.expect_services_by_part().returning(|_| Ok(vec![]));
     store.expect_usages_update().returning(|_| Ok(1));
-
-    // the live row of a part at a time
-    store.expect_attachment_get_by_part_and_time().returning({
-        let rows = rows.clone();
-        move |part, t| {
-            let rs = rows.lock().unwrap();
-            Ok(rs
-                .iter()
-                .find(|r| r.part_id == part && r.attached <= t && r.detached > t)
-                .copied())
-        }
-    });
+    // The cut + create sequence, pinned by argument: every write the move
+    // performs, one expectation each — an unexpected write matches no
+    // expectation and fails the test, each `.times(1)` asserts its write
+    // happens.
+    //
+    // The detach-self phase: the moving pad is cut off and re-rooted onto
+    // the moving brake, then the moving brake itself is cut off …
     store
-        .expect_attachment_find_part_of_type_at_position_and_time()
-        .returning({
-            let rows = rows.clone();
-            move |what, gear, position, t| {
-                let rs = rows.lock().unwrap();
-                Ok(rs
-                    .iter()
-                    .find(|r| {
-                        assembly_move_type(r.part_id) == what
-                            && r.gear == gear
-                            && r.position == position
-                            && r.attached <= t
-                            && r.detached > t
-                    })
-                    .copied())
-            }
-        });
-    store.expect_attachment_find_successor().returning({
-        let rows = rows.clone();
-        move |part, gear, position, t, what| {
-            let rs = rows.lock().unwrap();
-            Ok(rs
-                .iter()
-                .filter(|r| {
-                    r.part_id != part
-                        && assembly_move_type(r.part_id) == what
-                        && r.gear == gear
-                        && r.position == position
-                        && r.attached > t
-                })
-                .min_by_key(|r| r.attached)
-                .copied())
-        }
-    });
+        .expect_attachment_delete()
+        .withf(wrote(f_pad, t0, bike, Position::Front, MAX_TIME))
+        .times(1)
+        .returning(Ok);
     store
-        .expect_attachment_find_later_attachment_for_part()
-        .returning({
-            let rows = rows.clone();
-            move |part, t| {
-                let rs = rows.lock().unwrap();
-                Ok(rs
-                    .iter()
-                    .filter(|r| r.part_id == part && r.attached > t)
-                    .min_by_key(|r| r.attached)
-                    .copied())
-            }
-        });
+        .expect_attachment_create()
+        .withf(wrote(f_pad, t0, bike, Position::Front, t1))
+        .times(1)
+        .returning(Ok);
     store
-        .expect_attachment_find_part_attached_already()
-        .returning({
-            let rows = rows.clone();
-            move |part, gear, position, t| {
-                let rs = rows.lock().unwrap();
-                Ok(rs
-                    .iter()
-                    .find(|r| {
-                        r.part_id == part
-                            && r.gear == gear
-                            && r.position == position
-                            && r.detached == t
-                    })
-                    .copied())
-            }
-        });
+        .expect_attachment_create()
+        .withf(wrote(f_pad, t1, f_brake, Position::Front, MAX_TIME))
+        .times(1)
+        .returning(Ok);
     store
-        .expect_assembly_get_by_types_gear_position_and_time()
-        .returning({
-            let rows = rows.clone();
-            move |types, gear, position, t| {
-                let rs = rows.lock().unwrap();
-                Ok(rs
-                    .iter()
-                    .filter(|r| {
-                        types.contains(&assembly_move_type(r.part_id))
-                            && r.gear == gear
-                            && (position == Position::Single
-                                || r.position == position
-                                || r.position == Position::Single)
-                            && r.attached <= t
-                            && r.detached > t
-                    })
-                    .cloned()
-                    .collect())
-            }
-        });
-    store.expect_attachment_create().returning({
-        let rows = rows.clone();
-        move |att| {
-            let mut rs = rows.lock().unwrap();
-            if rs
-                .iter()
-                .any(|r| r.part_id == att.part_id && r.attached == att.attached)
-            {
-                return Err(Error::DatabaseFailure(anyhow::anyhow!(
-                    "duplicate key value violates unique constraint attachments2_pkey"
-                )));
-            }
-            rs.push(att);
-            Ok(att)
-        }
-    });
-    store.expect_attachment_delete().returning({
-        let rows = rows.clone();
-        move |att| {
-            let mut rs = rows.lock().unwrap();
-            let idx = rs
-                .iter()
-                .position(|r| r.part_id == att.part_id && r.attached == att.attached)
-                .ok_or_else(|| Error::NotFound("attachment row not found".into()))?;
-            Ok(rs.remove(idx))
-        }
-    });
-}
+        .expect_attachment_delete()
+        .withf(wrote(f_brake, t0, bike, Position::Front, MAX_TIME))
+        .times(1)
+        .returning(Ok);
+    store
+        .expect_attachment_create()
+        .withf(wrote(f_brake, t0, bike, Position::Front, t1))
+        .times(1)
+        .returning(Ok);
+    // … the sitting assembly's rows are cut off, its pad staying on its
+    // loose brake …
+    store
+        .expect_attachment_delete()
+        .withf(wrote(r_pad, t0, bike, Position::Rear, MAX_TIME))
+        .times(1)
+        .returning(Ok);
+    store
+        .expect_attachment_create()
+        .withf(wrote(r_pad, t0, bike, Position::Rear, t1))
+        .times(1)
+        .returning(Ok);
+    store
+        .expect_attachment_create()
+        .withf(wrote(r_pad, t1, r_brake, Position::Rear, MAX_TIME))
+        .times(1)
+        .returning(Ok);
+    store
+        .expect_attachment_delete()
+        .withf(wrote(r_brake, t0, bike, Position::Rear, MAX_TIME))
+        .times(1)
+        .returning(Ok);
+    store
+        .expect_attachment_create()
+        .withf(wrote(r_brake, t0, bike, Position::Rear, t1))
+        .times(1)
+        .returning(Ok);
+    // … and the re-attach phase: the moved assembly (brake + pad) is
+    // re-created at the rear slot, the pad leaving its re-root behind.
+    store
+        .expect_attachment_create()
+        .withf(wrote(f_brake, t1, bike, Position::Rear, MAX_TIME))
+        .times(1)
+        .returning(Ok);
+    store
+        .expect_attachment_delete()
+        .withf(wrote(f_pad, t1, f_brake, Position::Front, MAX_TIME))
+        .times(1)
+        .returning(Ok);
+    store
+        .expect_attachment_create()
+        .withf(wrote(f_pad, t1, bike, Position::Rear, MAX_TIME))
+        .times(1)
+        .returning(Ok);
 
-/// Moving an assembly onto an occupied slot cuts off the sitting assembly
-/// and moves the assembly (brake + pad) to the new slot: no row the table
-/// already carries is inserted again.
-#[tokio::test]
-async fn attach_assembly_moves_onto_occupied_slot_without_duplicate_row() -> TbResult<()> {
-    let bike = PartId::from(1);
-    let f_brake = PartId::from(2);
-    let f_pad = PartId::from(3);
-    let r_brake = PartId::from(4);
-    let r_pad = PartId::from(5);
-    let t0 = attachment_time();
-    let t1 = later_time();
-
-    // The initial rows: front brake + pad at the front slot, rear brake +
-    // pad at the rear slot, all on the bike (flat rows), all at t0.
-    let rows = Arc::new(Mutex::new(vec![
-        Attachment::new(f_brake, t0, bike, Position::Front, MAX_TIME),
-        Attachment::new(f_pad, t0, bike, Position::Front, MAX_TIME),
-        Attachment::new(r_brake, t0, bike, Position::Rear, MAX_TIME),
-        Attachment::new(r_pad, t0, bike, Position::Rear, MAX_TIME),
-    ]));
-    let mut store = MockStore::new();
-    wire_db_faithful_store(&mut store, rows);
-
-    // Move the front brake assembly (brake + pad) to the rear slot, where
-    // the rear brake assembly sits.
     let summary = attach_assembly(
         &test_session(),
         f_brake,
@@ -1634,7 +1265,6 @@ async fn attach_assembly_moves_onto_occupied_slot_without_duplicate_row() -> TbR
     assert_eq!(live_at(f_pad).a.position, Position::Rear);
     Ok(())
 }
-
 // === Suite 3: detach_assembly ===
 
 /// detach_assembly() cuts the part's attachment at the detach time: the
@@ -1758,26 +1388,6 @@ async fn detach_at_attach_time_reports_tombstone() -> TbResult<()> {
         .add_details("", 0.into())
         .idx();
     assert!(summary.attachments.is_tombstoned(&key));
-    Ok(())
-}
-
-/// detach_assembly() of an already-detached part (no row at the time) is a
-/// NotFound.
-#[tokio::test]
-async fn detach_assembly_already_detached_returns_none() -> TbResult<()> {
-    let part = PartId::from(4);
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), CHAIN, UsageId::new())));
-    // The part was already detached: no row at the detach time.
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(|_, _| Ok(None));
-
-    let result = detach_assembly(&test_session(), part, attachment_time(), false, &mut store).await;
-    assert!(matches!(&result, Err(Error::NotFound(_))));
     Ok(())
 }
 

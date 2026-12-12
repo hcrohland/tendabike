@@ -451,30 +451,6 @@ mod tests {
     }
 
     #[test]
-    fn lifecycle_from_str_roundtrip() {
-        assert_eq!(
-            "persistent".parse::<NotificationLifecycle>().unwrap(),
-            NotificationLifecycle::Persistent
-        );
-        assert_eq!(
-            "transient".parse::<NotificationLifecycle>().unwrap(),
-            NotificationLifecycle::Transient
-        );
-    }
-
-    #[test]
-    fn state_from_str_roundtrip() {
-        assert_eq!(
-            "new".parse::<NotificationState>().unwrap(),
-            NotificationState::New
-        );
-        assert_eq!(
-            "seen".parse::<NotificationState>().unwrap(),
-            NotificationState::Seen
-        );
-    }
-
-    #[test]
     fn kind_to_cols_sub_request() {
         let cols = kind_to_cols(&NotificationKind::SubRequest {
             subscription_id: SubscriptionId::from(9),

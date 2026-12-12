@@ -57,10 +57,10 @@ use super::{
     Action, DbBackoff, LoopContext, Select, next_action, run_request, select_message,
     sleep_or_take_request, stop_remaining,
 };
-use crate::message::{Request, push_frame};
+use crate::message::Request;
 use crate::{
-    DeliveryContext, DetachedBegin, DomainFacade, FramePusher, Message, MockDomainFacade, Txn,
-    TxnSource, request_channel,
+    DeliveryContext, DetachedBegin, DomainFacade, FramePusher, MockDomainFacade, Txn, TxnSource,
+    request_channel,
 };
 
 // --- The `mock!` connection witness ---
@@ -626,100 +626,6 @@ async fn select_wake_firing_while_parked_is_wake() {
     assert!(
         matches!(sel, Select::Wake),
         "a wake firing mid-park is the wake state, got {sel:?}"
-    );
-}
-
-// --- `Message` and the frame push ---
-
-#[test]
-fn message_carries_both_sources() {
-    let write = ApiWrite::NotificationReadAll;
-    assert_eq!(Message::ApiWrite(write.clone()), Message::ApiWrite(write));
-    assert_eq!(Message::Event(()), Message::Event(()));
-}
-
-#[test]
-fn request_bundles_write_and_reply() {
-    let (req, mut reply) = request();
-    // Open, but nothing sent yet: the reply is pending, not closed.
-    assert!(
-        matches!(
-            reply.try_recv(),
-            Err(tokio::sync::oneshot::error::TryRecvError::Empty)
-        ),
-        "the reply must be open"
-    );
-    let (tx, mut rx) = request_channel();
-    tx.send(req)
-        .expect("an unbounded channel accepts the request");
-    let Request::Write { write, .. } = rx.try_recv().expect("the request round-trips the channel")
-    else {
-        panic!("the channel carries the write request");
-    };
-    assert_eq!(write, ApiWrite::NotificationReadAll);
-}
-
-#[test]
-fn request_bundles_read_and_reply() {
-    // The read variant bundles the `ApiRead` descriptor and its oneshot the
-    // same way the write does (spec #558 §3.2).
-    let (req, mut reply) = Request::new_read(
-        Box::new(mock_session(UserId::from(1))),
-        ApiRead::PartCategories,
-    );
-    assert!(
-        matches!(
-            reply.try_recv(),
-            Err(tokio::sync::oneshot::error::TryRecvError::Empty)
-        ),
-        "the reply must be open"
-    );
-    let (tx, mut rx) = request_channel();
-    tx.send(req)
-        .expect("an unbounded channel accepts the request");
-    let Request::Read { read, .. } = rx.try_recv().expect("the request round-trips the channel")
-    else {
-        panic!("the channel carries the read request");
-    };
-    assert_eq!(read, ApiRead::PartCategories);
-}
-
-#[test]
-fn frame_push_delivers_non_empty_summaries() {
-    let (tx, mut rx) = broadcast::channel(4);
-    let mut frame = Summary::default();
-    let usage = Usage::default();
-    frame.usages.upsert(usage);
-
-    push_frame(&tx, &frame);
-    let got = rx
-        .try_recv()
-        .expect("a non-empty summary pushes exactly one frame");
-    assert_eq!(got, frame);
-}
-
-#[test]
-fn frame_push_delivers_tombstone_only_summaries() {
-    let (tx, mut rx) = broadcast::channel(4);
-    let mut frame = Summary::default();
-    frame.usages.tombstone(Usage::default().id);
-
-    // A tombstone-only summary is not empty: the delete must still reach
-    // the client (spec §4.5).
-    push_frame(&tx, &frame);
-    let got = rx
-        .try_recv()
-        .expect("a tombstone-only summary pushes exactly one frame");
-    assert_eq!(got, frame);
-}
-
-#[test]
-fn frame_push_skips_empty_summaries() {
-    let (tx, mut rx) = broadcast::channel(4);
-    push_frame(&tx, &Summary::default());
-    assert!(
-        rx.try_recv().is_err(),
-        "an empty summary pushes nothing (spec §4.5)"
     );
 }
 

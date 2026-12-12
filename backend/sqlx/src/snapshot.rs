@@ -216,13 +216,12 @@ mod tests {
     /// The canonical fixture carries the dev user's `strava_users` row (the
     /// provider row that makes the dev user's provider resolve): `db-populate`
     /// loads the fixture verbatim, and `GET /dev/login` mints only when the
-    /// provider resolves. It also pins the dev user's `is_admin` flag to the
-    /// fixture's value (`false`: a plain rider) and the row's onboarding
-    /// status to completed — the fixture is a post-onboarding workshop (the
-    /// dev user's lifecycle is past first-run, spec #1131), and the status
-    /// column lives on the driver row (spec #1131's amendment). This is the
-    /// guard so a regeneration that drops the row, flips the flag, or resets
-    /// the status fails loudly.
+    /// provider resolves. It pins the row's onboarding status to completed —
+    /// the fixture is a post-onboarding workshop (the dev user's lifecycle is
+    /// past first-run, spec #1131), and the status column lives on the driver
+    /// row (spec #1131's amendment). This is the guard so a regeneration that
+    /// drops the row or resets the status fails loudly. (The dev user's
+    /// `is_admin` flag is pinned by `snapshot_user_is_non_admin`.)
     #[test]
     fn snapshot_carries_the_dev_user_provider_row() {
         let snap = fixture();
@@ -237,16 +236,6 @@ mod tests {
             tb_provider::OnboardingStatus::Completed,
             "the dev user's driver row carries the completed status (the \
              fixture is a post-onboarding workshop)"
-        );
-        let dev = snap
-            .users
-            .iter()
-            .find(|u| u.id == UserId::from(1))
-            .expect("the fixture must carry the dev user (id 1)");
-        assert!(
-            !dev.is_admin,
-            "the fixture's dev user must be a plain, non-admin rider (a \
-             regeneration that flips the flag fails the guard)"
         );
     }
 
