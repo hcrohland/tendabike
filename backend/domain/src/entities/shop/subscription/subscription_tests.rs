@@ -132,9 +132,11 @@ async fn subscription_create_auto_approve_active() -> TbResult<()> {
         .returning(|_, _| Ok(None));
     store
         .expect_subscription_create()
+        .times(1)
         .returning(move |_, _| Ok(pending.clone()));
     store
         .expect_subscription_approve()
+        .times(1)
         .returning(move |_, _| Ok(active.clone()));
     store
         .expect_notification_create()

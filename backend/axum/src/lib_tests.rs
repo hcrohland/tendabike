@@ -11,7 +11,7 @@
 //! `Err(...)` directly — no failing `begin` anywhere.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use axum::Router;
@@ -607,7 +607,10 @@ async fn providers_lists_the_enabled_providers_in_wire_order() {
 #[tokio::test]
 async fn providers_lists_nothing_when_none_enabled() {
     let (store, mock, mut provider) = mock_ctx();
-    provider.expect_enabled_providers().returning(Vec::new);
+    provider
+        .expect_enabled_providers()
+        .times(1)
+        .returning(Vec::new);
     let app = build_app(&store, mock, provider);
     let (status, _headers, body) = run(app, Method::GET, "/api/providers", None).await;
     assert_eq!(status, StatusCode::OK);
@@ -1575,16 +1578,23 @@ async fn create_text_note_returns_201_and_entity() {
 #[tokio::test]
 async fn create_file_note_returns_201_and_entity() {
     let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write().times(1).returning(|_session, _write| {
-        Ok(Summary {
-            part_notes: {
-                let mut m = tb_domain::IdKeyedMap::default();
-                m.upsert(file_note());
-                m
-            },
-            ..Summary::default()
-        })
-    });
+    // The enqueued write: captured so the test proves the parsed file's args
+    // (the mock ignoring `write` would let a garbage parse pass).
+    let written: Arc<Mutex<Option<ApiWrite>>> = Arc::new(Mutex::new(None));
+    let written_rec = written.clone();
+    mock.expect_write()
+        .times(1)
+        .returning(move |_session, write| {
+            *written_rec.lock().expect("the capture is not poisoned") = Some(write);
+            Ok(Summary {
+                part_notes: {
+                    let mut m = tb_domain::IdKeyedMap::default();
+                    m.upsert(file_note());
+                    m
+                },
+                ..Summary::default()
+            })
+        });
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
     let multipart = concat!(
@@ -1612,6 +1622,18 @@ async fn create_file_note_returns_201_and_entity() {
         String::from_utf8_lossy(&body).contains("\"name\":\"worn\""),
         "body: {body:?}"
     );
+    // The parsed file's args: the multipart's name, mime, filename, and bytes.
+    let written = written.lock().expect("the capture is not poisoned");
+    match written.as_ref().expect("the write was captured") {
+        ApiWrite::PartNoteCreateFile { part, file } => {
+            assert_eq!(*part, PartId::from(1));
+            assert_eq!(file.name.as_deref(), Some("worn"));
+            assert_eq!(file.mime, "application/pdf");
+            assert_eq!(file.filename.as_deref(), Some("chain.pdf"));
+            assert_eq!(file.data, b"PDFDATA".to_vec());
+        }
+        other => panic!("expected a PartNoteCreateFile write, got {other:?}"),
+    }
 }
 
 /// `PUT /api/part/notes/{id}` enqueues the `PartNoteUpdateText` write and

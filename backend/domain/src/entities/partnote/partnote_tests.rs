@@ -148,9 +148,11 @@ async fn partnote_id_remove_file_of_text_note_is_not_found() -> TbResult<()> {
     let mut store = MockStore::new();
     store
         .expect_partnote_get()
+        .times(1)
         .returning(move |_| Ok(stored.clone()));
     store
         .expect_partid_get_part()
+        .times(1)
         .returning(move |_| Ok(part_row(part, owner)));
 
     let result = PartNoteId::from(1).remove_file(&session, &mut store).await;
@@ -285,6 +287,7 @@ async fn partid_notes_of_unknown_part_is_not_found() -> TbResult<()> {
     let mut store = MockStore::new();
     store
         .expect_partid_get_part()
+        .times(1)
         .returning(|_| Err(Error::NotFound("part".into())));
     let result = part.notes(&session, &mut store).await;
     assert!(matches!(result, Err(Error::NotFound(_))));
@@ -314,6 +317,7 @@ async fn partnote_id_note_of_unknown_id_is_not_found() -> TbResult<()> {
     let mut store = MockStore::new();
     store
         .expect_partnote_get()
+        .times(1)
         .returning(|_| Err(Error::NotFound("note".into())));
     let result = id.note(&session, &mut store).await;
     assert!(matches!(result, Err(Error::NotFound(_))));

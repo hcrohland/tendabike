@@ -367,7 +367,7 @@ async fn activity_delete_reverts_bike_and_attached_part_usage() -> TbResult<()> 
     store
         .expect_activity_read_by_id()
         .returning(move |_| Ok(Some(stored.clone())));
-    store.expect_activity_delete().returning(|_| Ok(1));
+    store.expect_activity_delete().times(1).returning(|_| Ok(1));
     let attachments = (2..=6)
         .map(|p| att(PartId::from(p), bike, usage_id(100 + p as u128)))
         .collect();
@@ -419,7 +419,7 @@ async fn activity_delete_returns_summary() -> TbResult<()> {
     store
         .expect_activity_read_by_id()
         .returning(move |_| Ok(Some(act.clone())));
-    store.expect_activity_delete().returning(|_| Ok(1));
+    store.expect_activity_delete().times(1).returning(|_| Ok(1));
 
     let summary = ActivityId::from("1")
         .delete(&test_session(), &mut store)
@@ -461,7 +461,7 @@ async fn activity_update_missing_activity_returns_not_found() -> TbResult<()> {
         ..sample_activity()
     };
     let result = fake.update(&test_session(), &mut store).await;
-    assert!(result.is_err());
+    assert!(matches!(result, Err(Error::NotFound(_))));
     Ok(())
 }
 
@@ -520,62 +520,27 @@ async fn set_default_part_assigns_gear_to_matching_activities() -> TbResult<()> 
     Ok(())
 }
 
-/// set_default_part only assigns the gear to matching types: a running
-/// activity (type 3) is outside the bike's act_types, so none is assigned.
+/// set_default_part with no matching activity: the gear assignment is
+/// delegated to the store exactly once, and the empty result yields an empty
+/// summary. Which activities match (the null-gear and act-type filters) is
+/// the SQL `WHERE`'s work — the tb_sqlx seam's territory, not this test's.
 #[tokio::test]
-async fn set_default_part_only_affected_matching_types() -> TbResult<()> {
+async fn set_default_part_no_matching_activity_returns_empty_summary() -> TbResult<()> {
     let bike = PartId::from(1);
     let mut store = MockStore::new();
     store
         .expect_partid_get_part()
         .returning(move |_| Ok(part_row(bike, test_user(), BIKE, usage_id(1))));
-    // No activity matches the bike's act_types.
+    // No activity matches the bike's act_types, or none is left null-gear.
     store
         .expect_activity_set_gear_if_null()
+        .times(1)
         .returning(|_uid, _types, _part| Ok(vec![]));
 
     let summary = Activity::set_default_part(bike, &test_session(), &mut store).await?;
 
     assert!(summary.activities.is_empty());
     assert!(summary.usages.is_empty());
-    Ok(())
-}
-
-/// set_default_part does not override an existing gear assignment: an
-/// activity that already has a gear is not reassigned.
-#[tokio::test]
-async fn set_default_part_does_not_override_existing_gear() -> TbResult<()> {
-    let bike = PartId::from(1);
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(bike, test_user(), BIKE, usage_id(1))));
-    // The only activity already has a gear, so it is not reassigned.
-    store
-        .expect_activity_set_gear_if_null()
-        .returning(|_uid, _types, _part| Ok(vec![]));
-
-    let summary = Activity::set_default_part(bike, &test_session(), &mut store).await?;
-
-    assert!(summary.activities.is_empty());
-    Ok(())
-}
-
-/// set_default_part reports zero usage when no activities match.
-#[tokio::test]
-async fn set_default_part_empty_returns_zero_usage() -> TbResult<()> {
-    let bike = PartId::from(1);
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(bike, test_user(), BIKE, usage_id(1))));
-    store
-        .expect_activity_set_gear_if_null()
-        .returning(|_uid, _types, _part| Ok(vec![]));
-
-    let summary = Activity::set_default_part(bike, &test_session(), &mut store).await?;
-
-    assert_eq!(summary.usages.len(), 0);
     Ok(())
 }
 

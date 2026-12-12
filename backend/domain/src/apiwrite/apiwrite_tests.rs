@@ -221,7 +221,10 @@ async fn part_delete_reports_tombstone() -> TbResult<()> {
     store.expect_services_by_part().returning(|_| Ok(vec![]));
     store.expect_by_part().returning(|_| Ok(vec![]));
     store.expect_plans_snoozing().returning(|_| Ok(vec![]));
-    store.expect_part_delete().returning(move |_| Ok(id));
+    store
+        .expect_part_delete()
+        .times(1)
+        .returning(move |_| Ok(id));
 
     let summary = exec(ApiWrite::PartDelete { id }, &test_session(), &mut store).await?;
     assert_eq!(summary.parts, only_tombstone(id));
@@ -305,7 +308,10 @@ async fn activity_delete_reports_tombstone() -> TbResult<()> {
             Ok(None)
         }
     });
-    store.expect_activity_delete().returning(move |_| Ok(1));
+    store
+        .expect_activity_delete()
+        .times(1)
+        .returning(move |_| Ok(1));
 
     let summary = exec(
         ApiWrite::ActivityDelete { id: id.clone() },
@@ -366,6 +372,7 @@ async fn partnote_create_text_and_delete_dispatch() -> TbResult<()> {
     let note_id = note.id;
     store
         .expect_partnote_delete()
+        .times(1)
         .returning(move |_| Ok(note_id));
 
     let summary = exec(
@@ -439,7 +446,7 @@ async fn service_create_and_delete_dispatch() -> TbResult<()> {
     store
         .expect_usage_delete()
         .returning(|_| Ok(Usage::default()));
-    store.expect_service_delete().returning(|_| Ok(1));
+    store.expect_service_delete().times(1).returning(|_| Ok(1));
 
     let summary = exec(
         ApiWrite::ServiceCreate {
@@ -532,7 +539,10 @@ async fn serviceplan_create_and_delete_dispatch() -> TbResult<()> {
         .expect_part_get_all_for_userid()
         .returning(move |_| Ok(vec![part_row(part, test_user())]));
     store.expect_services_by_part().returning(|_| Ok(vec![]));
-    store.expect_serviceplan_delete().returning(|_| Ok(1));
+    store
+        .expect_serviceplan_delete()
+        .times(1)
+        .returning(|_| Ok(1));
 
     let summary = exec(
         ApiWrite::ServicePlanCreate { plan },

@@ -121,7 +121,9 @@ async fn update_timestamps_updates_last_used() -> TbResult<()> {
 /// `PartId::set_owner_and_shop` copies owner and shop from the gear.
 #[tokio::test]
 async fn set_owner_and_shop_copies_from_gear() -> TbResult<()> {
-    let gear = part_row(PartId::from(1), test_user(), BIKE);
+    let shop_id = ShopId::from(7);
+    let mut gear = part_row(PartId::from(1), test_user(), BIKE);
+    gear.shop = Some(shop_id);
     let gear_owner = gear.owner;
     let gear_id = gear.id;
     let mut store = MockStore::new();
@@ -137,6 +139,7 @@ async fn set_owner_and_shop_copies_from_gear() -> TbResult<()> {
         .set_owner_and_shop(gear_id, &mut store)
         .await?;
     assert_eq!(updated.owner, gear_owner);
+    assert_eq!(updated.shop, Some(shop_id));
     Ok(())
 }
 
