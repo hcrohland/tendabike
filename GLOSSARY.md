@@ -89,12 +89,6 @@ _Avoid_: maintenance record, work order, service entry
 A plan's computed state for a part: how close the part is to the plan's limits, from its usage since the last service. A client-side derivative (not stored) that yields a severity — alert (overdue), warn (within 5% of a limit), ok.
 _Avoid_: severity (the display state it yields), status, deadline
 
-### Activity
-
-**value import**:
-The rider-initiated flow that brings a provider CSV export (a Garmin export) into TendaBike: the client parses the file, maps its columns onto activity fields, matches each row to an activity by the minute-level start-time rule, and previews the whole import before committing it — the match is a client-side derivative (a preview, never stored state, ADR-0002). Each activity can be matched only once: duplicate rows are skipped automatically.
-_Avoid_: Garmin upload (the old modal and its `{good, bad}` match report), sync (the provider lane is a separate flow)
-
 ### Session
 
 **acting session**:
