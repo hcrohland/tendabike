@@ -163,7 +163,7 @@ describe("AdminCard", () => {
       await openMenu(utils.container);
       fireEvent.click(screen.getByText("Process Event Queue"));
       await settle();
-      expect(fetchMock).toHaveBeenCalledWith("/admin/sync/3", undefined);
+      expect(fetchMock).toHaveBeenCalledWith("/admin/process/3", undefined);
       expect(refresh).toHaveBeenCalled();
     });
 
@@ -184,7 +184,7 @@ describe("AdminCard", () => {
     it("shows a spinner in the card header while the queue is processing", async () => {
       let resolveSync: () => void;
       fetchMock.mockImplementation((url: string) => {
-        if (url.includes("/admin/sync/")) {
+        if (url.includes("/admin/process/")) {
           return new Promise((resolve) => {
             resolveSync = () => resolve(resp(null, 204, true, ""));
           });

@@ -15,7 +15,8 @@
 //! concern, verified against the provider store doubles in `tb_provider`'s
 //! providerops suite.
 //!
-//! The webhook intake, the admin stat read and trigger, the rescan, and the
+//! The webhook intake, the admin stat read and trigger, the per-user drain
+//! trigger, the rescan, and the
 //! shop-subscribe policy are pinned here: the delivery path — the
 //! transaction, the per-user wake/spawn, the stream delivery — is the
 //! registry's own control flow; the ops' behaviour is `tb_provider`'s. The
@@ -314,6 +315,69 @@ async fn trigger_processing_spawns_an_executor_per_queued_user() -> TbResult<()>
     wait_for_status(&registry, UserId::from(2), ExecutorStatus::Running).await;
     // The trigger was the admin's all-users trigger at the given time.
     assert_eq!(*seen.lock().unwrap(), vec![(None, 200)]);
+    Ok(())
+}
+
+/// The admin's per-user drain trigger: `process_queue` is pure
+/// executor-lifecycle work — it spawns the user's executor (a no-op if it is
+/// already running) so pending events drain even for an offline user, and it
+/// performs zero queue writes: the ops seam is untouched (the bare
+/// `MockProviderOps` panics on any call), and no transaction is opened.
+#[tokio::test]
+async fn process_queue_spawns_the_executor_without_queue_writes() -> TbResult<()> {
+    let user_id = UserId::from(4);
+    // The ops seam carries no expectations: any queue write on the op's
+    // path would panic. The spawned executor's probe finds no connection
+    // (the DB-down corner) and parks in the backoff — `Running`.
+    let registry = Registry::new(
+        FakeSource::with(MockConn::new()),
+        MockDomainFacade::<MockConn>::new(),
+        MockLane::new(),
+        Arc::new(MockProviderOps::<MockConn>::new()),
+        Duration::from_secs(3600),
+    );
+
+    DomainService::process_queue(
+        &registry,
+        Box::new(mock_session_admin(UserId::from(1))),
+        user_id,
+    )
+    .await?;
+
+    wait_for_status(&registry, user_id, ExecutorStatus::Running).await;
+    Ok(())
+}
+
+/// The op's defense-in-depth admin check: a non-admin session is `Forbidden`
+/// and no executor is spawned — the web guard is the first gate, the op
+/// re-checks the acting session's admin flag.
+#[tokio::test]
+async fn process_queue_forbids_a_non_admin() -> TbResult<()> {
+    let registry = Registry::new(
+        FakeSource::with(MockConn::new()),
+        MockDomainFacade::<MockConn>::new(),
+        MockLane::new(),
+        Arc::new(MockProviderOps::<MockConn>::new()),
+        Duration::from_secs(3600),
+    );
+
+    let err = DomainService::process_queue(
+        &registry,
+        Box::new(mock_session(UserId::from(2))),
+        UserId::from(4),
+    )
+    .await
+    .expect_err("a non-admin's trigger must be forbidden");
+    assert!(
+        matches!(err, Error::Forbidden(_)),
+        "the non-admin's trigger is forbidden: {err:?}"
+    );
+    // Nothing was spawned: no executor exists for the target user.
+    assert_eq!(
+        registry.status(UserId::from(4)).await,
+        None,
+        "the forbidden trigger spawns nothing"
+    );
     Ok(())
 }
 

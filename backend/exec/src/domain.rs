@@ -23,7 +23,7 @@
 //! presentation layer (the web layer, the named second driver, a CLI)
 //! calls — reads, writes, the hydration write, the stream subscription,
 //! the admin stats read, and the provider-neutral direct ops (`rescan`,
-//! `subscribe_shop`, `trigger_processing`). It faces outward —
+//! `subscribe_shop`, `trigger_processing`, `process_queue`). It faces outward —
 //! presentation → exec — where [`crate::facade`] is the executor's door
 //! *into* the domain (exec → domain): opposite directions of the same
 //! crossing.
@@ -57,7 +57,7 @@ use crate::facade::{
 /// The app's presentation-agnostic domain surface (spec #558 §2): the generic
 /// channel ops (`read`, `write`, `subscribe`)
 /// plus the provider-neutral direct ops (`all_stats`, `rescan`,
-/// `subscribe_shop`, `trigger_processing`). Presentation layers depend on
+/// `subscribe_shop`, `trigger_processing`, `process_queue`). Presentation layers depend on
 /// this trait, not the concrete [`crate::Registry`]. The provider-specific
 /// ops live in [`tb_provider::ProviderService`] — a second
 /// provider never reshapes this trait.
@@ -130,4 +130,15 @@ pub trait DomainService: Send + Sync {
         user_id: Option<UserId>,
         event_time: i64,
     ) -> TbResult<()>;
+
+    /// Process one user's event queue (the admin's per-user drain trigger):
+    /// admin-only (the acting `session` must be an admin — `Forbidden`
+    /// otherwise). Pure executor-lifecycle work — no queue write, no
+    /// transaction: spawn the user's executor (a no-op if it is already
+    /// running) so pending events drain even for an offline user, then wake
+    /// it (interrupt its idle wait so pending events process at once). The
+    /// drain proceeds asynchronously — the op returns once the executor is
+    /// spawned/woken, the shape [`trigger_processing`]'s spawn+wake runs after
+    /// its commit. Provider-neutral at the interface (ADR-0014).
+    async fn process_queue(&self, session: Box<dyn Session>, user_id: UserId) -> TbResult<()>;
 }

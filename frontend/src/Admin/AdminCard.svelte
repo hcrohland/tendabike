@@ -35,11 +35,11 @@
 
   async function sync() {
     syncing = true;
-    // the backend queues the activities onto the per-user executor; the new
-    // rows arrive over the stream, so the client just awaits the write. A
-    // failed write resolves null after the seam raised the toast: the card's
-    // own flow keeps running, so the spinner never sticks.
-    await send("/admin/sync/" + user.id);
+    // the backend triggers the processing of the user's event queue; the
+    // drained events arrive over the stream, so the client just awaits the
+    // write. A failed write resolves null after the seam raised the toast:
+    // the card's own flow keeps running, so the spinner never sticks.
+    await send("/admin/process/" + user.id);
     refresh();
     syncing = false;
   }

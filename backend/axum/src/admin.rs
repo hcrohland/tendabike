@@ -1,5 +1,6 @@
 //! The provider-neutral admin direct ops (ADR-0014): the manual sync trigger
-//! (batched and per-user), the deauthorization, and the user delete.
+//! (batched), the per-user drain trigger, the deauthorization, and the user
+//! delete.
 //!
 //! Each acts on a user of *either* provider: the provider layer's ops
 //! read the target's real provider in-transaction (`provider_of`) and do
@@ -16,12 +17,9 @@ use axum::{
     extract::{Path, Query, State},
     routing::{delete, get, post},
 };
-use http::StatusCode;
 use serde::Deserialize;
 
-use crate::{
-    ApiResult, AxumAdmin, appstate::AppState, domain::user::InitialSyncQuery, error::AppError,
-};
+use crate::{ApiResult, AxumAdmin, appstate::AppState};
 use tb_domain::UserId;
 
 /// `GET /admin/sync?time=…&user_id=…`: the batched admin sync trigger. Queues
@@ -50,23 +48,21 @@ pub(crate) async fn sync_all(
     Ok(Json(()))
 }
 
-/// `GET /admin/sync/{id}?time=…`: the per-user sync direct op.
-pub(crate) async fn sync_one(
-    Path(tbid): Path<i32>,
+/// `GET /admin/process/{id}`: the per-user drain trigger. Triggers the
+/// processing of the user's event queue — the op spawns the user's executor
+/// (a no-op if already running) and wakes it, so pending events drain even
+/// for offline users; it performs no queue write. The admin's acting session
+/// rides along (the op re-checks the admin flag, defense-in-depth).
+pub(crate) async fn process_queue(
     admin: AxumAdmin,
+    Path(tbid): Path<UserId>,
     State(state): State<AppState>,
-    Query(query): Query<InitialSyncQuery>,
-) -> Result<StatusCode, AppError> {
-    let user_id: UserId = tbid.into();
-    // The provider-agnostic direct op (ADR-0014): the provider layer's
-    // ops read the target's real provider in-transaction and enqueue a
-    // `Sync` event on their provider queue. The admin's acting session rides
-    // along (carried for the admin-verification check).
+) -> ApiResult<()> {
     state
-        .provider
-        .sync(Box::new(admin.session()), user_id, query.time)
+        .domain
+        .process_queue(Box::new(admin.session()), tbid)
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(()))
 }
 
 /// `POST /admin/disable/{id}`: the deauthorization direct op.
@@ -109,7 +105,7 @@ pub(crate) async fn delete_user(
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route("/sync", get(sync_all))
-        .route("/sync/{id}", get(sync_one))
+        .route("/process/{id}", get(process_queue))
         .route("/disable/{id}", post(disable))
         .route("/delete/{id}", delete(delete_user))
 }

@@ -963,7 +963,7 @@ async fn admin_sync_requires_admin() {
     let (store, mock, provider) = mock_ctx();
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;
-    let (status, _headers, _body) = run(app, Method::GET, "/admin/sync/1", Some(&cookie)).await;
+    let (status, _headers, _body) = run(app, Method::GET, "/admin/process/1", Some(&cookie)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
@@ -2589,25 +2589,20 @@ async fn rescan_answers_204() {
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
-/// `GET /admin/sync/{id}` (admin) is the per-user sync direct op (with the
-/// route's `?time=`) and answers `204`.
+/// `GET /admin/process/{id}` (admin) is the per-user drain trigger: the
+/// domain service's `process_queue` op, and the ack-shaped `null` answer.
 #[tokio::test]
-async fn admin_sync_returns_204() {
-    let (store, mock, mut provider) = mock_ctx();
-    provider
-        .expect_sync()
+async fn admin_process_queue_returns_200() {
+    let (store, mut mock, provider) = mock_ctx();
+    mock.expect_process_queue()
         .times(1)
-        .returning(|_session, _uid, _time| Ok(()));
+        .withf(|_session, uid| *uid == UserId::from(1))
+        .returning(|_session, _uid| Ok(()));
     let app = build_app(&store, mock, provider);
     let admin = admin_cookie(&store).await;
-    let (status, _headers, _body) = run(
-        app,
-        Method::GET,
-        "/admin/sync/1?time=1700000000",
-        Some(&admin),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _headers, body) = run(app, Method::GET, "/admin/process/1", Some(&admin)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(String::from_utf8_lossy(&body), "null");
 }
 
 /// `GET /admin/sync?time=0` (admin) is the trigger-processing direct op and

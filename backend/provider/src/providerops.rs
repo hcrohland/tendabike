@@ -20,8 +20,8 @@
 
 //! The provider layer's direct ops as a seam (the
 //! [`DomainFacade`](crate::DomainFacade) precedent applied to the provider
-//! side): the fifteen direct ops the executor's registry forwards — the
-//! thirteen through its `ProviderService` impl and the two batched admin ops
+//! side): the fourteen direct ops the executor's registry forwards — the
+//! twelve through its `ProviderService` impl and the two batched admin ops
 //! (`all_stats`, `sync_users`) through its domain-service impl — generic over
 //! the store.
 //!
@@ -29,8 +29,8 @@
 //! `match provider` routing and the driver delegation — ADR-0014's single
 //! home for the provider knowledge on the direct-op path) are private
 //! methods of [`ProviderOpsImpl`], while `provider_of` and the onboarding
-//! ops forward to their modules' functions. The target-keyed ops (`sync`,
-//! `deauthorize`, `delete_user`, `gear_url`, `user_url`) dispatch on the
+//! ops forward to their modules' functions. The target-keyed ops (`deauthorize`,
+//! `delete_user`, `gear_url`, `user_url`) dispatch on the
 //! target's real provider, derived in-transaction (the
 //! [`provider_of`](crate::provider_of) lookup, ADR-0014), not on the route:
 //! a per-provider route acting on a target of the other provider follows the
@@ -42,7 +42,7 @@
 //! the per-provider [`Store`](crate::store::Store) marker the supertrait
 //! composes, and the switch is exhaustive over the enum. Domain work goes
 //! through the entity-op facade the impl carries; the pure queue-intake ops
-//! (`accept_event`, `sync`, `user_url`) need no facade.
+//! (`accept_event`, `user_url`) need no facade.
 //!
 //! The trait carries no `Store<…>` bound (the `DomainFacade` precedent): the
 //! seam is provider-agnostic, and the concrete bound rides on the impl —
@@ -110,10 +110,6 @@ pub trait ProviderOps<C: Send + Sync>: Send + Sync {
         body: &str,
         store: &mut C,
     ) -> TbResult<Vec<UserId>>;
-
-    /// The per-user sync (ADR-0014): enqueue a `Sync` event on the user's
-    /// provider queue (the user's real provider, read in-transaction).
-    async fn sync(&self, user_id: UserId, event_time: i64, store: &mut C) -> TbResult<()>;
 
     /// The deauthorization (ADR-0014): revoke the target's provider token
     /// and disable their local row (admin-only — the driver verifies the
@@ -285,32 +281,6 @@ impl<F> ProviderOpsImpl<F> {
         match provider {
             Provider::Strava => StravaDriver::accept_event(body, store).await,
             Provider::Icu => IcuDriver::accept_event(body, store).await,
-        }
-    }
-
-    /// The provider-agnostic `sync` dispatch (ADR-0014): enqueue a `Sync`
-    /// event on the user's provider queue — the single form of the batched
-    /// admin trigger ([`sync_users`](Self::dispatch_sync_users)): the user's real
-    /// provider, read in-transaction, then the marker's driver's
-    /// [`insert_sync`](Driver::insert_sync) — the kit's one sync-enqueue op.
-    /// No gear import: gear import is an onboarding-only concern. A pure
-    /// queue-intake op: it drives no domain work, so it takes no facade.
-    async fn dispatch_sync<S>(
-        &self,
-        user_id: UserId,
-        event_time: i64,
-        store: &mut S,
-    ) -> TbResult<()>
-    where
-        S: ProviderStore,
-    {
-        let provider = crate::provider_of(store, user_id).await?;
-        // A disabled provider's sync fails loudly (ADR-0016): the graceful
-        // freeze is a clear "provider disabled" error, not a silent no-op.
-        crate::config::require_enabled(provider)?;
-        match provider {
-            Provider::Strava => StravaDriver::insert_sync(user_id, event_time, store).await,
-            Provider::Icu => IcuDriver::insert_sync(user_id, event_time, store).await,
         }
     }
 
@@ -569,10 +539,6 @@ where
         store: &mut C,
     ) -> TbResult<Vec<UserId>> {
         self.dispatch_accept_event(provider, body, store).await
-    }
-
-    async fn sync(&self, user_id: UserId, event_time: i64, store: &mut C) -> TbResult<()> {
-        self.dispatch_sync(user_id, event_time, store).await
     }
 
     async fn deauthorize(

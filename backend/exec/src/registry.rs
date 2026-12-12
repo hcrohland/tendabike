@@ -389,7 +389,8 @@ where
     // `rescan`, `subscribe_shop`, `trigger_processing`, ADR-0014) own
     // their own transactions — the rescan's `rescan_all` and the
     // shop-ownership check ride the domain facade, and the `all_stats`
-    // and `sync_users` ops ride the [`ProviderOps`] seam. The seam
+    // and `sync_users` ops ride the [`ProviderOps`] seam; `process_queue`
+    // alone needs no transaction — pure executor-lifecycle work. The seam
     // trait carries no store bound (the `DomainFacade` precedent): the
     // concrete bound rides on the provider layer's impl, so this impl
     // names no store shape.
@@ -508,10 +509,33 @@ where
         }
         Ok(())
     }
+
+    /// Process one user's event queue (the admin's per-user drain trigger):
+    /// admin-only — the acting session is re-checked here (defense-in-depth
+    /// over the web guard). Pure executor-lifecycle work: no transaction and
+    /// no queue write. Spawn-or-join the user's executor (a no-op if it is
+    /// already running) so pending events drain even for an offline user,
+    /// then wake it (interrupt its idle wait so pending events process at
+    /// once). The drain proceeds asynchronously — the op returns once the
+    /// executor is spawned/woken.
+    async fn process_queue(&self, session: Box<dyn Session>, user_id: UserId) -> TbResult<()> {
+        if !session.is_admin() {
+            return Err(Error::Forbidden(
+                "only an admin can process the event queue".to_string(),
+            ));
+        }
+        // Spawn-or-join: a no-op when the executor is already running, a
+        // spawn when it is not — the pending events drain either way.
+        self.exec_field(user_id, |_| ()).await?;
+        // Wake: a pure signal that interrupts a running executor's idle wait,
+        // so the pending events process at once.
+        self.wake(user_id).await;
+        Ok(())
+    }
 }
 
 /// The provider-agnostic provider service's impl for the registry (ADR-0014):
-/// the thirteen direct ops are a thin forward — each opens the transaction,
+/// the twelve direct ops are a thin forward — each opens the transaction,
 /// hands the connection to the provider layer's direct ops through the
 /// [`ProviderOps`] seam (the concrete impl lives in the provider layer itself
 /// — it runs the dispatch bodies as private methods, and forwards
@@ -563,21 +587,6 @@ where
         for user_id in queued {
             self.wake(user_id).await;
         }
-        Ok(())
-    }
-
-    /// The per-user sync (ADR-0014): one transaction — the ops seam reads
-    /// the user's real provider in-transaction and enqueues a `Sync` event
-    /// on their provider queue.
-    async fn sync(
-        &self,
-        _session: Box<dyn Session>,
-        user_id: UserId,
-        event_time: i64,
-    ) -> TbResult<()> {
-        let mut store = self.source.begin().await?;
-        self.ops.sync(user_id, event_time, &mut store).await?;
-        store.commit().await?;
         Ok(())
     }
 
