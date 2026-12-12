@@ -2520,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "tb_axum"
-version = "2026.1.0"
+version = "26.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2558,7 +2558,7 @@ dependencies = [
 
 [[package]]
 name = "tb_domain"
-version = "2026.1.0"
+version = "26.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2577,7 +2577,7 @@ dependencies = [
 
 [[package]]
 name = "tb_exec"
-version = "2026.1.0"
+version = "26.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2595,7 +2595,7 @@ dependencies = [
 
 [[package]]
 name = "tb_provider"
-version = "2026.1.0"
+version = "26.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "tb_sqlx"
-version = "2026.1.0"
+version = "26.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2636,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "tendabike"
-version = "2026.1.0"
+version = "26.1.0"
 dependencies = [
  "anyhow",
  "dotenvy",
