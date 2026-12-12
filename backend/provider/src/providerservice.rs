@@ -25,7 +25,7 @@
 //! to the provider layer's direct ops through the [`ProviderOps`](crate::ProviderOps)
 //! seam (the single `match provider` lives in the ops impl), and commits.
 //!
-//! The in-transaction ops. The target-keyed ops (`sync`, `deauthorize`,
+//! The in-transaction ops. The target-keyed ops (`deauthorize`,
 //! `delete_user`, `gear_url`, `user_url`) dispatch on the target's real
 //! provider, derived in-transaction (ADR-0014), not on the route. The
 //! route-keyed ops (`login`, `accept_event`) take the typed [`Provider`] as a
@@ -55,7 +55,7 @@ use crate::facade::{ActivityId, PartId, Session, Summary, TbResult, UserId};
 
 /// The provider-agnostic provider service (ADR-0014): the direct ops a
 /// presentation layer drives the provider through. The target-keyed ops
-/// (`sync`, `deauthorize`, `delete_user`, `gear_url`, `user_url`) dispatch on
+/// (`deauthorize`, `delete_user`, `gear_url`, `user_url`) dispatch on
 /// the target's real provider, derived in-transaction from the
 /// provider-internal data; the route-keyed ops (`login`, `accept_event`) take
 /// the typed [`Provider`] as a parameter, and `activity_url` is keyed by the
@@ -93,17 +93,6 @@ pub trait ProviderService: Send + Sync {
     /// (fire-and-forget). `body` is the raw webhook body — no driver wire
     /// type crosses the seam.
     async fn accept_event(&self, provider: Provider, body: &str) -> TbResult<()>;
-
-    /// The per-user sync (ADR-0014): enqueue a `Sync` event on the user's
-    /// provider queue. One transaction — the provider layer's ops read
-    /// the user's real provider in-transaction and enqueue the event (the
-    /// Strava `strava_events` row, the icu onboarding cutover), then commits.
-    async fn sync(
-        &self,
-        session: Box<dyn Session>,
-        user_id: UserId,
-        event_time: i64,
-    ) -> TbResult<()>;
 
     /// The deauthorization (ADR-0014): one transaction — the provider layer's
     /// ops resolve the target's real provider in-transaction, then

@@ -102,7 +102,7 @@ pub use onboarding::{
 };
 
 /// The provider layer's direct ops as a seam (ADR-0014): the
-/// [`ProviderOps`] trait — the fifteen direct ops the executor's registry
+/// [`ProviderOps`] trait — the fourteen direct ops the executor's registry
 /// forwards, generic over the store — and its concrete
 /// [`ProviderOpsImpl`], which holds the dispatch bodies (the `match provider`
 /// routing and the driver delegation) as private methods (gated on

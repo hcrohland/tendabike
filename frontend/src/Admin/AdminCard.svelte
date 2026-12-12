@@ -23,7 +23,7 @@
 
   let { user, parts, activities, events, disabled, provider } = $derived(row);
 
-  let syncing = $state(false);
+  let processing = $state(false);
 
   let role = $derived(
     disabled
@@ -33,15 +33,17 @@
         : m.admin_role_user(),
   );
 
-  async function sync() {
-    syncing = true;
-    // the backend queues the activities onto the per-user executor; the new
-    // rows arrive over the stream, so the client just awaits the write. A
-    // failed write resolves null after the seam raised the toast: the card's
-    // own flow keeps running, so the spinner never sticks.
-    await send("/admin/sync/" + user.id);
+  async function processQueue() {
+    processing = true;
+    // the backend triggers the processing of the user's event queue; the
+    // request is the trigger alone — the drain runs server-side and the
+    // drained events arrive over the stream, so the client just awaits the
+    // trigger's answer. A failed trigger resolves null after the seam
+    // raised the toast: the card's own flow keeps running, so the spinner
+    // never sticks.
+    await send("/admin/process/" + user.id);
     refresh();
-    syncing = false;
+    processing = false;
   }
 
   async function disable() {
@@ -71,7 +73,7 @@
       </span>
     </div>
     <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-      {#if syncing}
+      {#if processing}
         <Spinner size="16" />
       {:else}
         <Menu>
@@ -79,7 +81,9 @@
             <DropdownItem onclick={() => createSync(user)}>
               {m.admin_add_sync_event()}
             </DropdownItem>
-            <DropdownItem onclick={sync}>{m.sync_process_queue()}</DropdownItem>
+            <DropdownItem onclick={processQueue}>
+              {m.sync_process_queue()}
+            </DropdownItem>
             <DropdownItem onclick={disable}>
               {m.admin_disable_user()}
             </DropdownItem>
