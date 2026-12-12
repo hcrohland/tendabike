@@ -38,9 +38,8 @@
 //! and on `SqlxConn` per the store-seam contract, with the Postgres
 //! behavior as the source of truth.
 //!
-//! The return is the `Summary` of everything the operation touched, per the
-//! write contract in `docs/agents/domain-flow.md`, wrapped in a
-//! [`WriteOutcome`]:
+//! The return is the [`Summary`] of everything the operation touched, per
+//! the write contract in `docs/agents/domain-flow.md`:
 //!
 //! - operations that already return a `Summary` pass it through;
 //! - bare-entity operations are wrapped into a one-entry `Summary` (`+=`);
@@ -51,17 +50,13 @@
 //! - a `ShopSubscription` and a `User` are not kinds of the `Summary`, so
 //!   subscription writes and onboarding writes report an empty `Summary` —
 //!   the stream carries nothing for them, and the HTTP response is their
-//!   delivery;
-//! - the one write whose result is an operation outcome the `Summary`
-//!   cannot carry is `ActivityDescend`: the CSV rows the domain matched and
-//!   skipped (the [`DescendReport`]) ride the HTTP response body — the
-//!   matched activities' state still rides the frame (the §6.2 deviation).
+//!   delivery.
 
 use crate::{
-    Activity, ActivityId, DescendReport, Notification, NotificationId, Part, PartId, PartNote,
-    PartNoteId, PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId, Session,
-    Shop, ShopId, Store, SubscriptionId, Summary, TbResult, attach_assembly, detach_assembly,
-    dispose_assembly, recover_assembly,
+    Activity, ActivityId, Notification, NotificationId, Part, PartId, PartNote, PartNoteId,
+    PartTypeId, Position, Service, ServiceId, ServicePlan, ServicePlanId, Session, Shop, ShopId,
+    Store, SubscriptionId, Summary, TbResult, attach_assembly, detach_assembly, dispose_assembly,
+    recover_assembly,
 };
 use time::OffsetDateTime;
 
@@ -90,15 +85,13 @@ pub struct NoteFile {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiWrite {
     // --- activity (`/api/activ`) ---
-    /// `PUT /api/activ/{id}` — change an activity. The path id and the
-    /// body's id must agree; that check is the presentation's (the domain op
-    /// has no path-id concept).
-    ActivityUpdate { activity: Activity },
+    /// `PUT /api/activ` — the vec-based update lane: the ids ride inside
+    /// each item, no path id. Update-only — an unknown or foreign id fails
+    /// the whole write, nothing is created. One executor message = one
+    /// transaction over the whole vec (ADR-0012).
+    ActivityUpdate { activities: Vec<Activity> },
     /// `DELETE /api/activ/{id}`.
     ActivityDelete { id: ActivityId },
-    /// `POST /api/activ/descend` — the raw CSV body; the domain matches the
-    /// rows against the user's activities by time.
-    ActivityDescend { data: String },
     /// `POST /api/activ/defaultgear` — make this gear the default for the
     /// activity types it serves.
     ActivityDefaultGear { gear: PartId },
@@ -245,37 +238,6 @@ pub enum ApiWrite {
     NotificationDelete { id: NotificationId },
 }
 
-/// The outcome of one applied [`ApiWrite`]: the `Summary` of everything the
-/// operation touched (the SSE frame the caller pushes to the user's
-/// streams), plus — for the writes whose result is an operation outcome the
-/// `Summary` cannot carry — that outcome.
-///
-/// Today that is [`ApiWrite::ActivityDescend`] (the CSV rows the domain
-/// matched and skipped, the [`DescendReport`]). The matched/created state
-/// still rides the frame (the spec #446 §6.2 deviation).
-#[derive(Clone, Debug, PartialEq)]
-pub enum WriteOutcome {
-    /// The write's `Summary` (every write except the descend).
-    Summary(Summary),
-    /// `ActivityDescend`: the `Summary` plus the match report of the CSV
-    /// rows.
-    Descend {
-        summary: Summary,
-        report: DescendReport,
-    },
-}
-
-impl WriteOutcome {
-    /// The `Summary` of everything the write touched — the frame the
-    /// caller pushes to the user's streams.
-    pub fn summary(&self) -> &Summary {
-        match self {
-            Self::Summary(summary) => summary,
-            Self::Descend { summary, .. } => summary,
-        }
-    }
-}
-
 /// Apply one [`ApiWrite`] through the domain layer.
 ///
 /// This is the single entry point the loop and the write handlers use to
@@ -296,31 +258,21 @@ impl WriteOutcome {
 ///
 /// Returns the `Summary` of everything the operation touched (see the module
 /// docs for how bare-entity results, tombstones, and the non-Summary
-/// `ShopSubscription`/`User` outcomes are reported), wrapped in a
-/// [`WriteOutcome`] (the descend carries its [`DescendReport`] alongside).
+/// `ShopSubscription`/`User` outcomes are reported).
 pub async fn exec(
     write: ApiWrite,
     session: &dyn Session,
     store: &mut impl Store,
-) -> TbResult<WriteOutcome> {
+) -> TbResult<Summary> {
     match write {
         // --- activity ---
-        ApiWrite::ActivityUpdate { activity } => Ok(WriteOutcome::Summary(
-            activity.update(session, store).await?,
-        )),
-        ApiWrite::ActivityDelete { id } => {
-            Ok(WriteOutcome::Summary(id.delete(session, store).await?))
+        ApiWrite::ActivityUpdate { activities } => {
+            Ok(Activity::update_many(activities, session, store).await?)
         }
-        ApiWrite::ActivityDescend { data } => {
-            // The op also reports the rows it matched and skipped (the
-            // handler's response body): the Summary is what the stream
-            // frame carries, the report what the response carries.
-            let (summary, report) = Activity::csv2descend(data.as_bytes(), session, store).await?;
-            Ok(WriteOutcome::Descend { summary, report })
+        ApiWrite::ActivityDelete { id } => Ok(id.delete(session, store).await?),
+        ApiWrite::ActivityDefaultGear { gear } => {
+            Ok(Activity::set_default_part(gear, session, store).await?)
         }
-        ApiWrite::ActivityDefaultGear { gear } => Ok(WriteOutcome::Summary(
-            Activity::set_default_part(gear, session, store).await?,
-        )),
 
         // --- attachment ---
         ApiWrite::AttachmentAttach {
@@ -329,18 +281,16 @@ pub async fn exec(
             gear,
             position,
             all,
-        } => Ok(WriteOutcome::Summary(
-            attach_assembly(session, part, time, gear, position, all, store).await?,
-        )),
-        ApiWrite::AttachmentDetach { part, time, all } => Ok(WriteOutcome::Summary(
-            detach_assembly(session, part, time, all, store).await?,
-        )),
-        ApiWrite::AttachmentDispose { part, time, all } => Ok(WriteOutcome::Summary(
-            dispose_assembly(session, part, time, all, store).await?,
-        )),
-        ApiWrite::AttachmentRecover { part, all } => Ok(WriteOutcome::Summary(
-            recover_assembly(session, part, all, store).await?,
-        )),
+        } => Ok(attach_assembly(session, part, time, gear, position, all, store).await?),
+        ApiWrite::AttachmentDetach { part, time, all } => {
+            Ok(detach_assembly(session, part, time, all, store).await?)
+        }
+        ApiWrite::AttachmentDispose { part, time, all } => {
+            Ok(dispose_assembly(session, part, time, all, store).await?)
+        }
+        ApiWrite::AttachmentRecover { part, all } => {
+            Ok(recover_assembly(session, part, all, store).await?)
+        }
 
         // --- part ---
         ApiWrite::PartCreate {
@@ -354,7 +304,7 @@ pub async fn exec(
             // parameterize: a part created through the API has none.
             let part =
                 Part::create(name, vendor, model, what, None, purchase, session, store).await?;
-            Ok(WriteOutcome::Summary(one_part(part)))
+            Ok(one_part(part))
         }
         ApiWrite::PartChange {
             id,
@@ -366,13 +316,13 @@ pub async fn exec(
             let part = id
                 .change(name, vendor, model, purchase, session, store)
                 .await?;
-            Ok(WriteOutcome::Summary(one_part(part)))
+            Ok(one_part(part))
         }
         ApiWrite::PartDelete { id } => {
             // The op returns the Summary of everything it touched: the part's
             // tombstone (the stream merge drops it) plus any generic plan it
             // snoozed on, cleaned up.
-            Ok(WriteOutcome::Summary(id.delete(session, store).await?))
+            Ok(id.delete(session, store).await?)
         }
 
         // --- partnote ---
@@ -380,7 +330,7 @@ pub async fn exec(
             let note = part
                 .note_create_text(session, name, OffsetDateTime::now_utc(), store)
                 .await?;
-            Ok(WriteOutcome::Summary(one_part_note(note)))
+            Ok(one_part_note(note))
         }
         ApiWrite::PartNoteCreateFile { part, file } => {
             let note = part
@@ -395,11 +345,11 @@ pub async fn exec(
                     store,
                 )
                 .await?;
-            Ok(WriteOutcome::Summary(one_part_note(note)))
+            Ok(one_part_note(note))
         }
         ApiWrite::PartNoteUpdateText { id, name } => {
             let note = id.update_text(session, name, store).await?;
-            Ok(WriteOutcome::Summary(one_part_note(note)))
+            Ok(one_part_note(note))
         }
         ApiWrite::PartNoteUpdateFile { id, file } => {
             let note = id
@@ -413,18 +363,18 @@ pub async fn exec(
                     store,
                 )
                 .await?;
-            Ok(WriteOutcome::Summary(one_part_note(note)))
+            Ok(one_part_note(note))
         }
         ApiWrite::PartNoteRemoveFile { id } => {
             let note = id.remove_file(session, store).await?;
-            Ok(WriteOutcome::Summary(one_part_note(note)))
+            Ok(one_part_note(note))
         }
         ApiWrite::PartNoteDelete { id } => {
             // The op returns the id; report the note as a tombstone.
             id.delete(session, store).await?;
             let mut summary = Summary::default();
             summary.part_notes.tombstone(id);
-            Ok(WriteOutcome::Summary(summary))
+            Ok(summary)
         }
 
         // --- service ---
@@ -437,28 +387,20 @@ pub async fn exec(
         } => {
             // `successor` is a redo of an existing service; the create route
             // always starts a new chain.
-            Ok(WriteOutcome::Summary(
-                Service::create(part, time, name, notes, None, plans, session, store).await?,
-            ))
+            Ok(Service::create(part, time, name, notes, None, plans, session, store).await?)
         }
-        ApiWrite::ServiceUpdate { service } => {
-            Ok(WriteOutcome::Summary(service.update(session, store).await?))
-        }
-        ApiWrite::ServiceDelete { id } => {
-            Ok(WriteOutcome::Summary(id.delete(session, store).await?))
-        }
-        ApiWrite::ServiceRedo { service } => {
-            Ok(WriteOutcome::Summary(service.redo(session, store).await?))
-        }
+        ApiWrite::ServiceUpdate { service } => Ok(service.update(session, store).await?),
+        ApiWrite::ServiceDelete { id } => Ok(id.delete(session, store).await?),
+        ApiWrite::ServiceRedo { service } => Ok(service.redo(session, store).await?),
 
         // --- serviceplan ---
         ApiWrite::ServicePlanCreate { plan } => {
             let plan = plan.create(session, store).await?;
-            Ok(WriteOutcome::Summary(one_service_plan(plan)))
+            Ok(one_service_plan(plan))
         }
         ApiWrite::ServicePlanUpdate { plan } => {
             let plan = plan.update(session, store).await?;
-            Ok(WriteOutcome::Summary(one_service_plan(plan)))
+            Ok(one_service_plan(plan))
         }
         ApiWrite::ServicePlanDelete { id } => {
             // The op reports the services it unlinked; the plan itself is
@@ -467,11 +409,11 @@ pub async fn exec(
             let mut summary = Summary::default();
             summary.services.upsert_all(services);
             summary.plans.tombstone(id);
-            Ok(WriteOutcome::Summary(summary))
+            Ok(summary)
         }
-        ApiWrite::ServicePlanSnooze { id, part, fraction } => Ok(WriteOutcome::Summary(
-            id.snooze(part, fraction, session, store).await?,
-        )),
+        ApiWrite::ServicePlanSnooze { id, part, fraction } => {
+            Ok(id.snooze(part, fraction, session, store).await?)
+        }
 
         // --- shop ---
         ApiWrite::ShopCreate {
@@ -481,7 +423,7 @@ pub async fn exec(
         } => {
             let shop =
                 ShopId::create(name, description, auto_approve, session.user_id(), store).await?;
-            Ok(WriteOutcome::Summary(one_shop(shop)))
+            Ok(one_shop(shop))
         }
         ApiWrite::ShopUpdate {
             id,
@@ -493,66 +435,56 @@ pub async fn exec(
             let shop = id
                 .update(name, description, auto_approve, session.user_id(), store)
                 .await?;
-            Ok(WriteOutcome::Summary(one_shop(shop)))
+            Ok(one_shop(shop))
         }
         ApiWrite::ShopDelete { id } => {
             let id = ShopId::get(id.into(), session.user_id(), store).await?;
             id.delete(session.user_id(), store).await?;
             let mut summary = Summary::default();
             summary.shops.tombstone(id);
-            Ok(WriteOutcome::Summary(summary))
+            Ok(summary)
         }
-        ApiWrite::ShopRegisterPart { shop, part } => Ok(WriteOutcome::Summary(
-            shop.register_part(part, session, store).await?,
-        )),
-        ApiWrite::ShopUnregisterPart { shop, part } => Ok(WriteOutcome::Summary(
-            shop.unregister_part(part, session, store).await?,
-        )),
+        ApiWrite::ShopRegisterPart { shop, part } => {
+            Ok(shop.register_part(part, session, store).await?)
+        }
+        ApiWrite::ShopUnregisterPart { shop, part } => {
+            Ok(shop.unregister_part(part, session, store).await?)
+        }
 
         // A `ShopSubscription` is not a kind of the `Summary`, so the
         // subscription itself is not in the summary. The notifications it
         // creates (side effects) ride the summary.
-        ApiWrite::ShopSubscriptionCreate { shop, message } => Ok(WriteOutcome::Summary(
-            shop.subscribe(message, session.user_id(), store).await?,
-        )),
+        ApiWrite::ShopSubscriptionCreate { shop, message } => {
+            Ok(shop.subscribe(message, session.user_id(), store).await?)
+        }
         ApiWrite::ShopSubscriptionApprove { id, message } => {
             let sub_id = SubscriptionId::get(id.into(), session.user_id(), store).await?;
             let shop_id = sub_id.read(session.user_id(), store).await?.shop_id;
-            Ok(WriteOutcome::Summary(
-                shop_id
-                    .approve_subscription(sub_id, message, session.user_id(), store)
-                    .await?,
-            ))
+            Ok(shop_id
+                .approve_subscription(sub_id, message, session.user_id(), store)
+                .await?)
         }
         ApiWrite::ShopSubscriptionReject { id, message } => {
             let sub_id = SubscriptionId::get(id.into(), session.user_id(), store).await?;
             let shop_id = sub_id.read(session.user_id(), store).await?.shop_id;
-            Ok(WriteOutcome::Summary(
-                shop_id
-                    .reject_subscription(sub_id, message, session.user_id(), store)
-                    .await?,
-            ))
+            Ok(shop_id
+                .reject_subscription(sub_id, message, session.user_id(), store)
+                .await?)
         }
         ApiWrite::ShopSubscriptionCancel { id } => {
             let sub_id = SubscriptionId::get(id.into(), session.user_id(), store).await?;
             let shop_id = sub_id.read(session.user_id(), store).await?.shop_id;
-            Ok(WriteOutcome::Summary(
-                shop_id
-                    .cancel_subscription(sub_id, session.user_id(), store)
-                    .await?,
-            ))
+            Ok(shop_id
+                .cancel_subscription(sub_id, session.user_id(), store)
+                .await?)
         }
 
         // --- notification ---
-        ApiWrite::NotificationRead { id } => Ok(WriteOutcome::Summary(
-            id.read(session.user_id(), store).await?,
-        )),
-        ApiWrite::NotificationReadAll => Ok(WriteOutcome::Summary(
-            Notification::read_all(session.user_id(), store).await?,
-        )),
-        ApiWrite::NotificationDelete { id } => Ok(WriteOutcome::Summary(
-            id.delete(session.user_id(), store).await?,
-        )),
+        ApiWrite::NotificationRead { id } => Ok(id.read(session.user_id(), store).await?),
+        ApiWrite::NotificationReadAll => {
+            Ok(Notification::read_all(session.user_id(), store).await?)
+        }
+        ApiWrite::NotificationDelete { id } => Ok(id.delete(session.user_id(), store).await?),
     }
 }
 

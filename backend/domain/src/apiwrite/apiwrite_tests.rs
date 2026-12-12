@@ -25,19 +25,9 @@ use crate::traits::{ActivityStore, PartNoteStore, PartStore};
 use crate::{
     ActTypeId, Activity, ActivityId, Error, MAX_TIME, NotificationId, Part, PartId, PartNote,
     PartNoteId, Service, ServiceId, ServicePlan, ServicePlanId, Shop, ShopId, ShopSubscription,
-    SubscriptionId, SubscriptionStatus, Summary, Usage, UsageId, UserId,
+    SubscriptionId, SubscriptionStatus, Usage, UsageId, UserId,
 };
 use time::macros::datetime;
-
-/// The `Summary` of a write's outcome: every write under test reports
-/// its `Summary` (the descend's `DescendReport` is asserted explicitly
-/// where it is the point).
-fn outcome_summary(outcome: WriteOutcome) -> Summary {
-    match outcome {
-        WriteOutcome::Summary(summary) => summary,
-        WriteOutcome::Descend { summary, .. } => summary,
-    }
-}
 
 /// A canned `Part` row: the minimal shape the domain logic needs (id + owner).
 fn part_row(id: PartId, owner: UserId) -> Part {
@@ -158,20 +148,18 @@ async fn part_create_dispatches() -> TbResult<()> {
         .expect_part_create()
         .returning(move |_, _, _, _, _, _, _, _, _| Ok(created.clone()));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::PartCreate {
-                name: "New Chain".to_string(),
-                vendor: "Shimano".to_string(),
-                model: "CN-HG62".to_string(),
-                what: CHAIN,
-                purchase: sample_purchase_date(),
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::PartCreate {
+            name: "New Chain".to_string(),
+            vendor: "Shimano".to_string(),
+            model: "CN-HG62".to_string(),
+            what: CHAIN,
+            purchase: sample_purchase_date(),
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.parts.len(), 1);
     let part = sole_live(&summary.parts);
     assert_eq!(part.name, "New Chain");
@@ -195,20 +183,18 @@ async fn part_change_dispatches() -> TbResult<()> {
         .expect_part_update()
         .returning(move |_| Ok(renamed.clone()));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::PartChange {
-                id,
-                name: "Renamed".to_string(),
-                vendor: "New Vendor".to_string(),
-                model: "New Model".to_string(),
-                purchase: sample_purchase_date(),
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::PartChange {
+            id,
+            name: "Renamed".to_string(),
+            vendor: "New Vendor".to_string(),
+            model: "New Model".to_string(),
+            purchase: sample_purchase_date(),
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.parts.get(&id).unwrap().name, "Renamed");
     Ok(())
 }
@@ -238,8 +224,7 @@ async fn part_delete_reports_tombstone() -> TbResult<()> {
     store.expect_plans_snoozing().returning(|_| Ok(vec![]));
     store.expect_part_delete().returning(move |_| Ok(id));
 
-    let summary =
-        outcome_summary(exec(ApiWrite::PartDelete { id }, &test_session(), &mut store).await?);
+    let summary = exec(ApiWrite::PartDelete { id }, &test_session(), &mut store).await?;
     assert_eq!(summary.parts, only_tombstone(id));
     assert!(store.partid_get_part(id).await.is_err());
     Ok(())
@@ -268,27 +253,39 @@ async fn part_delete_missing_is_not_found() -> TbResult<()> {
 // --- Activity ---
 
 #[tokio::test]
-async fn activity_update_dispatches() -> TbResult<()> {
+async fn activity_update_dispatches_the_whole_vec() -> TbResult<()> {
     let mut store = MockStore::new();
-    let stored = activity_row(ActivityId::from("1"), "Morning Ride");
-    let stored_read = stored.clone();
-    store
-        .expect_activity_read_by_id()
-        .returning(move |_| Ok(Some(stored_read.clone())));
+    let stored_a = activity_row(ActivityId::from("1"), "Morning Ride");
+    let stored_b = activity_row(ActivityId::from("2"), "Evening Ride");
+    let mut act_a = stored_a.clone();
+    act_a.name = "Renamed Ride".to_string();
+    let mut act_b = stored_b.clone();
+    act_b.name = "Also Renamed".to_string();
+    store.expect_activity_read_by_id().returning(move |id| {
+        if *id == ActivityId::from("1") {
+            Ok(Some(stored_a.clone()))
+        } else {
+            Ok(Some(stored_b.clone()))
+        }
+    });
     store.expect_activity_update().returning(Ok);
 
-    let mut act = stored.clone();
-    let id = act.id.clone();
-    act.name = "Renamed Ride".to_string();
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ActivityUpdate { activity: act },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
+    let summary = exec(
+        ApiWrite::ActivityUpdate {
+            activities: vec![act_a, act_b],
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
+    assert_eq!(
+        summary.activities.get(&ActivityId::from("1")).unwrap().name,
+        "Renamed Ride"
     );
-    assert_eq!(summary.activities.get(&id).unwrap().name, "Renamed Ride");
+    assert_eq!(
+        summary.activities.get(&ActivityId::from("2")).unwrap().name,
+        "Also Renamed"
+    );
     Ok(())
 }
 
@@ -312,14 +309,12 @@ async fn activity_delete_reports_tombstone() -> TbResult<()> {
     });
     store.expect_activity_delete().returning(move |_| Ok(1));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ActivityDelete { id: id.clone() },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ActivityDelete { id: id.clone() },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.activities, only_tombstone(id.clone()));
     assert!(store.activity_read_by_id(&id).await?.is_none());
     Ok(())
@@ -340,52 +335,6 @@ async fn activity_delete_missing_is_not_found() -> TbResult<()> {
     .await
     .unwrap_err();
     assert!(matches!(err, Error::NotFound(_)));
-    Ok(())
-}
-
-#[tokio::test]
-async fn activity_descend_updates_matched_activity() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let matched = activity_row(ActivityId::from("1"), "Morning Ride");
-    let matched_lookup = matched.clone();
-    store
-        .expect_get_by_user_and_time()
-        .returning(move |_, _| Ok(matched_lookup.clone()));
-    let matched_read = matched.clone();
-    store
-        .expect_activity_read_by_id()
-        .returning(move |_| Ok(Some(matched_read.clone())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv = "Date,Title,Total Descent\n2023-05-18 22:13:20,Morning Ride,900\n";
-    let outcome = exec(
-        ApiWrite::ActivityDescend {
-            data: csv.to_string(),
-        },
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-    let WriteOutcome::Descend { summary, report } = outcome else {
-        panic!("the descend write carries its match report");
-    };
-    assert_eq!(
-        summary
-            .activities
-            .get(&ActivityId::from("1"))
-            .unwrap()
-            .descend,
-        Some(900)
-    );
-    // The dispatch carries the match report (the handler's response
-    // body), not just the Summary.
-    assert_eq!(
-        report,
-        DescendReport {
-            good: vec!["Morning Ride at 2023-05-18 22:13:20".to_string()],
-            bad: vec![],
-        }
-    );
     Ok(())
 }
 
@@ -422,31 +371,27 @@ async fn partnote_create_text_and_delete_dispatch() -> TbResult<()> {
         .expect_partnote_delete()
         .returning(move |_| Ok(note_id));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::PartNoteCreateText {
-                part,
-                name: "Check the tension".to_string(),
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::PartNoteCreateText {
+            part,
+            name: "Check the tension".to_string(),
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.part_notes.len(), 1);
     let note = sole_live(&summary.part_notes);
     assert_eq!(note.name, "Check the tension");
     assert_eq!(note.part, part);
     assert!(!note.has_file());
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::PartNoteDelete { id: note.id },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::PartNoteDelete { id: note.id },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.part_notes, only_tombstone(note.id));
     assert!(store.partnote_get(note.id).await.is_err());
     Ok(())
@@ -500,33 +445,29 @@ async fn service_create_and_delete_dispatch() -> TbResult<()> {
         .returning(|_| Ok(Usage::default()));
     store.expect_service_delete().returning(|_| Ok(1));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ServiceCreate {
-                part,
-                time,
-                name: "Chain Service".to_string(),
-                notes: "Old chain".to_string(),
-                plans: vec![],
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ServiceCreate {
+            part,
+            time,
+            name: "Chain Service".to_string(),
+            notes: "Old chain".to_string(),
+            plans: vec![],
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.services.len(), 1);
     assert_eq!(summary.usages.len(), 1);
     let service = sole_live(&summary.services);
     assert_eq!(service.name, "Chain Service");
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ServiceDelete { id: service.id },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ServiceDelete { id: service.id },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.services, only_tombstone(service.id));
     Ok(())
 }
@@ -597,26 +538,22 @@ async fn serviceplan_create_and_delete_dispatch() -> TbResult<()> {
     store.expect_services_by_part().returning(|_| Ok(vec![]));
     store.expect_serviceplan_delete().returning(|_| Ok(1));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ServicePlanCreate { plan },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ServicePlanCreate { plan },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.plans.len(), 1);
     // The create assigns a fresh server id (the caller's is discarded).
     let plan_id = sole_live(&summary.plans).id;
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ServicePlanDelete { id: plan_id },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ServicePlanDelete { id: plan_id },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.plans, only_tombstone(plan_id));
     Ok(())
 }
@@ -651,18 +588,16 @@ async fn serviceplan_snooze_dispatch() -> TbResult<()> {
         .returning(move |_| Ok(part_row(part, test_user())));
     store.expect_serviceplan_update().returning(Ok);
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ServicePlanSnooze {
-                id: plan_id,
-                part,
-                fraction: 1.5,
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ServicePlanSnooze {
+            id: plan_id,
+            part,
+            fraction: 1.5,
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     // The dispatch reports the updated plan, carrying the snoozed fraction.
     let snoozed = sole_live(&summary.plans);
     assert_eq!(snoozed.id, plan_id);
@@ -680,18 +615,16 @@ async fn shop_create_dispatches() -> TbResult<()> {
         .expect_shop_create()
         .returning(move |_, _, _, _| Ok(shop.clone()));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ShopCreate {
-                name: "Workshop".to_string(),
-                description: None,
-                auto_approve: true,
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ShopCreate {
+            name: "Workshop".to_string(),
+            description: None,
+            auto_approve: true,
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.shops.len(), 1);
     let shop = sole_live(&summary.shops);
     assert_eq!(shop.name, "Workshop");
@@ -786,18 +719,16 @@ async fn shop_register_and_unregister_part_dispatch() -> TbResult<()> {
             })
         });
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ShopCreate {
-                name: "Workshop".to_string(),
-                description: None,
-                auto_approve: true,
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ShopCreate {
+            name: "Workshop".to_string(),
+            description: None,
+            auto_approve: true,
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     let shop_id = sole_live(&summary.shops).id;
 
     exec(
@@ -810,30 +741,26 @@ async fn shop_register_and_unregister_part_dispatch() -> TbResult<()> {
     )
     .await?;
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ShopRegisterPart {
-                shop: shop_id,
-                part,
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ShopRegisterPart {
+            shop: shop_id,
+            part,
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.parts.get(&part).unwrap().shop, Some(shop_id));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::ShopUnregisterPart {
-                shop: shop_id,
-                part,
-            },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::ShopUnregisterPart {
+            shop: shop_id,
+            part,
+        },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.parts.get(&part).unwrap().shop, None);
     Ok(())
 }
@@ -850,14 +777,12 @@ async fn notification_delete_reports_tombstone() -> TbResult<()> {
         .times(1)
         .returning(move |_, _| Ok(Some(id)));
 
-    let summary = outcome_summary(
-        exec(
-            ApiWrite::NotificationDelete { id },
-            &test_session(),
-            &mut store,
-        )
-        .await?,
-    );
+    let summary = exec(
+        ApiWrite::NotificationDelete { id },
+        &test_session(),
+        &mut store,
+    )
+    .await?;
     assert_eq!(summary.notifications, only_tombstone(id));
     Ok(())
 }

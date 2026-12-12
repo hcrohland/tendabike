@@ -49,7 +49,7 @@ async fn create(
         .domain
         .write(Box::new(user), ApiWrite::ServicePlanCreate { plan })
         .await?;
-    let plan = created_entity(&outcome.summary().plans, "service plan")?;
+    let plan = created_entity(&outcome.plans, "service plan")?;
     Ok((StatusCode::CREATED, Json(plan)))
 }
 

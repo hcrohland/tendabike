@@ -37,12 +37,10 @@
 //! non-fatal, the client's reconnect + full refresh covers it).
 
 #[cfg(test)]
-use crate::facade::Summary;
-#[cfg(test)]
 use tokio::sync::broadcast;
 use tokio::sync::{mpsc, oneshot};
 
-use crate::facade::{ApiRead, ApiWrite, ReadOutcome, Session, TbResult, WriteOutcome};
+use crate::facade::{ApiRead, ApiWrite, ReadOutcome, Session, Summary, TbResult};
 
 /// The one message the per-user executor consumes: a unified wrapper over the
 /// message sources (spec §4.2) — the user's API-write channel plus the
@@ -63,9 +61,8 @@ pub(crate) enum Message {
 /// it exactly once when the message commits or fails:
 ///
 /// - [`Request::Write`] — a mutating route's [`ApiWrite`]: success resolves
-///   the `WriteOutcome` (the `Summary` — the frame — plus, for the descend,
-///   its match report, the response body), failure resolves the error and
-///   the route maps it to a 4xx/5xx.
+///   the write's `Summary` (the frame), failure resolves the
+///   error and the route maps it to a 4xx/5xx.
 /// - [`Request::Read`] — a read route's [`ApiRead`] descriptor: the loop
 ///   runs it in its own transaction (read-only within it by spec) and
 ///   resolves the read's data (a [`ReadOutcome`]) or the error.
@@ -81,7 +78,7 @@ pub enum Request {
         write: ApiWrite,
         session: Box<dyn Session>,
         /// Resolved exactly once when the write is committed or fails.
-        reply: oneshot::Sender<TbResult<WriteOutcome>>,
+        reply: oneshot::Sender<TbResult<Summary>>,
     },
     /// An API read from the user's channel, run in the loop's own
     /// transaction (read-only within it by spec).
@@ -101,7 +98,7 @@ impl Request {
     pub fn new_write(
         session: Box<dyn Session>,
         write: ApiWrite,
-    ) -> (Self, oneshot::Receiver<TbResult<WriteOutcome>>) {
+    ) -> (Self, oneshot::Receiver<TbResult<Summary>>) {
         let (reply, rx) = oneshot::channel();
         (
             Self::Write {

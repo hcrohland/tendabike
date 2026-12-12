@@ -27,18 +27,17 @@
 //! Most operations are done on the ActivityId though
 //!
 
-use anyhow::Context;
 use derive_more::{Display, From, Into};
 use log::{debug, info, trace, warn};
 use serde_derive::{Deserialize, Serialize};
-use time::{OffsetDateTime, PrimitiveDateTime, macros::format_description};
+use time::OffsetDateTime;
 
 use crate::{
-    ActTypeId, ActivityStore, Attachment, AttachmentStore, IdKeyed, PartId, PartStore,
+    ActTypeId, ActivityStore, Attachment, AttachmentStore, Error, IdKeyed, PartId, PartStore,
     ServiceStore, Session, ShopStore, Summary, TbResult, Usage, UsageId, UsageStore, UserId,
 };
 #[cfg(test)]
-use crate::{Error, IdKeyedMap, MAX_TIME, Part, PartTypeId, round_time};
+use crate::{IdKeyedMap, MAX_TIME, Part, PartTypeId, round_time};
 
 /// The Id of an Activity
 ///
@@ -67,23 +66,6 @@ impl From<&str> for ActivityId {
 /// rely on returned activities carrying a 30-minute-granularity offset.
 pub fn round_offset(whole_seconds: i32) -> i32 {
     (whole_seconds + 900) / 1800 * 1800
-}
-
-/// The report of a Garmin CSV descend import (`Activity::csv2descend`):
-/// the rows the domain matched against the user's activities and the rows
-/// it skipped (no activity at the row's time). Each entry is a
-/// human-readable description (`"{title} at {start}"`) for the UI to show.
-///
-/// The report is an **operation result**, not `Summary` state: the matched
-/// activities' updated state still rides the stream frame (the caller's
-/// `Summary` push), the report rides the HTTP response body (a `200 +
-/// {good, bad}` object) — the client renders it, it is never merged.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DescendReport {
-    /// The rows matched and updated.
-    pub good: Vec<String>,
-    /// The rows skipped (no matching activity).
-    pub bad: Vec<String>,
 }
 
 /// The database's representation of an activity.
@@ -268,6 +250,70 @@ impl Activity {
         Ok(res)
     }
 
+    /// Replace the caller's activities with the ones sent, one vec item per
+    /// activity.
+    ///
+    /// Update-only: every activity must exist and belong to the caller. The
+    /// validation runs over the whole vec before anything is written, and an
+    /// unknown or foreign id fails the whole commit with a [`Error::BadRequest`]
+    /// aggregating every offending row — nothing is created.
+    ///
+    /// Per row the stored activity is read fresh and replaced with the sent
+    /// one as-is — [`Activity::update`]: `register(Sub)` + update +
+    /// `register(Add)`, so the part usage and `last_used` move with the
+    /// values — and the `Summary`es are summed. Rows apply in order and each
+    /// reads the stored activity fresh, so a repeated id composes last-wins.
+    ///
+    /// `pub` because the store seam drives it over the real adapter (the
+    /// accumulation of several rows' usage deltas in one transaction is a
+    /// read-your-writes fact the canned `MockStore` cannot show).
+    pub async fn update_many(
+        activities: Vec<Activity>,
+        session: &dyn Session,
+        store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
+    ) -> TbResult<Summary> {
+        // Validate every row before writing anything, so a stale or tampered
+        // payload fails the whole commit and the error names every offending
+        // row at once rather than one per attempt.
+        let mut offenders = Vec::new();
+        for act in &activities {
+            match store.activity_read_by_id(&act.id).await? {
+                // An activity that is gone is not the caller's either: the
+                // update does not distinguish the two, so a stale payload
+                // cannot probe for activities that exist.
+                None => offenders.push(act.id.to_string()),
+                Some(stored) => {
+                    // The session's ownership rule decides; the failure is
+                    // collected (not raised) so every offending row is named
+                    // in one error. The rule's message never surfaces — the
+                    // aggregated error below names the rows — so the
+                    // signature's string stays a fixed placeholder.
+                    let owned = session
+                        .check_owner(stored.user_id, "activity update: not yours".into())
+                        .is_ok();
+                    if !owned {
+                        offenders.push(act.id.to_string());
+                    }
+                }
+            }
+        }
+        if !offenders.is_empty() {
+            return Err(Error::BadRequest(format!(
+                "activity update: activities do not exist or are not yours: {}",
+                offenders.join(", ")
+            )));
+        }
+
+        // The per-row update reads the stored activity fresh (the read the
+        // validation just proved is the caller's) and replaces it with the
+        // sent one as-is, so the usage moves with the values.
+        let mut summary = Summary::default();
+        for act in activities {
+            summary += act.update(session, store).await?;
+        }
+        Ok(summary)
+    }
+
     /// Extract the usage out of an activity
     ///
     /// If the descend value is missing, assume descend = climb
@@ -343,71 +389,6 @@ impl Activity {
         store.activity_get_all(user).await
     }
 
-    pub(crate) async fn csv2descend(
-        data: impl std::io::Read,
-        user: &dyn Session,
-        store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
-    ) -> TbResult<(Summary, DescendReport)> {
-        #[derive(Debug, Deserialize)]
-        struct Result {
-            #[serde(rename = "Datum")]
-            #[serde(alias = "Date")]
-            start: String,
-            #[serde(rename = "Titel")]
-            #[serde(alias = "Title")]
-            title: String,
-            #[serde(alias = "Negativer Höhenunterschied")]
-            #[serde(alias = "Abstieg gesamt")]
-            #[serde(alias = "Total Descent")]
-            descend: String,
-            climb: Option<String>,
-        }
-        const FORMAT: &[::time::format_description::FormatItem] =
-            format_description!("[year]-[month]-[day] [hour]:[minute]:[second]");
-        let mut report = DescendReport {
-            good: Vec::new(),
-            bad: Vec::new(),
-        };
-        let mut summary = Summary::default();
-        let mut rdr = csv::Reader::from_reader(data);
-
-        for result in rdr.deserialize() {
-            // The iterator yields Result<StringRecord, Error>, so we check the
-            // error here.
-            let record: Result = result.context("record")?;
-            info!("{record:?}");
-            let description = format!("{} at {}", record.title, record.start);
-            let rstart = PrimitiveDateTime::parse(&record.start, FORMAT)
-                .context("Could not parse start")?
-                .assume_utc();
-            let rdescend = record
-                .descend
-                .replace('.', "")
-                .parse::<i32>()
-                .context("Could not parse descend")?;
-            let rclimb = match record.climb {
-                Some(rclimb) => Some(
-                    rclimb
-                        .replace('.', "")
-                        .parse::<i32>()
-                        .context("Could not parse climb")?,
-                ),
-                None => None,
-            };
-            match match_and_update(store, user, rstart, rclimb, rdescend).await {
-                Ok(res) => {
-                    summary += res;
-                    report.good.push(description);
-                }
-                Err(_) => {
-                    warn!("skipped {description}");
-                    report.bad.push(description);
-                }
-            }
-        }
-        Ok((summary, report))
-    }
-
     pub(crate) async fn set_default_part(
         gear_id: PartId,
         user: &dyn Session,
@@ -439,21 +420,6 @@ impl Activity {
         warn!("Done rescanning");
         Ok(())
     }
-}
-
-async fn match_and_update(
-    store: &mut (impl ActivityStore + AttachmentStore + PartStore + ServiceStore + UsageStore),
-    user: &dyn Session,
-    rstart: OffsetDateTime,
-    rclimb: Option<i32>,
-    rdescend: i32,
-) -> TbResult<Summary> {
-    let mut act = store.get_by_user_and_time(user.user_id(), rstart).await?;
-    if let Some(rclimb) = rclimb {
-        act.climb = Some(rclimb);
-    }
-    act.descend = Some(rdescend);
-    act.update(user, store).await
 }
 
 #[cfg(test)]

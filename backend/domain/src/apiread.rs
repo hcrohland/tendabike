@@ -48,8 +48,7 @@
 //! The return is the read's data wrapped in a [`ReadOutcome`], a sealed enum
 //! over the per-user read results: one variant per `ApiRead` variant, the
 //! catalog's payload. The handler knows which variant it sent and
-//! pattern-matches its own result; a mismatch is a bug, guarded the way
-//! `write_descend` guards its report.
+//! pattern-matches its own result; a mismatch is a bug.
 
 use crate::{
     Activity, ActivityId, Part, PartId, PartNote, PartNoteId, PartTypeId, Session, Shop, ShopId,
@@ -115,7 +114,7 @@ pub enum ApiRead {
 /// itself — a new per-user read is a new `ApiRead` variant with its payload
 /// here, and nothing outside the catalog may be returned. The handler knows
 /// which variant it sent and pattern-matches its own result; a mismatch is
-/// a bug, guarded the way `write_descend` guards its report.
+/// a bug.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ReadOutcome {
     /// `ApiRead::User`: the user with its state — the routes project `User`,

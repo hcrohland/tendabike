@@ -68,13 +68,18 @@ it:
 - **Import Historic Activities** — your whole riding history, offered for as
   long as you haven't imported it. See [Getting started](/about/onboarding) for
   the first import and the **Import Activities** button in the top bar.
-- **With CSV File** — for riders who track with a Garmin device. Strava doesn't
-  record descent, so the descent your Garmin measured is missing from your
-  Strava rides; you can add it from a CSV exported from Garmin Connect.
-  TendaBike matches each row of the file to a ride by its start time and writes
-  the descent (and the climb, if the file carries one) onto that ride; a row
-  with no matching ride is skipped and listed. You can upload the file again
-  any time.
+- **With CSV File** — Strava doesn't record descent, so the descent your
+  device measured is missing from your Strava rides; a CSV export carries it.
+  The file is parsed in your browser and a preview shows what the import will
+  change: every column mapped onto an activity field — the columns are yours
+  to map — every row matched to a ride by its start time. Skip the rows you
+  do not want to change, re-point a row that matched the wrong ride, and
+  commit: the values the file carries (descent, climb, distance, time,
+  duration, energy) land on your rides in one go, and you can run the import
+  again any time. The automatic mapping is what is Garmin-shaped: the column
+  aliases, the units and the export's shape fit a Garmin Connect export, so
+  a Garmin file has its climb and descend recognized for you — with any
+  other file you map the columns yourself.
 
 ## Example
 

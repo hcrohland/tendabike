@@ -21,7 +21,7 @@
 //! attachment delete identity, successor lookup, adjacent-merge trigger,
 //! `find_part_attached_already` for a never-attached part, activity
 //! duplicate-id rejection, update field preservation, time-range boundary,
-//! user+time minute match, `get_all` ordering, and the first-user admin seat
+//! `get_all` ordering, and the first-user admin seat
 //! (the first user of an empty `users` table is the admin, atomically).
 //!
 //! Domain-level rules (attach, detach, dispose, upsert, delete, and the
@@ -1398,83 +1398,6 @@ async fn activity_find_range_boundary() -> tb_domain::TbResult<()> {
     .await
 }
 
-/// The import lookup by user and time matches by the minute, not the
-/// instant: the activity's local wall-clock minute (its start in the stored
-/// offset) must equal the query's UTC wall-clock minute; one rule on both
-/// stores (#408 rule 3). Zero matches is NotFound, exactly one returns the
-/// activity, and the maintainer-confirmed duplicate rule applies: two or
-/// more activities in the same minute is an Error::Ambiguous.
-#[tokio::test]
-#[ignore]
-async fn activity_get_by_user_and_time() -> tb_domain::TbResult<()> {
-    with_seam(|mut store| async move {
-        let start = datetime!(2024-02-01 12:00:30 UTC);
-        let act = ride(100, "Minute Ride", start, None);
-        store.activity_create(act.clone()).await?;
-
-        // A different instant of the same minute: the minute match finds the
-        // activity (a zero-offset ride's local minute is its UTC minute).
-        let query = start + time::Duration::seconds(15);
-        let found = store.get_by_user_and_time(UserId::from(1), query).await?;
-        assert_eq!(found.id, ActivityId::from("strava:100"));
-
-        // A different minute: no match.
-        let other_minute = start + time::Duration::minutes(2);
-        let err = store
-            .get_by_user_and_time(UserId::from(1), other_minute)
-            .await;
-        assert!(
-            matches!(err, Err(tb_domain::Error::NotFound(_))),
-            "a different minute must not match, got {err:?}"
-        );
-
-        // A ride with a +02:00 offset matches only queries whose UTC wall clock
-        // equals the ride's local minute (10:53), not its UTC minute (08:53).
-        let local_start = OffsetDateTime::from_unix_timestamp(1706777630) // 08:53:50 UTC
-            .unwrap()
-            .to_offset(time::UtcOffset::from_whole_seconds(7200).unwrap());
-        let act2 = Activity {
-            id: ActivityId::from("strava:101"),
-            start: local_start,
-            ..act
-        };
-        store.activity_create(act2.clone()).await?;
-
-        let query = OffsetDateTime::from_unix_timestamp(1706777630 + 7200 - 20).unwrap(); // 10:53:30 UTC — the ride's local minute
-        let found = store.get_by_user_and_time(UserId::from(1), query).await?;
-        assert_eq!(found.id, ActivityId::from("strava:101"));
-
-        let next_minute = query + time::Duration::seconds(60); // 10:54:30 UTC
-        let err = store
-            .get_by_user_and_time(UserId::from(1), next_minute)
-            .await;
-        assert!(
-            matches!(err, Err(tb_domain::Error::NotFound(_))),
-            "a different minute must not match, got {err:?}"
-        );
-
-        // The confirmed duplicate rule: a second ride in the first ride's minute
-        // makes the lookup ambiguous — an error, not a silent first-match, so a
-        // conflicting CSV row lands in the bad list.
-        let dup = Activity {
-            id: ActivityId::from("strava:102"),
-            start: start + time::Duration::seconds(15), // 12:00:45 — the first ride's minute
-            ..act2.clone()
-        };
-        store.activity_create(dup).await?;
-        let err = store
-            .get_by_user_and_time(UserId::from(1), start + time::Duration::seconds(20))
-            .await;
-        assert!(
-            matches!(err, Err(tb_domain::Error::Ambiguous(_))),
-            "two same-minute rides must return Error::Ambiguous, got {err:?}"
-        );
-
-        Ok(())
-    })
-    .await
-}
-
 /// `get_all` returns the user's activities in ascending start instant —
 /// the database's `ORDER BY start` is the one rule on both stores (issue
 /// #405). The later ride is created first; the listing must not follow
@@ -1513,6 +1436,83 @@ async fn activity_get_all_orders_by_start() -> tb_domain::TbResult<()> {
                 "Later Ride"
             ]
         );
+
+        Ok(())
+    })
+    .await
+}
+
+/// The vec-based update lane commits through the real store: two activities
+/// on one gear accumulate. Each replace unregisters its stored values and
+/// registers the sent ones, and the second row's unregister reads the usage
+/// the first row's register wrote — a read-your-writes fact inside the one
+/// transaction that the canned `MockStore` (a fixed `usage_get` answer)
+/// cannot show. The gear's usage row ends up holding both rides' sent
+/// metrics, and both activity rows carry the sent values.
+#[tokio::test]
+#[ignore]
+async fn activity_update_many_accumulates_usage_on_real_store() -> tb_domain::TbResult<()> {
+    with_seam(|mut store| async move {
+        let bike = create_part("Road Bike", "Trek", "Domane", BIKE, &mut store).await;
+        // Two rides on the bike, registered at their stored climb values.
+        let start = activity_start();
+        let ride_a = Activity {
+            climb: Some(100),
+            ..ride(100, "Ride A", start, Some(bike.id))
+        };
+        let ride_b = Activity {
+            climb: Some(200),
+            ..ride(
+                101,
+                "Ride B",
+                start + time::Duration::hours(1),
+                Some(bike.id),
+            )
+        };
+        Activity::upsert(ride_a.clone(), &test_session(), &mut store).await?;
+        Activity::upsert(ride_b.clone(), &test_session(), &mut store).await?;
+
+        let usage_id = bike.usage;
+        let before = store
+            .usage_get(usage_id)
+            .await?
+            .expect("the two rides registered a usage");
+        assert_eq!(before.climb, 300);
+
+        // The update lane: both rides are sent whole — composed from the
+        // stored activity with the new values written in, as the client does —
+        // in one vec, one transaction.
+        let sent_a = Activity {
+            climb: Some(500),
+            ..ride_a
+        };
+        let sent_b = Activity {
+            climb: Some(600),
+            ..ride_b
+        };
+        Activity::update_many(vec![sent_a, sent_b], &test_session(), &mut store).await?;
+
+        // The gear's usage moved by the combined delta: −100 −200 +500 +600.
+        // The second row saw the first row's writes, so the net is the sum of
+        // both updates, not one update computed twice from the same baseline.
+        let after = store
+            .usage_get(usage_id)
+            .await?
+            .expect("the usage row survives the update");
+        assert_eq!(after.climb, before.climb + 800);
+        assert_eq!(after.count, before.count);
+
+        // Both activity rows carry the sent values.
+        for (id, climb) in [
+            (ActivityId::from("strava:100"), 500),
+            (ActivityId::from("strava:101"), 600),
+        ] {
+            let act = store
+                .activity_read_by_id(&id)
+                .await?
+                .expect("the ride is stored");
+            assert_eq!(act.climb, Some(climb));
+        }
 
         Ok(())
     })

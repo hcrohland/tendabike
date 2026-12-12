@@ -26,7 +26,8 @@
   import ProviderMark from "../Widgets/ProviderMark.svelte";
   import { DropdownItem } from "flowbite-svelte";
   import { changeActivity } from "./ChangeActivity.svelte";
-  import { fmtDateTime, fmtNumber, fmtSeconds } from "../lib/utils";
+  import { fmtDateTime } from "../lib/utils";
+  import { METRIC_LABEL, fmtMetric } from "../lib/usage";
   import { providerOfActivityId, providerMeta } from "../lib/provider.svelte";
   import * as m from "../../paraglide/messages";
 
@@ -96,24 +97,30 @@
     <Chip value={gearPart?.name ?? "-"} label="" href={gearPart?.link()} />
     <!-- Time -->
     <Chip
-      value={fmtSeconds(activity.time || activity.duration || 0)}
-      label="h"
+      value={fmtMetric("time", activity.time || activity.duration || 0)}
+      label={METRIC_LABEL.time}
     />
     <!-- Distance -->
     <Chip
-      value={fmtNumber(Math.round((activity.distance || 0) / 1000))}
-      label="km"
+      value={fmtMetric("distance", activity.distance || 0)}
+      label={METRIC_LABEL.distance}
     />
     <!-- Climb -->
-    <Chip value={fmtNumber(activity.climb || 0)} label="↑m" />
+    <Chip
+      value={fmtMetric("climb", activity.climb || 0)}
+      label={METRIC_LABEL.climb}
+    />
     <!-- Descend -->
     <Chip
-      value={fmtNumber(activity.descend || activity.climb || 0)}
-      label="↓m"
+      value={fmtMetric("descend", activity.descend || activity.climb || 0)}
+      label={METRIC_LABEL.descend}
     />
     <!-- Energy (only if > 0) -->
     {#if (activity.energy || 0) > 0}
-      <Chip value={fmtNumber(activity.energy || 0)} label="kJ" />
+      <Chip
+        value={fmtMetric("energy", activity.energy || 0)}
+        label={METRIC_LABEL.energy}
+      />
     {/if}
   </div>
 </div>

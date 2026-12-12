@@ -46,7 +46,7 @@ use crate::facade::{
     ApiRead, ApiWrite, CHAIN, Error, Notification, NotificationId, NotificationKind,
     NotificationLifecycle, NotificationState, Part, PartId, PartTypeId, ReadOutcome, Service,
     ServiceId, Session, Shop, ShopId, SubscriptionId, Summary, TbResult, Usage, UsageId, User,
-    UserId, UserState, WriteOutcome, mock_session, mock_session_with_shop, sample_purchase_date,
+    UserId, UserState, mock_session, mock_session_with_shop, sample_purchase_date,
 };
 use tb_provider::{Probe, ProviderLane};
 use time::OffsetDateTime;
@@ -248,7 +248,7 @@ impl DomainFacade<MockConn> for SharedFacade {
         write: ApiWrite,
         session: &dyn Session,
         store: &mut MockConn,
-    ) -> TbResult<WriteOutcome> {
+    ) -> TbResult<Summary> {
         self.0.exec(write, session, store).await
     }
     async fn read(
@@ -346,7 +346,7 @@ async fn ready_probe(probe: Probe<()>) -> Option<Probe<()>> {
     Some(probe)
 }
 
-fn request() -> (Request, oneshot::Receiver<TbResult<WriteOutcome>>) {
+fn request() -> (Request, oneshot::Receiver<TbResult<Summary>>) {
     Request::new_write(
         Box::new(mock_session(UserId::from(1))),
         ApiWrite::NotificationReadAll,
@@ -1107,7 +1107,7 @@ async fn run_request_shop_context_delivers_the_shop_delivery_context() {
     // facade resolves that part's owner (the shop context's delivery input).
     let mut facade = MockDomainFacade::new();
     facade.expect_exec().returning(move |_w, _s, _st| {
-        Box::pin(async move { Ok(WriteOutcome::Summary(summary_owned_by(UserId::from(1)))) })
+        Box::pin(async move { Ok(summary_owned_by(UserId::from(1))) })
     });
     facade
         .expect_part_owner()
@@ -1126,7 +1126,7 @@ async fn run_request_shop_context_delivers_the_shop_delivery_context() {
         .await
         .expect("the oneshot resolves")
         .expect("the write succeeds");
-    let summary = outcome.summary().clone();
+    let summary = outcome;
 
     // The loop delivers the summary through the pusher with the shop's
     // context: the session's shop and the resolved part owner.
@@ -1178,7 +1178,7 @@ async fn personal_write_delivers_the_personal_delivery_context() {
     // owner is resolved (the session has no shop).
     let mut facade = MockDomainFacade::new();
     facade.expect_exec().returning(move |_w, _s, _st| {
-        Box::pin(async move { Ok(WriteOutcome::Summary(summary_owned_by(UserId::from(1)))) })
+        Box::pin(async move { Ok(summary_owned_by(UserId::from(1))) })
     });
 
     let mut ctx = test_context(
@@ -1194,7 +1194,7 @@ async fn personal_write_delivers_the_personal_delivery_context() {
         .await
         .expect("the oneshot resolves")
         .expect("the write succeeds");
-    let summary = outcome.summary().clone();
+    let summary = outcome;
 
     // The loop delivers the summary through the pusher with a personal
     // context (no shop, no part owner).

@@ -16,4 +16,6 @@ Das kannst du tun:
 
 1. Stoppe die Aufzeichnung in Liften und Shuttles. Dadurch sollte dein Anbieter den Höhengewinn des Shuttles nicht mehr erfassen.
 2. Lade die Aktivitätsliste von der Garmin-Connect-Website mit deutschen Spracheinstellungen herunter. Die resultierende Datei enthält den Höhenverlust.
-3. Lade diese Datei über Sync → CSV in TendaBike hoch.
+3. Importiere die Datei in TendaBike: Öffne das Benutzermenü (oben rechts) und wähle **Synchronisieren** → **Mit CSV-Datei**
+
+Der Import läuft in deinem Browser: Die Datei wird sofort beim Auswählen gelesen, und eine Vorschau zeigt, was sich ändert — jede Spalte wird einem Aktivitätsfeld zugeordnet, jede Zeile anhand ihrer Startzeit einem Aktivität. Überspringe Zeilen, die du nicht ändern willst, ordne eine falsch zugeordnete Zeile dem richtigen Aktivität zu und bestätige den Import: Der Höhenverlust — und was der Export sonst noch enthält — landet auf einen Schlag auf deinen Aktivitäten.

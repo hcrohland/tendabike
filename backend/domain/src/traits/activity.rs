@@ -114,39 +114,6 @@ pub trait ActivityStore {
         end: OffsetDateTime,
     ) -> TbResult<Vec<Activity>>;
 
-    /// Retrieves the user's activity that started in the minute of `rstart`.
-    ///
-    /// The match is by the minute, not the instant: the activity's start —
-    /// in its stored offset, i.e. the user's local wall clock — floored to
-    /// the minute must equal `rstart`'s minute (the database truncates the
-    /// stored start to its local minute, adds the stored offset, and
-    /// compares it to the truncated query time; both stores apply this one
-    /// rule). `rstart` is the query time as an instant, e.g. the CSV
-    /// import's local wall clock parsed as UTC.
-    ///
-    /// The match must be unambiguous (maintainer-confirmed):
-    /// zero matches returns [`Error::NotFound`], exactly one match returns
-    /// that activity, and two or more activities of the user in the same
-    /// minute returns [`Error::Ambiguous`] — a conflicting import row must
-    /// fail loudly (the CSV path puts it in the bad list), never silently
-    /// update one of the rides.
-    ///
-    /// # Arguments
-    ///
-    /// * `uid` - The ID of the user to retrieve the activity for.
-    /// * `rstart` - The start time to match the activity's local minute against.
-    ///
-    /// # Returns
-    ///
-    /// Returns the matched `Activity`; [`Error::NotFound`] if none of the
-    /// user's activities falls in the minute, [`Error::Ambiguous`] if more
-    /// than one does.
-    async fn get_by_user_and_time(
-        &mut self,
-        uid: UserId,
-        rstart: OffsetDateTime,
-    ) -> TbResult<Activity>;
-
     /// Sets the gear for an activity if it is null.
     ///
     /// # Arguments

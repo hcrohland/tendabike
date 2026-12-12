@@ -36,7 +36,7 @@
 /// `tb_domain` imports — this module is the edge's single door.
 pub(crate) use tb_domain::{
     Activity, ActivityId, ApiRead, ApiWrite, Error, Part, PartId, ReadOutcome, Session, Shop,
-    ShopId, Store, Summary, TbResult, UserId, UserStat, WriteOutcome,
+    ShopId, Store, Summary, TbResult, UserId, UserStat,
 };
 
 /// The domain types the crate's test modules need, re-exported under
@@ -75,7 +75,7 @@ pub trait DomainFacade<C: Send + Sync>: Send + Sync {
         write: ApiWrite,
         session: &dyn Session,
         store: &mut C,
-    ) -> TbResult<WriteOutcome>;
+    ) -> TbResult<Summary>;
 
     /// Dispatch an [`ApiRead`] (the domain's `read`).
     async fn read(
@@ -113,7 +113,7 @@ impl<C: Store + Sync + 'static> DomainFacade<C> for DomainFacadeImpl {
         write: ApiWrite,
         session: &dyn Session,
         store: &mut C,
-    ) -> TbResult<WriteOutcome> {
+    ) -> TbResult<Summary> {
         tb_domain::exec(write, session, store).await
     }
 

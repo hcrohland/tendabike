@@ -35,7 +35,7 @@ use crate::executor::executor_tests::{
 };
 use crate::facade::{
     ActivityId, ApiWrite, CHAIN, Error, PartId, ShopId, Stat, Summary, TbResult, User, UserId,
-    UserStat, WriteOutcome, mock_session, mock_session_admin, sample_purchase_date,
+    UserStat, mock_session, mock_session_admin, sample_purchase_date,
 };
 use crate::{DeliveryContext, DomainFacade, FramePusher, MockDomainFacade, TxnSource};
 
@@ -405,7 +405,7 @@ async fn stream_survives_executor_reap() -> TbResult<()> {
     facade
         .expect_exec()
         .times(1)
-        .returning(|_w, _s, _st| Box::pin(async { Ok(WriteOutcome::Summary(Summary::default())) }));
+        .returning(|_w, _s, _st| Box::pin(async { Ok(Summary::default()) }));
     let registry = Registry::new(
         source,
         SharedFacade::new(facade),

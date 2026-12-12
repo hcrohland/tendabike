@@ -87,7 +87,7 @@ async fn create_text_note(
         .domain
         .write(Box::new(user), ApiWrite::PartNoteCreateText { part, name })
         .await?;
-    let note = created_entity(&outcome.summary().part_notes, "part note")?;
+    let note = created_entity(&outcome.part_notes, "part note")?;
     Ok((StatusCode::CREATED, Json(note)))
 }
 
@@ -160,7 +160,7 @@ async fn create_file_note(
             },
         )
         .await?;
-    let note = created_entity(&outcome.summary().part_notes, "part note")?;
+    let note = created_entity(&outcome.part_notes, "part note")?;
     Ok((StatusCode::CREATED, Json(note)))
 }
 

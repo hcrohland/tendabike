@@ -40,7 +40,7 @@ use tb_provider::{Probe, ProviderLane};
 use tokio::sync::{broadcast, oneshot};
 
 use crate::facade::{
-    ApiRead, ApiWrite, Error, ReadOutcome, Session, ShopId, Summary, TbResult, UserId, WriteOutcome,
+    ApiRead, ApiWrite, Error, ReadOutcome, Session, ShopId, Summary, TbResult, UserId,
 };
 use crate::message::{Request, RequestReceiver};
 use crate::{DeliveryContext, DomainFacade, FramePusher, Txn, TxnSource};
@@ -830,7 +830,7 @@ async fn run_write<T, P, D>(
     ctx: &mut LoopContext<T, P, D>,
     session: Box<dyn Session>,
     write: ApiWrite,
-    reply: oneshot::Sender<TbResult<WriteOutcome>>,
+    reply: oneshot::Sender<TbResult<Summary>>,
 ) -> Result<(), Error>
 where
     T: TxnSource + Clone + Send + Sync + 'static,
@@ -846,9 +846,8 @@ where
         reply,
         true,
         shop,
-        // The frame is the write's `Summary` (the descend's report is the
-        // response body, not state — it never rides the frame).
-        |outcome| Some(outcome.summary()),
+        // The frame is the write's `Summary`.
+        |outcome| Some(outcome),
         |mut conn, facade, _lane| {
             Box::pin(async move {
                 let outcome = facade.exec(write, &*session, &mut conn).await;
@@ -857,11 +856,7 @@ where
                 // lookup runs in the same transaction (before commit), so it
                 // sees the operation's effects.
                 let part_owner = if shop.is_some() {
-                    if let Some(part_id) = outcome
-                        .as_ref()
-                        .ok()
-                        .and_then(|o| o.summary().referenced_part())
-                    {
+                    if let Some(part_id) = outcome.as_ref().ok().and_then(|o| o.referenced_part()) {
                         facade.part_owner(part_id, &mut conn).await.ok()
                     } else {
                         None

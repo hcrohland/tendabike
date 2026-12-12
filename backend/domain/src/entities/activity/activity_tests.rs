@@ -7,15 +7,14 @@
 //!   the descend/time defaults) runs store-free, as plain unit tests.
 //! - **Accounting and orchestration** run for real over canned store inputs,
 //!   with **no read-back of a row just written**: upsert/delete accounting is
-//!   computed in memory from canned attachments and usages, `csv2descend`
-//!   parses numbers against canned `get_by_user_and_time` lookups, and
-//!   `set_default_part` delegates the gear assignment to a canned
+//!   computed in memory from canned attachments and usages, `update_many`
+//!   applies a vec of activities against canned reads and re-registers the
+//!   usage, and `set_default_part` delegates the gear assignment to a canned
 //!   `activity_set_gear_if_null` and registers the returned rides. The
-//!   persistence pass-throughs it drops (the `find` / `get_all` /
-//!   `get_by_user_and_time` reads, the `activity_update` field-preservation
-//!   rule) and the `rescan_all` full-rebuild read-backs are verified on the
-//!   sqlx seam, `sqlx/tests/store_seam.rs`, where Postgres is the source of
-//!   truth.
+//!   persistence pass-throughs it drops (the `find` / `get_all` reads, the
+//!   `activity_update` field-preservation rule) and the `rescan_all`
+//!   full-rebuild read-backs are verified on the sqlx seam,
+//!   `sqlx/tests/store_seam.rs`, where Postgres is the source of truth.
 
 use std::collections::HashSet;
 
@@ -603,178 +602,6 @@ async fn activity_with_only_climb_no_other_metrics() -> TbResult<()> {
     Ok(())
 }
 
-// === Suite 8: CSV descend import (number parsing) ===
-
-/// csv2descend parses the German date/title/descend column names and updates
-/// each matching ride.
-#[tokio::test]
-async fn csv2descend_parses_german_date_format() -> TbResult<()> {
-    let mut store = MockStore::new();
-    store.expect_get_by_user_and_time().returning(|_uid, t| {
-        Ok(Activity {
-            start: t,
-            ..sample_activity()
-        })
-    });
-    store
-        .expect_activity_read_by_id()
-        .returning(|_| Ok(Some(sample_activity())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv_data = "Datum,Titel,Negativer Höhenunterschied\n\
-                    2023-11-14 22:13:20,Ride1,300\n\
-                    2023-11-15 00:13:20,Ride2,200";
-    let result = Activity::csv2descend(csv_data.as_bytes(), &test_session(), &mut store).await?;
-
-    assert_eq!(result.1.good.len(), 2); // 2 good records
-    Ok(())
-}
-
-/// csv2descend parses the English title field alias.
-#[tokio::test]
-async fn csv2descend_parses_english_title_field() -> TbResult<()> {
-    let mut store = MockStore::new();
-    store.expect_get_by_user_and_time().returning(|_uid, t| {
-        Ok(Activity {
-            start: t,
-            ..sample_activity()
-        })
-    });
-    store
-        .expect_activity_read_by_id()
-        .returning(|_| Ok(Some(sample_activity())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv_data = "Date,Title,Total Descent\n2023-11-14 22:13:20,English Ride,300";
-    let result = Activity::csv2descend(csv_data.as_bytes(), &test_session(), &mut store).await?;
-
-    assert_eq!(result.1.good.len(), 1); // 1 good record
-    Ok(())
-}
-
-/// csv2descend strips the German thousands separator before parsing the
-/// descend number ("1.234" → 1234).
-#[tokio::test]
-async fn csv2descend_skips_german_decimal_format() -> TbResult<()> {
-    let mut store = MockStore::new();
-    store.expect_get_by_user_and_time().returning(|_uid, t| {
-        Ok(Activity {
-            start: t,
-            ..sample_activity()
-        })
-    });
-    store
-        .expect_activity_read_by_id()
-        .returning(|_| Ok(Some(sample_activity())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv_data = "Datum,Titel,Negativer Höhenunterschied\n2023-11-14 22:13:20,Ride,1.234";
-    let result = Activity::csv2descend(csv_data.as_bytes(), &test_session(), &mut store).await?;
-
-    // "1.234" → stripped to "1234" → parsed as 1234
-    assert_eq!(result.1.good.len(), 1); // record parses successfully
-    Ok(())
-}
-
-/// csv2descend fails the import when a descend value is not a number.
-#[tokio::test]
-async fn csv2descend_returns_good_and_bad_lists() -> TbResult<()> {
-    let mut store = MockStore::new();
-    // The first row matches; the second row's descend is not a number.
-    store.expect_get_by_user_and_time().returning(|_uid, t| {
-        Ok(Activity {
-            start: t,
-            ..sample_activity()
-        })
-    });
-    store
-        .expect_activity_read_by_id()
-        .returning(|_| Ok(Some(sample_activity())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv_data = "Datum,Titel,Negativer Höhenunterschied\n\
-                    2023-11-14 22:13:20,Valid Ride,300\n\
-                    2023-11-14 23:13:20,Bad Ride,not_a_number";
-    let result = Activity::csv2descend(csv_data.as_bytes(), &test_session(), &mut store).await;
-
-    // The invalid descend value fails the whole import.
-    assert!(result.is_err());
-    Ok(())
-}
-
-/// csv2descend reports the rows it matched and skipped as a `DescendReport`
-/// (the handler's response body): human-readable descriptions, one per row.
-#[tokio::test]
-async fn csv2descend_reports_matched_and_skipped_rows() -> TbResult<()> {
-    let mut store = MockStore::new();
-    // The first row matches a ride at its time; the second has none.
-    store.expect_get_by_user_and_time().returning(|_uid, t| {
-        if t.unix_timestamp() == activity_start().unix_timestamp() {
-            Ok(Activity {
-                id: ActivityId::from("301"),
-                name: "Matched Ride".to_string(),
-                start: activity_start(),
-                ..sample_activity()
-            })
-        } else {
-            Err(Error::NotFound("no activity".into()))
-        }
-    });
-    store
-        .expect_activity_read_by_id()
-        .returning(|_| Ok(Some(sample_activity())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv_data = "Datum,Titel,Negativer Höhenunterschied\n\
-                    2023-11-14 22:13:20,Matched Ride,300\n\
-                    2023-12-01 08:00:00,Phantom Ride,400";
-    let (summary, report) =
-        Activity::csv2descend(csv_data.as_bytes(), &test_session(), &mut store).await?;
-
-    assert_eq!(
-        report,
-        DescendReport {
-            good: vec!["Matched Ride at 2023-11-14 22:13:20".to_string()],
-            bad: vec!["Phantom Ride at 2023-12-01 08:00:00".to_string()],
-        }
-    );
-    // The matched activity carries the new descend value; the phantom row
-    // touched nothing.
-    assert_eq!(
-        summary
-            .activities
-            .get(&ActivityId::from("301"))
-            .unwrap()
-            .descend,
-        Some(300)
-    );
-    Ok(())
-}
-
-/// csv2descend updates every valid record (one `match_and_update` per row).
-#[tokio::test]
-async fn csv2descend_calls_match_and_update_for_each_record() -> TbResult<()> {
-    let mut store = MockStore::new();
-    store.expect_get_by_user_and_time().returning(|_uid, t| {
-        Ok(Activity {
-            start: t,
-            ..sample_activity()
-        })
-    });
-    store
-        .expect_activity_read_by_id()
-        .returning(|_| Ok(Some(sample_activity())));
-    store.expect_activity_update().returning(Ok);
-
-    let csv_data = "Datum,Titel,Negativer Höhenunterschied\n\
-                    2023-11-14 22:13:20,Ride One,300\n\
-                    2023-11-15 00:13:20,Ride Two,200";
-    let result = Activity::csv2descend(csv_data.as_bytes(), &test_session(), &mut store).await?;
-
-    assert_eq!(result.1.good.len(), 2); // Both records parsed and updated
-    Ok(())
-}
-
 // === Suite 9: set_default_part (orchestration) ===
 
 /// set_default_part assigns the gear to the matching null-gear activity and
@@ -1063,5 +890,181 @@ async fn replace_gear_change_moves_usage_between_bikes() -> TbResult<()> {
     assert_eq!(moved.descend, 100);
     assert_eq!(moved.energy, 200);
     assert_eq!(moved.count, 1);
+    Ok(())
+}
+
+// === Suite 11: the vec-based update lane ===
+
+/// update_many applies a single-item vec — the ride editor's shape: the
+/// stored activity is replaced with the sent one as-is, and the summary
+/// carries the updated ride.
+#[tokio::test]
+async fn update_many_applies_a_single_activity_as_sent() -> TbResult<()> {
+    let mut store = MockStore::new();
+    store
+        .expect_activity_read_by_id()
+        .returning(|_| Ok(Some(sample_activity())));
+    store.expect_activity_update().returning(Ok);
+
+    let mut sent = sample_activity();
+    sent.climb = Some(900);
+    sent.descend = Some(800);
+
+    let summary = Activity::update_many(vec![sent], &test_session(), &mut store).await?;
+
+    let act = summary.activities.get(&ActivityId::from("1")).unwrap();
+    assert_eq!(act.climb, Some(900));
+    assert_eq!(act.descend, Some(800));
+    Ok(())
+}
+
+/// update_many applies every activity of the vec — an import commit is the N
+/// matched activities — and the summary carries them all (the `Summary`es
+/// summed, per id).
+#[tokio::test]
+async fn update_many_applies_every_activity_and_sums_the_summaries() -> TbResult<()> {
+    let mut store = MockStore::new();
+    // Both activities exist and belong to the caller.
+    store.expect_activity_read_by_id().returning(|aid| {
+        if *aid == ActivityId::from("1") {
+            Ok(Some(sample_activity()))
+        } else {
+            Ok(Some(Activity {
+                id: ActivityId::from("2"),
+                name: "Evening Ride".to_string(),
+                ..sample_activity()
+            }))
+        }
+    });
+    store.expect_activity_update().returning(Ok);
+
+    let ride_a = sample_activity();
+    let ride_a = Activity {
+        climb: Some(900),
+        ..ride_a
+    };
+    let ride_b = Activity {
+        id: ActivityId::from("2"),
+        name: "Evening Ride".to_string(),
+        climb: Some(800),
+        ..sample_activity()
+    };
+
+    let summary = Activity::update_many(vec![ride_a, ride_b], &test_session(), &mut store).await?;
+
+    assert_eq!(
+        summary
+            .activities
+            .get(&ActivityId::from("1"))
+            .unwrap()
+            .climb,
+        Some(900)
+    );
+    assert_eq!(
+        summary
+            .activities
+            .get(&ActivityId::from("2"))
+            .unwrap()
+            .climb,
+        Some(800)
+    );
+    assert_eq!(
+        summary.activities.get(&ActivityId::from("2")).unwrap().name,
+        "Evening Ride"
+    );
+    Ok(())
+}
+
+/// update_many re-registers the part usage for every row: each ride's gear is
+/// unregistered with the stored values and registered with the sent ones, so
+/// both gears and their updated usage are in the summary.
+#[tokio::test]
+async fn update_many_reregisters_the_part_usage_for_every_row() -> TbResult<()> {
+    let bike_a = PartId::from(1);
+    let bike_b = PartId::from(2);
+    let act_a = Activity {
+        gear: Some(bike_a),
+        device_name: None,
+        external_id: None,
+        ..sample_activity()
+    };
+    let act_b = Activity {
+        id: ActivityId::from("2"),
+        gear: Some(bike_b),
+        device_name: None,
+        external_id: None,
+        ..sample_activity()
+    };
+    let mut store = MockStore::new();
+    let stored_a = act_a.clone();
+    let stored_b = act_b.clone();
+    store.expect_activity_read_by_id().returning(move |aid| {
+        if *aid == ActivityId::from("1") {
+            Ok(Some(stored_a.clone()))
+        } else {
+            Ok(Some(stored_b.clone()))
+        }
+    });
+    store.expect_activity_update().returning(Ok);
+    wire_register_accounting(&mut store, vec![], Usage::default());
+
+    let sent_a = Activity {
+        climb: Some(900),
+        ..act_a
+    };
+    let sent_b = Activity {
+        id: ActivityId::from("2"),
+        climb: Some(800),
+        ..act_b
+    };
+
+    let summary = Activity::update_many(vec![sent_a, sent_b], &test_session(), &mut store).await?;
+
+    // Both gears are accounted for …
+    let part_ids: HashSet<PartId> = summary.parts.live().into_iter().map(|p| p.id).collect();
+    assert_eq!(part_ids, HashSet::from([bike_a, bike_b]));
+    // … and each carries the sent climb, not the stored one.
+    assert_eq!(summary.usages.get(&usage_id(1)).unwrap().climb, 900);
+    assert_eq!(summary.usages.get(&usage_id(2)).unwrap().climb, 800);
+    Ok(())
+}
+
+/// update_many validates every row before writing anything: an activity that
+/// belongs to another rider and one that is gone both fail the whole commit,
+/// and the one aggregated error names the offending rows.
+#[tokio::test]
+async fn update_many_rejects_unknown_and_foreign_together() -> TbResult<()> {
+    let mut store = MockStore::new();
+    // "1" belongs to user 2; "2" does not exist.
+    store.expect_activity_read_by_id().returning(|aid| {
+        if *aid == ActivityId::from("1") {
+            Ok(Some(Activity {
+                user_id: UserId::from(2),
+                ..sample_activity()
+            }))
+        } else {
+            Ok(None)
+        }
+    });
+    // Nothing may be written: the commit is all-or-nothing.
+    store.expect_activity_update().times(0).returning(Ok);
+
+    let rides = vec![
+        Activity {
+            climb: Some(900),
+            ..sample_activity()
+        },
+        Activity {
+            id: ActivityId::from("2"),
+            climb: Some(800),
+            ..sample_activity()
+        },
+    ];
+
+    let result = Activity::update_many(rides, &test_session(), &mut store).await;
+    assert!(
+        matches!(&result, Err(Error::BadRequest(msg)) if msg.contains('1') && msg.contains('2')),
+        "the offending rows must be named, got {result:?}"
+    );
     Ok(())
 }

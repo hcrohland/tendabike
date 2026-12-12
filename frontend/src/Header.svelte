@@ -28,7 +28,7 @@
   import { getCategory } from "./lib/types.svelte";
   import { page } from "$app/state";
   import { ChevronDownOutline } from "flowbite-svelte-icons";
-  import Garmin from "./Activity/Garmin.svelte";
+  import Import from "./Activity/Import.svelte";
   import ShopMenu from "./Shop/ShopMenu.svelte";
   import { getShop } from "./lib/shop.svelte";
   import * as m from "../paraglide/messages";
@@ -37,7 +37,7 @@
   import NotificationBell from "./Widgets/NotificationBell.svelte";
   import NeutralButton from "./Widgets/NeutralButton.svelte";
 
-  let openGarmin = $state(false);
+  let openImport = $state(false);
 
   /// The avatar spinner tracks every reconnect snapshot and manual refresh.
   /// Initialized to a resolved promise so the avatar shows immediately on
@@ -134,7 +134,7 @@
           <DropdownItem onclick={fullrefresh}>
             {m.header_refresh()}
           </DropdownItem>
-          <DropdownItem onclick={() => (openGarmin = true)}>
+          <DropdownItem onclick={() => (openImport = true)}>
             {m.header_csv()}
           </DropdownItem>
           {#if getOnboardingStatus() === "initial_sync_postponed"}
@@ -144,7 +144,7 @@
             </DropdownItem>
           {/if}
         </Dropdown>
-        <Garmin bind:open={openGarmin} />
+        <Import bind:open={openImport} />
         <ShopMenu />
         {#if getUser()?.is_admin}
           <DropdownDivider />

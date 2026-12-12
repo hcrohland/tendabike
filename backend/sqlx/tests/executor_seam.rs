@@ -322,7 +322,7 @@ async fn api_write_end_to_end() {
         .expect("the route's reply must resolve in time")
         .expect("the loop must resolve the oneshot, not drop it")
         .expect("the part write must succeed");
-    let summary = outcome.summary().clone();
+    let summary = outcome;
     assert_eq!(summary.parts.len(), 1);
     let part = sole_live(&summary.parts);
     assert_eq!(part.name, "Seam Chain");
@@ -554,7 +554,7 @@ async fn read_sees_every_earlier_write() {
         .expect("the write's reply must resolve in time")
         .expect("the loop must resolve the write's oneshot")
         .expect("the part write must succeed");
-    let written = sole_live(&write_outcome.summary().parts);
+    let written = sole_live(&write_outcome.parts);
 
     // The read — enqueued after the write — sees the committed row.
     let read_outcome = tokio::time::timeout(TEST_TIMEOUT, read_reply)

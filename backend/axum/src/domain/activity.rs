@@ -6,12 +6,10 @@
 ///
 /// The module also provides endpoints for managing activity parts, such as
 /// setting a default part and rescanning all parts.
-///
-/// Finally, the module provides an endpoint for using CSV data to update usage data for activities.
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 
 use http::StatusCode;
@@ -22,9 +20,7 @@ use crate::{
     domain::result_mismatch,
     error::{ApiResult, AppError},
 };
-use tb_domain::{
-    Activity, ActivityId, ApiRead, ApiWrite, DescendReport, PartId, ReadOutcome, WriteOutcome,
-};
+use tb_domain::{Activity, ActivityId, ApiRead, ApiWrite, PartId, ReadOutcome};
 
 async fn def_part_api(
     user: RequestSession,
@@ -68,21 +64,21 @@ async fn act_get(
     }
 }
 
-/// web interface to change an activity
+/// web interface to update activities — `PUT /api/activ` takes a vec of
+/// full activity objects, the ids ride inside each item, so there is no
+/// path id. The write rides the user's executor (like every write) and
+/// answers `204` with no body: the updated activities reach the client as
+/// the executor's `Summary` frame, the standard write contract. An activity
+/// that is unknown or not the caller's fails the whole write with a `400`
+/// naming the offending rows.
 async fn act_put(
-    Path(id): Path<String>,
     user: RequestSession,
     State(state): State<AppState>,
-    Json(activity): Json<Activity>,
+    Json(activities): Json<Vec<Activity>>,
 ) -> Result<StatusCode, AppError> {
-    if ActivityId::from(id) != activity.id {
-        Err(tb_domain::Error::BadRequest(
-            "ActivityId does not match activity".to_string(),
-        ))?
-    }
     state
         .domain
-        .write(Box::new(user), ApiWrite::ActivityUpdate { activity })
+        .write(Box::new(user), ApiWrite::ActivityUpdate { activities })
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -105,35 +101,10 @@ async fn act_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /api/activ/descend` — the raw CSV body. The write rides the
-/// user's executor (like every write), and the handler answers `200` with
-/// the match report `{good, bad}` (the spec §6.2 deviation): the report is
-/// an operation result, not `Summary` state —
-/// the matched activities' updated state arrives as the stream frame the
-/// executor publishes.
-async fn descend(
-    user: RequestSession,
-    State(state): State<AppState>,
-    data: String,
-) -> Result<Json<DescendReport>, AppError> {
-    // The write's outcome carries the report (the response body, not state
-    // — it never rides the frame): the handler knows it sent the descend,
-    // any other outcome is a bug, guarded by the outcome mismatch.
-    let report = match state
-        .domain
-        .write(Box::new(user), ApiWrite::ActivityDescend { data })
-        .await?
-    {
-        WriteOutcome::Descend { report, .. } => report,
-        _ => return Err(result_mismatch("descend", "report")),
-    };
-    Ok(Json(report))
-}
-
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route("/descend", post(descend))
-        .route("/{id}", delete(act_delete).get(act_get).put(act_put))
+        .route("/", put(act_put))
+        .route("/{id}", delete(act_delete).get(act_get))
         .route("/rescan", get(rescan))
         .route("/defaultgear", post(def_part_api))
 }
