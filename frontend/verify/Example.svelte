@@ -1,7 +1,4 @@
 <script module lang="ts">
-  /* eslint-disable @typescript-eslint/no-explicit-any -- The scratch fetch
-   * mock stands in for the browser's fetch and takes the loose request
-   * shape. */
   import { Activity, activities } from "../src/lib/activity";
   import { Part, parts } from "../src/lib/part";
   import { Service, services } from "../src/lib/service";

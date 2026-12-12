@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
- * deliberately loose wire-shape objects feeding the class constructors. */
 import { fireEvent, render, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Part, parts } from "../lib/part";
