@@ -8,14 +8,21 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Import from "./Import.svelte";
 import { activities } from "../lib/activity";
+import {
+  IDENTITY_FIELDS,
+  VALUE_FIELDS,
+  type ImportField,
+} from "../lib/csvimport";
 import { resp, stubFetch, summary } from "../test/helpers";
 
 /// A Garmin-shaped export: one row matches the seeded activity by the
-/// minute rule (wall clock 08:30 at +02:00), one matches nothing.
+/// minute rule (wall clock 08:30 at +02:00), one matches nothing. The
+/// distance column carries km and the time column hh:mm:ss — the export's
+/// units, converted on the way in.
 const CSV = [
-  "Datum,Title,climb,Distanz",
-  "2026-12-01 08:30:00,Morning Ride,250,25.400",
-  "2026-12-03 12:00:00,Ghost Ride,110,12.100",
+  "Datum,Title,climb,Distanz,Zeit",
+  "2026-12-01 08:30:00,Morning Ride,250,25.40,1:15:30",
+  "2026-12-03 12:00:00,Ghost Ride,110,12.10,0:50:00",
 ].join("\n");
 
 function csvFile(text = CSV) {
@@ -88,6 +95,20 @@ function matchedCard(): HTMLElement {
     .closest(".tb-surface-primary") as HTMLElement;
 }
 
+/// The mapping card's select for a field, by position: the card leads with
+/// the identity fields (start, title), then the value fields in
+/// VALUE_FIELDS order — ahead of the row pickers.
+function mappingSelect(field: ImportField): HTMLSelectElement {
+  const position = [...IDENTITY_FIELDS, ...VALUE_FIELDS].indexOf(field);
+  return document.querySelectorAll("select")[position];
+}
+
+/// Point a field's mapping select at a CSV column — the manual mapping the
+/// rider gives the columns that do not auto-detect.
+async function mapColumn(field: ImportField, column: string) {
+  await fireEvent.change(mappingSelect(field), { target: { value: column } });
+}
+
 describe("Import", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -114,6 +135,10 @@ describe("Import", () => {
     // The field-mapping card labels the fields.
     expect(document.body.textContent).toContain("Climb (m)");
     expect(document.body.textContent).toContain("Distance (m)");
+    // The unit-unsafe columns do not auto-detect: the distance mapping
+    // starts empty, for the rider to set by hand.
+    expect(mappingSelect("distance").value).toBe("");
+    expect(mappingSelect("climb").value).toBe("climb");
     // The row's picker offers skip plus the nearest activities, in
     // date — title order.
     const options = Array.from(document.querySelectorAll("option"));
@@ -129,16 +154,20 @@ describe("Import", () => {
     await waitFor(() =>
       expect(document.body.textContent).toMatch(/1\s*will import/),
     );
+    // The rider maps the unit-unsafe columns by hand.
+    await mapColumn("distance", "Distanz");
+    await mapColumn("time", "Zeit");
     fireEvent.click(screen.getByText("Import 1 rows"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, option] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/activ");
     expect(option.method).toBe("PUT");
     // The N matched activities as full objects: the stored activity with
-    // the mapped CSV values written in — climb 250 and distance 25400 from
-    // the row, every other field the stored value.
+    // the mapped CSV values written in — climb 250, the km distance as
+    // metres (25.40 → 25400) and the hh:mm:ss time as seconds
+    // (1:15:30 → 4530) — every other field the stored value.
     expect(JSON.parse(option.body)).toEqual([
-      committed({ climb: 250, distance: 25400 }),
+      committed({ climb: 250, distance: 25400, time: 4530 }),
     ]);
   });
 
@@ -148,6 +177,8 @@ describe("Import", () => {
     await waitFor(() =>
       expect(document.body.textContent).toMatch(/1\s*will import/),
     );
+    await mapColumn("distance", "Distanz");
+    await mapColumn("time", "Zeit");
     const card = matchedCard();
     // The mapped fields carry their imported values, flagged as changed:
     // the accent tint in place of the uniform fill, plus the old-value
@@ -163,8 +194,17 @@ describe("Import", () => {
     expect(within(card).getByLabelText("Changed — was 12").textContent).toBe(
       "12",
     );
+    // The time field converts the export's clock time: 1:15:30 previews
+    // as 1:15 against the stored 1:00.
+    const timeChip = within(card).getByText("1:15").closest(".relative")!;
+    expect(timeChip.classList.contains("bg-blue-100")).toBe(true);
+    expect(within(card).getByLabelText("Changed — was 1:00").textContent).toBe(
+      "1:00",
+    );
     // The unmapped fields show their stored values — no dashes …
     expect(within(card).getByText("80")).toBeTruthy(); // descend
+    // … the two 1:00 hits being the duration chip and the time chip's
+    // old-value badge.
     expect(within(card).getAllByText("1:00")).toHaveLength(2); // time, duration
     expect(within(card).getByText("500")).toBeTruthy(); // energy
     expect(within(card).queryByText("-")).toBeNull();
@@ -176,7 +216,7 @@ describe("Import", () => {
     ).toBeNull();
   });
 
-  it("keeps the skipped row's card on its CSV values — the row is out of the import", async () => {
+  it("renders a skipped row as no-match: its header and picker, no value chips", async () => {
     render(Import, { open: true });
     await upload();
     await waitFor(() =>
@@ -185,11 +225,46 @@ describe("Import", () => {
     const card = screen
       .getByText("Ghost Ride")
       .closest(".tb-surface-primary") as HTMLElement;
-    // The row's CSV cells, as before …
-    expect(within(card).getByText("110")).toBeTruthy();
-    expect(within(card).getByText("12")).toBeTruthy();
-    // … and no change highlighting: the row commits nothing.
+    // The row's own identity — the CSV start and title …
+    expect(within(card).getByText("Ghost Ride")).toBeTruthy();
+    expect(within(card).getByText("2026-12-03 12:00:00")).toBeTruthy();
+    // … and its picker, standing on Skip …
+    expect(within(card).getByText("Skip")).toBeTruthy();
+    // … but no values at all: a skip is an unmatch, and nothing on the
+    // card may read as "this will be applied".
+    expect(within(card).queryByText("110")).toBeNull();
+    expect(within(card).queryByText("↑m")).toBeNull();
+    expect(within(card).queryByText("↓m")).toBeNull();
+    expect(within(card).queryByText("km")).toBeNull();
+    expect(within(card).queryByText("kJ")).toBeNull();
     expect(within(card).queryByLabelText(/^Changed/)).toBeNull();
+  });
+
+  it("restores a skipped row's values when the rider re-picks its activity", async () => {
+    render(Import, { open: true });
+    await upload();
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/1\s*will import/),
+    );
+    const card = matchedCard();
+    const rowSelect = Array.from(document.querySelectorAll("select")).find(
+      (s) =>
+        Array.from(s.options).some((o) =>
+          o.textContent?.startsWith("2026-12-01 08:30 — Morning Ride"),
+        ),
+    )!;
+    // Skip clears the match: the row's card loses its values …
+    await fireEvent.change(rowSelect, { target: { value: "" } });
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/2\s*skipped/),
+    );
+    expect(within(card).queryByText("250")).toBeNull();
+    // … and re-picking the activity restores it: the values come back.
+    await fireEvent.change(rowSelect, { target: { value: "a1" } });
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/1\s*will import/),
+    );
+    expect(within(card).getByText("250")).toBeTruthy();
   });
 
   it("cancel discards the import", async () => {
@@ -229,6 +304,12 @@ describe("Import", () => {
       expect(document.body.textContent).toMatch(/1\s*will import/),
     );
     expect(document.body.textContent).toMatch(/1\s*skipped/);
+    // The auto-skipped row's match is cleared like a manual skip: its
+    // card carries no values.
+    const secondCard = screen
+      .getByText("Morning Ride again")
+      .closest(".tb-surface-primary") as HTMLElement;
+    expect(within(secondCard).queryByText("↑m")).toBeNull();
     // The claimed activity is disabled in the later row's picker.
     const options = Array.from(document.querySelectorAll("option")).filter(
       (o) => o.value === "a1",
@@ -253,7 +334,9 @@ describe("Import", () => {
     expect(document.body.textContent).toMatch(/1\s*parsed/);
     expect(document.body.textContent).toMatch(/1\s*will import/);
     expect(document.body.textContent).toMatch(/0\s*skipped/);
-    // The commit carries only the row that stayed — as its full object.
+    // The commit carries only the row that stayed — as its full object,
+    // with the rider's manual mappings applied.
+    await mapColumn("distance", "Distanz");
     fireEvent.click(screen.getByText("Import 1 rows"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [, option] = fetchMock.mock.calls[0];

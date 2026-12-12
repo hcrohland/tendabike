@@ -4,10 +4,9 @@
 	ADR-0002); the commit posts the N matched activities as full objects —
 	each the stored activity with the mapped CSV values written in — on the
 	unified update lane, and the updated activities ride the stream frame.
-	The layout is the settled variant C: a
-	field-mapping card (identity fields inline with the heading, value fields
-	in a chip grid) above a preview of activity cards, with a horizontal
-	summary bar carrying the global Cancel and Commit.
+	The layout: a field-mapping card (identity fields inline with the
+	heading, value fields in a chip grid) above a preview of activity cards,
+	with a horizontal summary bar carrying the global Cancel and Commit.
 -->
 
 <script lang="ts">
@@ -25,7 +24,7 @@
     VALUE_FIELDS,
     NEAREST,
     parseCsv,
-    parseNumber,
+    cellValue,
     defaultMapping,
     matchRows,
     nearest,
@@ -55,7 +54,7 @@
   let manualPicks = $state<Record<number, string>>({});
   /// The row indexes the rider dropped out of the import: a dropped row
   /// leaves the preview and the commit and releases its claim on its
-  /// activity — unlike a skip, which keeps the row visible with its values
+  /// activity — unlike a skip, which keeps the row visible as no-match,
   /// out of the commit.
   let dropped = $state<Record<number, boolean>>({});
 
@@ -123,42 +122,25 @@
     energy: m.import_field_energy,
   };
 
-  /// The chip value for a skipped row's field — the row is out of the
-  /// import, its card keeps the row's CSV values: the cell parsed with the
-  /// backend's number rule and formatted through the shared metric
-  /// formatter — the one the activity cards use. A field with no CSV column
-  /// — or a cell that is not a number — shows the raw cell or "-", flagged
-  /// rather than crashing the import.
-  function chipValue(row: ImportRow, f: ValueField): string {
-    const src = sourceOf[f];
-    if (!src || !parsed) return "-";
-    const raw = row.cells[parsed.headers.indexOf(src)] ?? "";
-    const n = parseNumber(raw);
-    if (n === undefined) return raw || "-";
-    return fmtMetric(f, n);
-  }
-
   /// The stored activity a row's pick resolved to — `undefined` for a
-  /// skipped row: the row is out of the import, there is no post-import
-  /// activity to show.
+  /// skipped row: skip is an unmatch, there is no activity behind the row.
   function storedOf(row: ImportRow) {
     const id = resolved.picks[row.index];
     return id ? activities[id] : undefined;
   }
 
-  /// The post-import value of an importing row's field: the mapped CSV cell
+  /// The post-import value of a matched row's field: the mapped CSV cell
   /// when it parses — the client-side merge the commit carries — else the
   /// stored value.
   function postImport(row: ImportRow, f: ValueField): number | undefined {
-    const src = sourceOf[f];
-    if (src && parsed) {
-      const n = parseNumber(row.cells[parsed.headers.indexOf(src)] ?? "");
+    if (parsed) {
+      const n = cellValue(row, parsed, sourceOf, f);
       if (n !== undefined) return n;
     }
     return storedOf(row)?.[f];
   }
 
-  /// The chip value for an importing row's field: the full post-import
+  /// The chip value for a matched row's field: the full post-import
   /// activity's value, formatted through the shared metric formatter; "-"
   /// when the activity carries no value for the field.
   function chipText(row: ImportRow, f: ValueField): string {
@@ -166,7 +148,7 @@
     return n === undefined ? "-" : fmtMetric(f, n);
   }
 
-  /// The old-value badge for an importing row's field: `undefined` when the
+  /// The old-value badge for a matched row's field: `undefined` when the
   /// field is unchanged — the post-import value equals the stored one,
   /// including every field the import never touches — else the stored value
   /// formatted, "-" when the stored activity carried none.
@@ -235,34 +217,57 @@
   {:else if matched.length === 0}
     {m.import_no_rows()}
   {:else}
-    <!-- Horizontal summary bar -->
-    <div
-      class="tb-surface-secondary rounded-lg border p-3 mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm"
-    >
-      <span>
-        <b class="tb-text-strong">{rows.length}</b>
-        <span class="tb-text-muted"> {m.import_parsed()}</span>
-      </span>
-      <span class="text-green-600 dark:text-green-400">
-        <b>{accepted.length}</b>
-        {m.import_will_import()}
-      </span>
-      <span class="tb-text-muted">
-        <b>{skipped}</b>
-        {m.import_skipped()}
-      </span>
-    </div>
+    <!-- The preview scrolls inside the modal: a long row list stays
+         within the viewport, the page behind it does not move. -->
+    <div class="max-h-[70vh] overflow-y-auto overscroll-contain">
+      <!-- Horizontal summary bar -->
+      <div
+        class="tb-surface-secondary rounded-lg border p-3 mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm"
+      >
+        <span>
+          <b class="tb-text-strong">{rows.length}</b>
+          <span class="tb-text-muted"> {m.import_parsed()}</span>
+        </span>
+        <span class="text-green-600 dark:text-green-400">
+          <b>{accepted.length}</b>
+          {m.import_will_import()}
+        </span>
+        <span class="tb-text-muted">
+          <b>{skipped}</b>
+          {m.import_skipped()}
+        </span>
+      </div>
 
-    <!-- Field mapping: the identity fields (start, title) lead the card on
+      <!-- Field mapping: the identity fields (start, title) lead the card on
          their own row, mirroring the activity card's header; the value
          fields sit in the chip grid below. -->
-    <div class="tb-surface-secondary rounded-lg border p-3 mb-4">
-      <div class="flex items-center justify-between gap-2 mb-1 sm:mb-2">
-        <div class="tb-text-muted text-xs">
-          {m.import_mapping()}
+      <div class="tb-surface-secondary rounded-lg border p-3 mb-4">
+        <div class="flex items-center justify-between gap-2 mb-1 sm:mb-2">
+          <div class="tb-text-muted text-xs">
+            {m.import_mapping()}
+          </div>
+          <div class="grid grid-cols-2 gap-1 sm:gap-2 w-1/2 shrink-0">
+            {#each IDENTITY_FIELDS as f (f)}
+              <div>
+                <div class="tb-text-muted text-xs mb-0.5">
+                  {FIELD_LABEL[f]()}
+                </div>
+                <Select
+                  size="sm"
+                  placeholder=""
+                  items={sourceOptions(f)}
+                  value={sourceOf[f] ?? ""}
+                  onchange={(e) =>
+                    (sourceOf[f] =
+                      (e.currentTarget as HTMLSelectElement).value ||
+                      undefined)}
+                />
+              </div>
+            {/each}
+          </div>
         </div>
-        <div class="grid grid-cols-2 gap-1 sm:gap-2 w-1/2 shrink-0">
-          {#each IDENTITY_FIELDS as f (f)}
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
+          {#each VALUE_FIELDS as f (f)}
             <div>
               <div class="tb-text-muted text-xs mb-0.5">
                 {FIELD_LABEL[f]()}
@@ -280,91 +285,72 @@
           {/each}
         </div>
       </div>
-      <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
-        {#each VALUE_FIELDS as f (f)}
-          <div>
-            <div class="tb-text-muted text-xs mb-0.5">
-              {FIELD_LABEL[f]()}
-            </div>
-            <Select
-              size="sm"
-              placeholder=""
-              items={sourceOptions(f)}
-              value={sourceOf[f] ?? ""}
-              onchange={(e) =>
-                (sourceOf[f] =
-                  (e.currentTarget as HTMLSelectElement).value || undefined)}
-            />
-          </div>
-        {/each}
-      </div>
-    </div>
 
-    <!-- One card per CSV row: the row's identity (start — title) and its
-         match select in the header, the full post-import activity as
-         ActCard-style metric chips below (a skipped row keeps its CSV
-         values). -->
-    {#if rows.length === 0}
-      <p class="tb-text-muted text-sm">{m.import_all_dropped()}</p>
-    {:else}
-      <div class="flex flex-col gap-3">
-        {#each rows as row (row.index)}
-          <div class="tb-surface-primary rounded-lg border p-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div class="min-w-0 tb-text-heading">
-                <span class="text-sm">{row.start}</span>
-                <span> — </span>
-                <span class="text-sm font-bold wrap-break-word">
-                  {row.title}
-                </span>
-              </div>
-              <div class="flex items-center gap-2 shrink-0 w-64">
-                <Select
-                  size="sm"
-                  placeholder=""
-                  items={pickOptions(row)}
-                  value={resolved.picks[row.index]}
-                  onchange={(e) =>
-                    (manualPicks[row.index] = (
-                      e.currentTarget as HTMLSelectElement
-                    ).value)}
-                />
-                <!-- Drop the row out of the import: it leaves the preview
+      <!-- One card per CSV row: the row's identity (start — title) and its
+         match select in the header; a matched row carries the full
+         post-import activity as ActCard-style metric chips below, a
+         skipped one stands as no-match — header and picker only, nothing
+         that could read as applied. -->
+      {#if rows.length === 0}
+        <p class="tb-text-muted text-sm">{m.import_all_dropped()}</p>
+      {:else}
+        <div class="flex flex-col gap-3">
+          {#each rows as row (row.index)}
+            <div class="tb-surface-primary rounded-lg border p-3">
+              <div
+                class="flex flex-wrap items-center justify-between gap-2 mb-3"
+              >
+                <div class="min-w-0 tb-text-heading">
+                  <span class="text-sm">{row.start}</span>
+                  <span> — </span>
+                  <span class="text-sm font-bold wrap-break-word">
+                    {row.title}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0 w-64">
+                  <Select
+                    size="sm"
+                    placeholder=""
+                    items={pickOptions(row)}
+                    value={resolved.picks[row.index]}
+                    onchange={(e) =>
+                      (manualPicks[row.index] = (
+                        e.currentTarget as HTMLSelectElement
+                      ).value)}
+                  />
+                  <!-- Drop the row out of the import: it leaves the preview
                      and the commit, and releases its claim on its activity.
                      type="button": the modal's form would submit otherwise. -->
-                <button
-                  type="button"
-                  class="text-tb-400 hover:text-red-500 dark:hover:text-red-400 shrink-0"
-                  onclick={() => (dropped[row.index] = true)}
-                  aria-label={m.import_drop_row({ title: row.title })}
-                >
-                  <CloseOutline class="h-4 w-4" />
-                </button>
+                  <button
+                    type="button"
+                    class="text-tb-400 hover:text-red-500 dark:hover:text-red-400 shrink-0"
+                    onclick={() => (dropped[row.index] = true)}
+                    aria-label={m.import_drop_row({ title: row.title })}
+                  >
+                    <CloseOutline class="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-            </div>
-            <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
-              {#each VALUE_FIELDS as f (f)}
-                {#if resolved.picks[row.index]}
-                  <!-- An importing row: the full post-import activity —
+              <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
+                {#each VALUE_FIELDS as f (f)}
+                  {#if resolved.picks[row.index]}
+                    <!-- A matched row: the full post-import activity —
                        every field with its post-import value; a field that
                        differs from the stored one carries the accent tint
                        plus the old-value badge (US 19 amended, US 36). -->
-                  <Chip
-                    value={chipText(row, f)}
-                    label={METRIC_LABEL[f]}
-                    changed={changedText(row, f)}
-                  />
-                {:else}
-                  <!-- A skipped row: out of the import, its card keeps the
-                       row's CSV values. -->
-                  <Chip value={chipValue(row, f)} label={METRIC_LABEL[f]} />
-                {/if}
-              {/each}
+                    <Chip
+                      value={chipText(row, f)}
+                      label={METRIC_LABEL[f]}
+                      changed={changedText(row, f)}
+                    />
+                  {/if}
+                {/each}
+              </div>
             </div>
-          </div>
-        {/each}
-      </div>
-    {/if}
+          {/each}
+        </div>
+      {/if}
+    </div>
   {/if}
   {#snippet footer()}
     <div class="flex justify-end w-full gap-2">
