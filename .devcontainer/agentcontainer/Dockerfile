@@ -78,7 +78,8 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     && rustup -V
 
 RUN cargo install sqlx-cli --no-default-features --features postgres,rustls \
-    && cargo install rust-analyzer-mcp
+    && cargo install rust-analyzer-mcp \
+    && cargo install cargo-sweep
     
 # The base image ships a `vscode` user on uid/gid 1000 with passwordless
 # sudo. Rename it to `laios` (and its sudoers drop-in) rather than
