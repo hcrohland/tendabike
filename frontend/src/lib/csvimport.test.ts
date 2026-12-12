@@ -7,10 +7,11 @@ import {
   matchRows,
   parseCsv,
   parseNumber,
-  commitRows,
+  commitActivities,
   resolvePicks,
   type ImportRow,
   type Matchable,
+  type StoredActivity,
 } from "./csvimport";
 
 /// A Garmin-shaped export: German start/title headers, a German thousands
@@ -275,11 +276,36 @@ describe("resolvePicks", () => {
   });
 });
 
-describe("commitRows", () => {
+describe("commitActivities", () => {
+  /// The stored activities the commit composes from: full objects — the
+  /// matcher's view plus the fields the wire carries.
+  function storedAct(
+    id: string,
+    overrides: Record<string, unknown> = {},
+  ): StoredActivity {
+    return {
+      id,
+      name: id,
+      start: new Date("2026-12-01T06:30:00Z"),
+      utc_offset: TWO_HOURS,
+      user_id: 1,
+      what: 301,
+      climb: 100,
+      descend: 80,
+      distance: 12000,
+      duration: 3600,
+      energy: 500,
+      ...overrides,
+    };
+  }
+
   const parsed = parseCsv(
     [
       "Datum,Title,climb,Negativer Höhenunterschied,Distanz",
-      "2026-12-01 08:30:00,Morning Ride,250,240,25.400",
+      // Row 0's start cell carries seconds (08:30:45) — the minute rule
+      // matches it to the stored start (wall clock 08:30), and the commit
+      // must keep the stored one.
+      "2026-12-01 08:30:45,Morning Ride,250,240,25.400",
       "2026-12-03 12:00:00,Lunch Loop,110,120,12.100",
     ].join("\n"),
   );
@@ -290,57 +316,71 @@ describe("commitRows", () => {
     descend: "Negativer Höhenunterschied",
     distance: "Distanz",
   } as Record<string, string | undefined>;
-  const mapping = defaultMapping(parsed.headers);
-  const rows = matchRows(
-    parsed,
-    mapping,
-    parsed.rows.map((_, i) => act(`a${i}`, "2026-12-01T06:30:00Z", TWO_HOURS)),
-  );
+  const stored = [storedAct("a0"), storedAct("a1")];
+  const rows = matchRows(parsed, defaultMapping(parsed.headers), stored);
 
-  it("commits the parsed values of every row that will import", () => {
-    const picks = { 0: "a0", 1: "a1" };
-    expect(commitRows(rows, picks, parsed, sourceOf)).toEqual([
-      {
-        activity_id: "a0",
-        values: { climb: 250, descend: 240, distance: 25400 },
-      },
-      {
-        activity_id: "a1",
-        values: { climb: 110, descend: 120, distance: 12100 },
-      },
+  it("composes the full activity: the stored activity with the mapped values written in", () => {
+    expect(
+      commitActivities(rows, { 0: "a0", 1: "a1" }, parsed, sourceOf, stored),
+    ).toEqual([
+      { ...stored[0], climb: 250, descend: 240, distance: 25400 },
+      { ...stored[1], climb: 110, descend: 120, distance: 12100 },
     ]);
+  });
+
+  it("keeps the stored value for a field with no CSV column", () => {
+    const [committed] = commitActivities(
+      rows,
+      { 0: "a0" },
+      parsed,
+      sourceOf,
+      stored,
+    );
+    // No energy column in the export: the stored value rides along.
+    expect(committed.energy).toBe(500);
+    expect(committed.duration).toBe(3600);
+  });
+
+  it("keeps the stored value for an unparseable cell rather than crashing", () => {
+    const bad = parseCsv("Datum,climb\n2026-12-01 08:30:00,abc");
+    const badRows = matchRows(bad, defaultMapping(bad.headers), [
+      storedAct("a0"),
+    ]);
+    const [committed] = commitActivities(
+      badRows,
+      { 0: "a0" },
+      bad,
+      { climb: "climb" },
+      [storedAct("a0")],
+    );
+    // The garbage cell is out; the stored climb stays.
+    expect(committed.climb).toBe(100);
+  });
+
+  it("composes start from the stored activity — the client enforces its immutability", () => {
+    const [committed] = commitActivities(
+      rows,
+      { 0: "a0" },
+      parsed,
+      sourceOf,
+      stored,
+    );
+    // The CSV start cell reads 08:30:45; the stored start (wall clock
+    // 08:30:00) is the matching anchor and never changes.
+    expect(committed.start.getTime()).toBe(
+      new Date("2026-12-01T06:30:00Z").getTime(),
+    );
   });
 
   it("omits skipped rows", () => {
-    expect(commitRows(rows, { 0: "a0", 1: "" }, parsed, sourceOf)).toEqual([
-      {
-        activity_id: "a0",
-        values: { climb: 250, descend: 240, distance: 25400 },
-      },
-    ]);
-  });
-
-  it("never commits the identity fields", () => {
-    const committed = commitRows(rows, { 0: "a0" }, parsed, sourceOf);
-    expect(committed[0].values).not.toHaveProperty("start");
-    expect(committed[0].values).not.toHaveProperty("title");
-  });
-
-  it("omits a value field with no CSV column", () => {
-    const noEnergy = commitRows(rows, { 0: "a0" }, parsed, {
-      ...sourceOf,
-      energy: undefined,
-    });
-    expect(noEnergy[0].values).not.toHaveProperty("energy");
-  });
-
-  it("omits an unparseable cell rather than crashing", () => {
-    const bad = parseCsv("Datum,climb\n2026-12-01 08:30:00,abc");
-    const badRows = matchRows(bad, defaultMapping(bad.headers), [
-      act("a0", "2026-12-01T06:30:00Z", TWO_HOURS),
-    ]);
-    expect(commitRows(badRows, { 0: "a0" }, bad, { climb: "climb" })).toEqual([
-      { activity_id: "a0", values: {} },
-    ]);
+    const committed = commitActivities(
+      rows,
+      { 0: "a0", 1: "" },
+      parsed,
+      sourceOf,
+      stored,
+    );
+    expect(committed).toHaveLength(1);
+    expect(committed[0].id).toBe("a0");
   });
 });

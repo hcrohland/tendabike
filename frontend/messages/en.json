@@ -347,6 +347,7 @@
   "import_field_start": "Start time",
   "import_field_title": "Title",
   "import_field_energy": "Energy (kJ)",
+  "chip_changed": "Changed — was {value}",
   "stats_your_stats_for": "Your statistics for",
   "stats_vs": "vs",
   "stats_per_month": "Per Month",

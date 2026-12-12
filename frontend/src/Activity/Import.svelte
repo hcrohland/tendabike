@@ -1,8 +1,10 @@
 <!--
 	The value import: the rider's CSV export is parsed, mapped, matched and
 	previewed entirely in the browser (the client-derivative principle,
-	ADR-0002); the commit posts the resolved rows and the updated activities
-	ride the stream frame. The layout is the settled variant C: a
+	ADR-0002); the commit posts the N matched activities as full objects —
+	each the stored activity with the mapped CSV values written in — on the
+	unified update lane, and the updated activities ride the stream frame.
+	The layout is the settled variant C: a
 	field-mapping card (identity fields inline with the heading, value fields
 	in a chip grid) above a preview of activity cards, with a horizontal
 	summary bar carrying the global Cancel and Commit.
@@ -28,7 +30,7 @@
     matchRows,
     nearest,
     resolvePicks,
-    commitRows,
+    commitActivities,
     localMinute,
     type ImportField,
     type ImportRow,
@@ -121,11 +123,12 @@
     energy: m.import_field_energy,
   };
 
-  /// The chip value for a field: the cell parsed with the backend's number
-  /// rule and formatted through the shared metric formatter — the one the
-  /// activity cards use. A field with no CSV column — or a cell that is not
-  /// a number — shows the raw cell or "-", flagged rather than crashing the
-  /// import.
+  /// The chip value for a skipped row's field — the row is out of the
+  /// import, its card keeps the row's CSV values: the cell parsed with the
+  /// backend's number rule and formatted through the shared metric
+  /// formatter — the one the activity cards use. A field with no CSV column
+  /// — or a cell that is not a number — shows the raw cell or "-", flagged
+  /// rather than crashing the import.
   function chipValue(row: ImportRow, f: ValueField): string {
     const src = sourceOf[f];
     if (!src || !parsed) return "-";
@@ -133,6 +136,45 @@
     const n = parseNumber(raw);
     if (n === undefined) return raw || "-";
     return fmtMetric(f, n);
+  }
+
+  /// The stored activity a row's pick resolved to — `undefined` for a
+  /// skipped row: the row is out of the import, there is no post-import
+  /// activity to show.
+  function storedOf(row: ImportRow) {
+    const id = resolved.picks[row.index];
+    return id ? activities[id] : undefined;
+  }
+
+  /// The post-import value of an importing row's field: the mapped CSV cell
+  /// when it parses — the client-side merge the commit carries — else the
+  /// stored value.
+  function postImport(row: ImportRow, f: ValueField): number | undefined {
+    const src = sourceOf[f];
+    if (src && parsed) {
+      const n = parseNumber(row.cells[parsed.headers.indexOf(src)] ?? "");
+      if (n !== undefined) return n;
+    }
+    return storedOf(row)?.[f];
+  }
+
+  /// The chip value for an importing row's field: the full post-import
+  /// activity's value, formatted through the shared metric formatter; "-"
+  /// when the activity carries no value for the field.
+  function chipText(row: ImportRow, f: ValueField): string {
+    const n = postImport(row, f);
+    return n === undefined ? "-" : fmtMetric(f, n);
+  }
+
+  /// The old-value badge for an importing row's field: `undefined` when the
+  /// field is unchanged — the post-import value equals the stored one,
+  /// including every field the import never touches — else the stored value
+  /// formatted, "-" when the stored activity carried none.
+  function changedText(row: ImportRow, f: ValueField): string | undefined {
+    const stored = storedOf(row)?.[f];
+    const post = postImport(row, f);
+    if (post === stored) return undefined;
+    return stored === undefined ? "-" : fmtMetric(f, stored);
   }
 
   /// The picker items for a row: skip plus the nearest activities, in
@@ -163,7 +205,15 @@
 
   async function commit() {
     try {
-      await importValues(commitRows(rows, resolved.picks, parsed!, sourceOf));
+      await importValues(
+        commitActivities(
+          rows,
+          resolved.picks,
+          parsed!,
+          sourceOf,
+          stateValues(activities),
+        ),
+      );
       // The 204 carries no body: the updated activities ride the stream
       // frame — nothing is merged here.
       cancel();
@@ -251,8 +301,9 @@
     </div>
 
     <!-- One card per CSV row: the row's identity (start — title) and its
-         match select in the header, the row's values as ActCard-style
-         metric chips below. -->
+         match select in the header, the full post-import activity as
+         ActCard-style metric chips below (a skipped row keeps its CSV
+         values). -->
     {#if rows.length === 0}
       <p class="tb-text-muted text-sm">{m.import_all_dropped()}</p>
     {:else}
@@ -293,7 +344,21 @@
             </div>
             <div class="grid grid-cols-3 sm:grid-cols-6 gap-1 sm:gap-2">
               {#each VALUE_FIELDS as f (f)}
-                <Chip value={chipValue(row, f)} label={METRIC_LABEL[f]} />
+                {#if resolved.picks[row.index]}
+                  <!-- An importing row: the full post-import activity —
+                       every field with its post-import value; a field that
+                       differs from the stored one carries the accent tint
+                       plus the old-value badge (US 19 amended, US 36). -->
+                  <Chip
+                    value={chipText(row, f)}
+                    label={METRIC_LABEL[f]}
+                    changed={changedText(row, f)}
+                  />
+                {:else}
+                  <!-- A skipped row: out of the import, its card keeps the
+                       row's CSV values. -->
+                  <Chip value={chipValue(row, f)} label={METRIC_LABEL[f]} />
+                {/if}
               {/each}
             </div>
           </div>

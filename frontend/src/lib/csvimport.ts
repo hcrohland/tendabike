@@ -1,10 +1,11 @@
 // The client-side computation of the value import: a rider's CSV export is
 // parsed, its columns mapped onto activity fields, and its rows matched to
 // the rider's activities — all in the browser, as free functions over plain
-// values, so the rules are testable without a UI (spec #1164). The commit is
-// a domain operation (`Activity::import_values` behind
-// `POST /api/activ/import`); everything here is a preview, never entity
-// state — the client-derivative principle of ADR-0002.
+// values, so the rules are testable without a UI (spec #1164). The commit
+// composes the matched activities as full objects for the unified update
+// lane (`Activity::update_many` behind `PUT /api/activ`); everything here is
+// a preview, never entity state — the client-derivative principle of
+// ADR-0002.
 
 import Papa from "papaparse";
 
@@ -114,38 +115,54 @@ function csvMinute(raw: string): string {
   return m ? `${m[1]} ${m[2]}` : "";
 }
 
-/// One committed row of the value import — the wire shape of
-/// `POST /api/activ/import`: the activity the row matched and the values to
-/// apply onto it. The client's match is authoritative; the domain validates
-/// ownership and applies.
-export interface ImportCommitRow {
-  activity_id: string;
-  values: Partial<Record<ValueField, number>>;
+/// The stored activity the commit composes from: the matcher's view plus
+/// the fields the wire carries. The client's `Activity` instances satisfy
+/// it structurally, so the commit builder stays a pure function over plain
+/// values.
+export interface StoredActivity extends Matchable {
+  user_id: number;
+  what: number;
+  gear?: number;
+  duration?: number;
+  time?: number;
+  climb?: number;
+  descend?: number;
+  distance?: number;
+  energy?: number;
+  device_name?: string;
 }
 
-/// The commit payload: the rows that will import, each with its values —
-/// every value field drawn from its mapped CSV column and parsed with the
-/// backend's number rule. A field with no column, and a cell that is not a
-/// number, are omitted (the stored value stays); the identity fields are
-/// never committed.
-export function commitRows(
+/// The commit payload of the value import: the N matched activities as
+/// full objects for the vec lane (`PUT /api/activ`), each composed from the
+/// client's state — the stored activity with the mapped CSV values written
+/// in. Unmapped fields and unparseable cells keep their stored values (the
+/// client-side merge replaces the old "omitted field = unchanged"
+/// semantics). `start` is composed from the stored activity — the spread
+/// never writes the identity fields — so the client enforces its
+/// immutability: the CSV start only drives the match.
+export function commitActivities(
   rows: ImportRow[],
   picks: Record<number, string>,
   parsed: ParsedCsv,
   sourceOf: Partial<Record<ImportField, string | undefined>>,
-): ImportCommitRow[] {
+  acts: StoredActivity[],
+): StoredActivity[] {
+  const byId = new Map(acts.map((a) => [a.id, a]));
   return rows
     .filter((row) => picks[row.index] !== "")
     .map((row) => {
-      const values: Partial<Record<ValueField, number>> = {};
+      const stored = byId.get(picks[row.index]);
+      if (!stored) return undefined;
+      const next = { ...stored };
       for (const field of VALUE_FIELDS) {
         const source = sourceOf[field];
         if (!source) continue;
         const n = parseNumber(row.cells[parsed.headers.indexOf(source)] ?? "");
-        if (n !== undefined) values[field] = n;
+        if (n !== undefined) next[field] = n;
       }
-      return { activity_id: picks[row.index], values };
-    });
+      return next;
+    })
+    .filter((a): a is StoredActivity => a !== undefined);
 }
 
 /// The resolution of the rows' picks: first-come-first-served

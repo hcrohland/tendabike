@@ -59,6 +59,25 @@ describe("Chip", () => {
     expectFill(screen.getByText("V"));
   });
 
+  it("renders the changed badge with the old value, aria-labelled", () => {
+    render(Chip, { label: "L", value: "V", changed: "old" });
+    const badge = screen.getByLabelText("Changed — was old");
+    expect(badge.textContent).toBe("old");
+  });
+
+  it("trades the uniform fill for the accent tint when changed", () => {
+    render(Chip, { label: "L", value: "V", changed: "old" });
+    const root = screen.getByText("V").closest(".relative");
+    expect(root?.classList.contains("bg-blue-100")).toBe(true);
+    expect(root?.classList.contains("tb-fill")).toBe(false);
+  });
+
+  it("keeps the uniform fill and renders no badge when unchanged", () => {
+    render(Chip, { label: "L", value: "V" });
+    expect(screen.queryByLabelText(/^Changed/)).toBeNull();
+    expectFill(screen.getByText("V"));
+  });
+
   it("renders the fill role and the focus-ring utility on an interactive chip", () => {
     render(Chip, { label: "L", value: "V", onclick: () => {} });
     const btn = screen.getByRole("button");

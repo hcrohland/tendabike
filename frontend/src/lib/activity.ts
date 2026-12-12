@@ -1,6 +1,6 @@
 import { mapableState } from "./mapable.svelte";
 import { myfetch } from "./utils";
-import type { ImportCommitRow } from "./csvimport";
+import type { StoredActivity } from "./csvimport";
 
 export class Activity {
   id: string;
@@ -50,9 +50,11 @@ export class Activity {
     this.device_name = data.device_name;
   }
 
+  /// The ride editor's update door: the unified vec-based update lane —
+  /// a single-ride edit is a one-item vec, the id rides inside the item.
   async update() {
     let a = new Activity(this);
-    return await myfetch("/api/activ/" + a.id, "PUT", a);
+    return await myfetch("/api/activ", "PUT", [a]);
   }
 }
 
@@ -70,10 +72,12 @@ function number_or_undefined(e: any) {
 }
 export const activities = mapableState("id", (a) => new Activity(a));
 
-/// The commit of a value import: the resolved rows go to
-/// `POST /api/activ/import` — the standard 204 write contract. The handler
-/// merges nothing: the updated activities arrive on the executor's stream
-/// frame, the client's single path into entity state.
-export function importValues(rows: ImportCommitRow[]) {
-  return myfetch("/api/activ/import", "POST", { rows });
+/// The commit of a value import: the N matched activities as full objects —
+/// each composed from the client's state, the stored activity with the
+/// mapped CSV values written in — go to the unified update lane,
+/// `PUT /api/activ`, the standard 204 write contract. The handler merges
+/// nothing: the updated activities arrive on the executor's stream frame,
+/// the client's single path into entity state.
+export function importValues(activities: StoredActivity[]) {
+  return myfetch("/api/activ", "PUT", activities);
 }

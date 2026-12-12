@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Import from "./Import.svelte";
 import { activities } from "../lib/activity";
@@ -29,7 +35,8 @@ async function upload(text = CSV) {
 }
 
 /// Raw wire data, `any`-typed so it passes the `setMap` type check the way
-/// the app's stream frames do.
+/// the app's stream frames do. The stored activity carries values on every
+/// field, so the preview can tell stored values from imported ones.
 function actData(overrides: Record<string, unknown> = {}): any {
   return {
     id: "a1",
@@ -40,8 +47,45 @@ function actData(overrides: Record<string, unknown> = {}): any {
     // minute rule reads is 2026-12-01 08:30.
     start: "2026-12-01T08:30:00+02:00",
     climb: 100,
+    descend: 80,
+    distance: 12000,
+    time: 3600,
+    duration: 3600,
+    energy: 500,
     ...overrides,
   };
+}
+
+/// The full activity object the commit composes from the stored activity:
+/// the stored values, with the row's mapped cells written in through
+/// `overrides`. The wire serializes the stored start (a Date) as a UTC
+/// instant; the stored offset rides as its own field — the update lane does
+/// not touch the stored offset.
+function committed(overrides: Record<string, unknown> = {}): any {
+  return {
+    id: "a1",
+    user_id: 1,
+    what: 301,
+    name: "Morning Ride",
+    start: "2026-12-01T06:30:00.000Z",
+    utc_offset: 7200,
+    count: 1,
+    climb: 100,
+    descend: 80,
+    distance: 12000,
+    time: 3600,
+    duration: 3600,
+    energy: 500,
+    ...overrides,
+  };
+}
+
+/// The preview card of the row matched to the seeded activity — the one
+/// whose header carries its title.
+function matchedCard(): HTMLElement {
+  return screen
+    .getByText("Morning Ride")
+    .closest(".tb-surface-primary") as HTMLElement;
 }
 
 describe("Import", () => {
@@ -79,7 +123,7 @@ describe("Import", () => {
     expect(options.map((o) => o.textContent)).toContain("Skip");
   });
 
-  it("commits the resolved rows to the commit endpoint", async () => {
+  it("commits the matched activity as a full object to the unified lane", async () => {
     render(Import, { open: true });
     await upload();
     await waitFor(() =>
@@ -88,11 +132,64 @@ describe("Import", () => {
     fireEvent.click(screen.getByText("Import 1 rows"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [url, option] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/activ/import");
-    expect(option.method).toBe("POST");
-    expect(JSON.parse(option.body)).toEqual({
-      rows: [{ activity_id: "a1", values: { climb: 250, distance: 25400 } }],
-    });
+    expect(url).toBe("/api/activ");
+    expect(option.method).toBe("PUT");
+    // The N matched activities as full objects: the stored activity with
+    // the mapped CSV values written in — climb 250 and distance 25400 from
+    // the row, every other field the stored value.
+    expect(JSON.parse(option.body)).toEqual([
+      committed({ climb: 250, distance: 25400 }),
+    ]);
+  });
+
+  it("previews the full post-import activity: stored values on unchanged fields, tint + old-value badge on changed", async () => {
+    render(Import, { open: true });
+    await upload();
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/1\s*will import/),
+    );
+    const card = matchedCard();
+    // The mapped fields carry their imported values, flagged as changed:
+    // the accent tint in place of the uniform fill, plus the old-value
+    // badge, aria-labelled for screen readers.
+    const climbChip = within(card).getByText("250").closest(".relative")!;
+    expect(climbChip.classList.contains("bg-blue-100")).toBe(true);
+    expect(climbChip.classList.contains("tb-fill")).toBe(false);
+    expect(within(card).getByLabelText("Changed — was 100").textContent).toBe(
+      "100",
+    );
+    const distChip = within(card).getByText("25").closest(".relative")!;
+    expect(distChip.classList.contains("bg-blue-100")).toBe(true);
+    expect(within(card).getByLabelText("Changed — was 12").textContent).toBe(
+      "12",
+    );
+    // The unmapped fields show their stored values — no dashes …
+    expect(within(card).getByText("80")).toBeTruthy(); // descend
+    expect(within(card).getAllByText("1:00")).toHaveLength(2); // time, duration
+    expect(within(card).getByText("500")).toBeTruthy(); // energy
+    expect(within(card).queryByText("-")).toBeNull();
+    // … and carry no badge: nothing changed on them.
+    const energyChip = within(card).getByText("500").closest(".relative")!;
+    expect(energyChip.classList.contains("tb-fill")).toBe(true);
+    expect(
+      within(energyChip as HTMLElement).queryByLabelText(/^Changed/),
+    ).toBeNull();
+  });
+
+  it("keeps the skipped row's card on its CSV values — the row is out of the import", async () => {
+    render(Import, { open: true });
+    await upload();
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/2\s*parsed/),
+    );
+    const card = screen
+      .getByText("Ghost Ride")
+      .closest(".tb-surface-primary") as HTMLElement;
+    // The row's CSV cells, as before …
+    expect(within(card).getByText("110")).toBeTruthy();
+    expect(within(card).getByText("12")).toBeTruthy();
+    // … and no change highlighting: the row commits nothing.
+    expect(within(card).queryByLabelText(/^Changed/)).toBeNull();
   });
 
   it("cancel discards the import", async () => {
@@ -156,13 +253,13 @@ describe("Import", () => {
     expect(document.body.textContent).toMatch(/1\s*parsed/);
     expect(document.body.textContent).toMatch(/1\s*will import/);
     expect(document.body.textContent).toMatch(/0\s*skipped/);
-    // The commit carries only the row that stayed.
+    // The commit carries only the row that stayed — as its full object.
     fireEvent.click(screen.getByText("Import 1 rows"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [, option] = fetchMock.mock.calls[0];
-    expect(JSON.parse(option.body)).toEqual({
-      rows: [{ activity_id: "a1", values: { climb: 250, distance: 25400 } }],
-    });
+    expect(JSON.parse(option.body)).toEqual([
+      committed({ climb: 250, distance: 25400 }),
+    ]);
   });
 
   it("dropping the first of two duplicate rows lets the second claim the activity", async () => {
@@ -185,13 +282,13 @@ describe("Import", () => {
       expect(document.body.textContent).toMatch(/1\s*will import/),
     );
     expect(document.body.textContent).toMatch(/0\s*skipped/);
-    // The commit carries the surviving row's values.
+    // The commit carries the surviving row's values — composed onto the
+    // stored activity: climb 260 from the row, every other field stored
+    // (the export has no distance column, so the stored distance rides).
     fireEvent.click(screen.getByText("Import 1 rows"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     const [, option] = fetchMock.mock.calls[0];
-    expect(JSON.parse(option.body)).toEqual({
-      rows: [{ activity_id: "a1", values: { climb: 260 } }],
-    });
+    expect(JSON.parse(option.body)).toEqual([committed({ climb: 260 })]);
   });
 
   it("skip keeps the row visible while drop removes it", async () => {

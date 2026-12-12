@@ -347,6 +347,7 @@
   "import_field_start": "Startziit",
   "import_field_title": "Titel",
   "import_field_energy": "Energie (kJ)",
+  "chip_changed": "Gänderet — Vorher {value}",
   "stats_your_stats_for": "Dini Statistik für",
   "stats_vs": "vs",
   "stats_per_month": "Pro Monet",

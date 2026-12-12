@@ -64,7 +64,7 @@ describe("Activity.update", () => {
     vi.stubGlobal("fetch", fetchMock);
   });
 
-  it("PUTs a copy of the activity to /api/activ/{id}", async () => {
+  it("PUTs a one-item vec to /api/activ — the unified update lane", async () => {
     const updated = actData({ id: "strava:100", name: "Updated Ride" });
     const sum = summary({ activities: { "strava:100": updated } });
     fetchMock.mockResolvedValue(resp(sum));
@@ -72,11 +72,15 @@ describe("Activity.update", () => {
     a.name = "Updated Ride";
     await a.update();
     const [url, option] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/activ/strava:100");
+    expect(url).toBe("/api/activ");
     expect(option.method).toBe("PUT");
     const body = JSON.parse(option.body);
-    expect(body.name).toBe("Updated Ride");
-    expect(body.id).toBe("strava:100");
+    // The single-ride edit is a one-item vec: the id rides inside the
+    // item, the route carries no path id.
+    expect(Array.isArray(body)).toBe(true);
+    expect(body).toHaveLength(1);
+    expect(body[0].name).toBe("Updated Ride");
+    expect(body[0].id).toBe("strava:100");
   });
 
   it("leaves the activities map to the stream frame", async () => {
@@ -99,15 +103,53 @@ describe("importValues", () => {
     fetchMock = stubFetch();
   });
 
-  it("POSTs the resolved rows to /api/activ/import", async () => {
+  it("PUTs the N matched activities as full objects to /api/activ", async () => {
     fetchMock.mockResolvedValue(resp(summary(), 204));
-    await importValues([{ activity_id: "strava:100", values: { climb: 250 } }]);
+    await importValues([
+      {
+        id: "strava:100",
+        user_id: 1,
+        what: 301,
+        name: "Morning Ride",
+        start: new Date("2024-05-01T08:00:00Z"),
+        utc_offset: 0,
+        climb: 250,
+      },
+      {
+        id: "strava:200",
+        user_id: 1,
+        what: 301,
+        name: "Evening Ride",
+        start: new Date("2024-05-02T18:00:00Z"),
+        utc_offset: 3600,
+        climb: 120,
+      },
+    ]);
     const [url, option] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/activ/import");
-    expect(option.method).toBe("POST");
-    expect(JSON.parse(option.body)).toEqual({
-      rows: [{ activity_id: "strava:100", values: { climb: 250 } }],
-    });
+    expect(url).toBe("/api/activ");
+    expect(option.method).toBe("PUT");
+    // The commit is the N matched activities as full objects — the vec
+    // lane's import shape, ids inside each item.
+    expect(JSON.parse(option.body)).toEqual([
+      {
+        id: "strava:100",
+        user_id: 1,
+        what: 301,
+        name: "Morning Ride",
+        start: "2024-05-01T08:00:00.000Z",
+        utc_offset: 0,
+        climb: 250,
+      },
+      {
+        id: "strava:200",
+        user_id: 1,
+        what: 301,
+        name: "Evening Ride",
+        start: "2024-05-02T18:00:00.000Z",
+        utc_offset: 3600,
+        climb: 120,
+      },
+    ]);
   });
 
   it("merges nothing — the update rides the stream frame", async () => {
@@ -116,7 +158,17 @@ describe("importValues", () => {
       resp(summary({ activities: { "strava:100": updated } }), 204),
     );
     activities.setMap([actData({ id: "strava:100", climb: 100 })]);
-    await importValues([{ activity_id: "strava:100", values: { climb: 250 } }]);
+    await importValues([
+      {
+        id: "strava:100",
+        user_id: 1,
+        what: 301,
+        name: "Morning Ride",
+        start: new Date("2024-05-01T08:00:00Z"),
+        utc_offset: 0,
+        climb: 250,
+      },
+    ]);
     expect(activities["strava:100"].climb).toBe(100);
   });
 });
