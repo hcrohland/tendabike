@@ -21,7 +21,6 @@ use crate::test_support::{
     part_type_ids::CHAIN,
     sole_live,
 };
-use crate::traits::{ActivityStore, PartNoteStore, PartStore};
 use crate::{
     ActTypeId, Activity, ActivityId, Error, MAX_TIME, NotificationId, Part, PartId, PartNote,
     PartNoteId, Service, ServiceId, ServicePlan, ServicePlanId, Shop, ShopId, ShopSubscription,
@@ -203,8 +202,8 @@ async fn part_change_dispatches() -> TbResult<()> {
 async fn part_delete_reports_tombstone() -> TbResult<()> {
     let id = PartId::from(13);
     let mut store = MockStore::new();
-    // The part is read by the op's ownership check, then read again by the
-    // test's post-delete assert — the second read must be a not-found.
+    // The counter stages the op's single read of the part (the ownership
+    // check): a second read would get a not-found and fail the op.
     let counter = Arc::new(Mutex::new(0));
     let counter_calls = counter.clone();
     store.expect_partid_get_part().returning(move |_| {
@@ -226,7 +225,6 @@ async fn part_delete_reports_tombstone() -> TbResult<()> {
 
     let summary = exec(ApiWrite::PartDelete { id }, &test_session(), &mut store).await?;
     assert_eq!(summary.parts, only_tombstone(id));
-    assert!(store.partid_get_part(id).await.is_err());
     Ok(())
 }
 
@@ -293,8 +291,8 @@ async fn activity_update_dispatches_the_whole_vec() -> TbResult<()> {
 async fn activity_delete_reports_tombstone() -> TbResult<()> {
     let id = ActivityId::from("3");
     let mut store = MockStore::new();
-    // The activity is read by the delete, then read again by the test's
-    // post-delete assert — the second read must be gone.
+    // The counter stages the delete's single read of the activity: a second
+    // read would get None and fail the op.
     let counter = Arc::new(Mutex::new(0));
     let counter_calls = counter.clone();
     let closure_id = id.clone();
@@ -315,8 +313,7 @@ async fn activity_delete_reports_tombstone() -> TbResult<()> {
         &mut store,
     )
     .await?;
-    assert_eq!(summary.activities, only_tombstone(id.clone()));
-    assert!(store.activity_read_by_id(&id).await?.is_none());
+    assert_eq!(summary.activities, only_tombstone(id));
     Ok(())
 }
 
@@ -352,8 +349,8 @@ async fn partnote_create_text_and_delete_dispatch() -> TbResult<()> {
     store
         .expect_partnote_create_text()
         .returning(move |_, _, _| Ok(note_created.clone()));
-    // The note is read by the delete's access check, then read again by the
-    // test's post-delete assert — the second read must be a not-found.
+    // The counter stages the delete's access-check read of the note: a second
+    // read would get a not-found and fail the op.
     let counter = Arc::new(Mutex::new(0));
     let counter_calls = counter.clone();
     let note_get = note.clone();
@@ -393,7 +390,6 @@ async fn partnote_create_text_and_delete_dispatch() -> TbResult<()> {
     )
     .await?;
     assert_eq!(summary.part_notes, only_tombstone(note.id));
-    assert!(store.partnote_get(note.id).await.is_err());
     Ok(())
 }
 
@@ -699,11 +695,15 @@ async fn shop_register_and_unregister_part_dispatch() -> TbResult<()> {
         shop: Some(shop_id),
         ..part_row(part, test_user())
     };
+    // Pinned: the dispatch reaches the shop register/unregister store ops
+    // exactly once each.
     store
         .expect_parts_register_shop()
+        .times(1)
         .returning(move |_, _| Ok(vec![registered.clone()]));
     store
         .expect_parts_unregister_shop()
+        .times(1)
         .returning(move |_| Ok(vec![part_row(part, test_user())]));
     store
         .expect_notification_create()

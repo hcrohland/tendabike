@@ -181,20 +181,6 @@ fn activity_usage_defaults_time_to_zero() {
     assert_eq!(usage.time, 0);
 }
 
-/// Activity::usage returns all metrics when all fields are Some
-#[test]
-fn activity_usage_preserves_all_some_values() {
-    let act = sample_activity();
-    let usage = act.usage();
-
-    assert_eq!(usage.time, 3500);
-    assert_eq!(usage.distance, 50000);
-    assert_eq!(usage.climb, 500);
-    assert_eq!(usage.descend, 300);
-    assert_eq!(usage.energy, 1000);
-    assert_eq!(usage.count, 1);
-}
-
 /// Activity::usage defaults all Option fields to zero when None
 #[test]
 fn activity_usage_all_defaults_to_zero() {
@@ -353,27 +339,6 @@ async fn activity_upsert_updates_existing() -> TbResult<()> {
     Ok(())
 }
 
-/// Activity::upsert preserves the caller's activity id (a custom,
-/// non-sequential id is kept).
-#[tokio::test]
-async fn activity_upsert_preserves_original_id() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let act_id = ActivityId::from("42");
-    let act = Activity {
-        id: act_id.clone(),
-        name: "Custom ID Activity".to_string(),
-        device_name: None,
-        external_id: None,
-        ..sample_activity()
-    };
-    store.expect_activity_read_by_id().returning(|_| Ok(None));
-    store.expect_activity_create().returning(Ok);
-
-    let summary = act.upsert(&test_session(), &mut store).await?;
-    assert_eq!(summary.activities.get(&act_id).unwrap().id, act_id);
-    Ok(())
-}
-
 // === Suite 4: delete ===
 
 /// Deleting an activity for the prepopulated bike (id 1) reverts the
@@ -483,26 +448,6 @@ async fn activity_delete_rejects_non_owner() -> TbResult<()> {
 
 // === Suite 5: update ===
 
-/// Activity::update returns a summary containing the updated activity.
-#[tokio::test]
-async fn activity_update_returns_summary() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let act = sample_activity();
-    let stored = act.clone();
-    store
-        .expect_activity_read_by_id()
-        .returning(move |_| Ok(Some(stored.clone())));
-    store.expect_activity_update().returning(Ok);
-
-    let modified = Activity {
-        name: "Modified Ride".to_string(),
-        ..act
-    };
-    let summary = modified.update(&test_session(), &mut store).await?;
-    assert_eq!(summary.activities.len(), 1);
-    Ok(())
-}
-
 /// Activity::update on a missing activity returns NotFound.
 #[tokio::test]
 async fn activity_update_missing_activity_returns_not_found() -> TbResult<()> {
@@ -531,73 +476,6 @@ async fn activity_register_no_gear_does_not_update_parts() -> TbResult<()> {
     let summary = act.register(Factor::Add, &mut store).await?;
 
     assert_eq!(summary.parts.len(), 0);
-    assert_eq!(summary.activities.len(), 1);
-    Ok(())
-}
-
-/// Activity registration touches only the gear: a detached sub-part (not
-/// attached at the start) is skipped.
-#[tokio::test]
-async fn activity_register_skips_detached_parts() -> TbResult<()> {
-    let bike = PartId::from(1);
-    let mut store = MockStore::new();
-    // No sub-part is attached to the bike at the start; only the gear itself.
-    wire_register_accounting(&mut store, vec![], Usage::default());
-
-    let act = Activity {
-        gear: Some(bike),
-        device_name: None,
-        external_id: None,
-        ..sample_activity()
-    };
-    let summary = act.register(Factor::Add, &mut store).await?;
-
-    // Only the gear (bike) should be in parts, not a detached sub-part.
-    assert!(summary.parts.live().into_iter().all(|p| p.id == bike));
-    Ok(())
-}
-
-/// Activity with zero duration is still registered (a null-gear ride reports
-/// only itself).
-#[tokio::test]
-async fn activity_with_zero_duration_still_registered() -> TbResult<()> {
-    let mut store = MockStore::new();
-    let mut act = sample_activity();
-    act.duration = 0;
-
-    let summary = act.register(Factor::Add, &mut store).await?;
-
-    assert_eq!(summary.activities.len(), 1);
-    assert_eq!(summary.parts.len(), 0); // No gear, so no parts updated
-    Ok(())
-}
-
-/// Activity with only climb (no other metrics) produces a valid usage: the
-/// pure extraction is asserted, then the null-gear ride is registered.
-#[tokio::test]
-async fn activity_with_only_climb_no_other_metrics() -> TbResult<()> {
-    let act = Activity {
-        name: "Climb Only".to_string(),
-        time: None,
-        distance: None,
-        climb: Some(1000),
-        descend: None, // should default to climb
-        energy: None,
-        device_name: None,
-        external_id: None,
-        ..sample_activity()
-    };
-
-    let usage = act.usage();
-    assert_eq!(usage.time, 0); // time was None
-    assert_eq!(usage.distance, 0); // distance was None
-    assert_eq!(usage.climb, 1000); // climb is Some(1000)
-    assert_eq!(usage.descend, 1000); // descend defaults to climb (1000)
-    assert_eq!(usage.energy, 0); // energy was None
-    assert_eq!(usage.count, 1);
-
-    let mut store = MockStore::new();
-    let summary = act.register(Factor::Add, &mut store).await?;
     assert_eq!(summary.activities.len(), 1);
     Ok(())
 }

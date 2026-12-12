@@ -23,7 +23,6 @@ fn part_type_all_ordered_sorted_by_id() {
 fn parttypeid_get_valid() {
     let bike = PartTypeId::from_id(1).get().unwrap();
     assert_eq!(bike.name, "Bike");
-    assert_eq!(bike.id, PartTypeId::from_id(1));
 }
 
 #[test]

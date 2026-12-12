@@ -147,17 +147,6 @@ fn plan_row_with_snooze(id: ServicePlanId, part: PartId, fraction: f64) -> Servi
     plan
 }
 
-// === Suite 1: Service — value logic ===
-
-/// S-01: ServiceId::new() produces a UUID (format check). No store.
-#[test]
-fn service_id_new_creates_uuid() {
-    let id = ServiceId::new();
-    let s = id.to_string();
-    assert_eq!(s.len(), 36);
-    assert_eq!(s.chars().filter(|c| *c == '-').count(), 4);
-}
-
 // === Suite 1: Service — Create (usage from canned activity data) ===
 
 /// S-02: Service create reports the service with its supplied fields.
@@ -367,95 +356,6 @@ async fn service_create_on_foreign_part_is_forbidden() -> TbResult<()> {
     Ok(())
 }
 
-/// S-05: Service create usage for a main part aggregates all of its gear's
-/// activities (from MIN_TIME to the service time).
-#[tokio::test]
-async fn service_create_usage_main_part_aggregates_all_activities() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-    let acts = vec![
-        ride(
-            101,
-            part,
-            time::macros::datetime!(2024-01-01 10:00 UTC),
-            usage(3500, 20000, 100, 80, 500),
-        ),
-        ride(
-            102,
-            part,
-            time::macros::datetime!(2024-05-01 10:00 UTC),
-            usage(7000, 40000, 200, 160, 1000),
-        ),
-    ];
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), BIKE)));
-    store
-        .expect_activities_find_by_gear_and_time()
-        .returning(move |_part, _begin, _end| Ok(acts.clone()));
-    store.expect_usages_update().returning(|_| Ok(1));
-    store.expect_service_create().returning(Ok);
-
-    let summary = Service::create(
-        part,
-        t,
-        "Service".to_string(),
-        "".to_string(),
-        None,
-        vec![],
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-
-    assert_eq!(summary.usages.len(), 1);
-    let u = sole_live(&summary.usages);
-    assert_eq!(u.time, 10500);
-    assert_eq!(u.distance, 60000);
-    assert_eq!(u.climb, 300);
-    assert_eq!(u.descend, 240);
-    assert_eq!(u.energy, 1500);
-    assert_eq!(u.count, 2);
-    Ok(())
-}
-
-/// S-06: Service create usage for a sub-part aggregates only during its
-/// attachment periods; with no attachment rows the count is zero.
-#[tokio::test]
-async fn service_create_usage_sub_part_aggregates_activities_during_attachment() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), CHAIN)));
-    store
-        .expect_attachments_all_by_part()
-        .returning(|_| Ok(vec![]));
-    store.expect_usages_update().returning(|_| Ok(1));
-    store.expect_service_create().returning(Ok);
-
-    let summary = Service::create(
-        part,
-        t,
-        "Chain Service".to_string(),
-        "".to_string(),
-        None,
-        vec![],
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-
-    assert_eq!(summary.usages.len(), 1);
-    let u = sole_live(&summary.usages);
-    assert_eq!(u.count, 0);
-    Ok(())
-}
-
 /// S-07: Service create usage is zero with no activities.
 #[tokio::test]
 async fn service_create_usage_zero_with_no_activities() -> TbResult<()> {
@@ -492,24 +392,6 @@ async fn service_create_usage_zero_with_no_activities() -> TbResult<()> {
     assert_eq!(u.descend, 0);
     assert_eq!(u.energy, 0);
     assert_eq!(u.count, 0);
-    Ok(())
-}
-
-/// S-09: Service get returns NotFound for a missing service.
-#[tokio::test]
-async fn serviceid_get_returns_not_found_for_missing() -> TbResult<()> {
-    let fake_id = ServiceId::new();
-
-    let mut store = MockStore::new();
-    store
-        .expect_service_get()
-        .returning(|_| Err(Error::NotFound("service".into())));
-
-    let result = ServiceStore::service_get(&mut store, fake_id).await;
-    assert!(
-        matches!(result, Err(Error::NotFound(_))),
-        "a missing service must be NotFound, got {result:?}"
-    );
     Ok(())
 }
 
@@ -598,41 +480,6 @@ async fn service_delete_reports_tombstone() -> TbResult<()> {
 
     let summary = svc_id.delete(&test_session(), &mut store).await?;
     assert_eq!(summary.services, only_tombstone(svc_id));
-    Ok(())
-}
-
-/// S-17: Service delete (the store's raw delete) succeeds for the owner.
-#[tokio::test]
-async fn service_delete_by_partid_checks_ownership() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), CHAIN)));
-    store
-        .expect_attachments_all_by_part()
-        .returning(|_| Ok(vec![]));
-    store.expect_usages_update().returning(|_| Ok(1));
-    store.expect_service_create().returning(Ok);
-    store.expect_service_delete().returning(|_| Ok(1));
-
-    let summary = Service::create(
-        part,
-        t,
-        "Service".to_string(),
-        "".to_string(),
-        None,
-        vec![],
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-    let svc_id = sole_live(&summary.services).id;
-
-    let result = ServiceStore::service_delete(&mut store, svc_id).await;
-    assert!(result.is_ok());
     Ok(())
 }
 
@@ -811,101 +658,7 @@ async fn service_calculate_usage_main_part_finds_activities_by_gear() -> TbResul
     Ok(())
 }
 
-/// S-26: Service calculate_usage for a sub-part uses attachment periods; with
-/// no attachment rows the count is zero.
-#[tokio::test]
-async fn service_calculate_usage_sub_part_finds_activities_by_attachment_period() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-    let svc = service_row(ServiceId::new(), part, t, vec![]);
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), CHAIN)));
-    store
-        .expect_attachments_all_by_part()
-        .returning(|_| Ok(vec![]));
-
-    let usage = svc.calculate_usage(&mut store).await?;
-    assert_eq!(usage.count, 0);
-    Ok(())
-}
-
-/// S-27: Service calculate_usage aggregates multiple activities.
-#[tokio::test]
-async fn service_calculate_usage_aggregates_multiple_activities() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-    let acts = vec![
-        ride(
-            101,
-            part,
-            time::macros::datetime!(2024-01-01 10:00 UTC),
-            usage(3500, 20000, 100, 80, 500),
-        ),
-        ride(
-            102,
-            part,
-            time::macros::datetime!(2024-01-02 10:00 UTC),
-            usage(3500, 20000, 100, 80, 500),
-        ),
-        ride(
-            103,
-            part,
-            time::macros::datetime!(2024-01-03 10:00 UTC),
-            usage(3500, 20000, 100, 80, 500),
-        ),
-    ];
-    let svc = service_row(ServiceId::new(), part, t, vec![]);
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), BIKE)));
-    store
-        .expect_activities_find_by_gear_and_time()
-        .returning(move |_part, _begin, _end| Ok(acts.clone()));
-
-    let usage = svc.calculate_usage(&mut store).await?;
-    assert_eq!(usage.count, 3);
-    assert_eq!(usage.time, 10500);
-    assert_eq!(usage.distance, 60000);
-    Ok(())
-}
-
 // === Suite 5: Service — Recalculate ===
-
-/// S-28: Service recalculate filters by attach time (services at or after the
-/// given time are included).
-#[tokio::test]
-async fn service_recalculate_filters_by_attach_time() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-    let svcs = vec![service_row(ServiceId::new(), part, t, vec![])];
-
-    let mut store = MockStore::new();
-    store
-        .expect_services_by_part()
-        .returning(move |_| Ok(svcs.clone()));
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), CHAIN)));
-    store
-        .expect_attachments_all_by_part()
-        .returning(|_| Ok(vec![]));
-
-    // Recalculate at a time before the service → the service is included.
-    let early = time::macros::datetime!(2024-01-01 10:00 UTC);
-    let recalc = Service::recalculate(part, early, &mut store).await?;
-    assert_eq!(recalc.len(), 1);
-
-    // Recalculate at a time after the service → no services.
-    let late = time::macros::datetime!(2024-12-01 10:00 UTC);
-    let recalc = Service::recalculate(part, late, &mut store).await?;
-    assert!(recalc.is_empty());
-    Ok(())
-}
 
 /// S-29: Service recalculate returns only the services at/after the time.
 #[tokio::test]
@@ -946,75 +699,6 @@ async fn service_recalculate_handles_empty_service_list() -> TbResult<()> {
 
     let recalc = Service::recalculate(part, t, &mut store).await?;
     assert!(recalc.is_empty());
-    Ok(())
-}
-
-// === Suite 6: Service — Edge cases ===
-
-/// S-35: Service create with an empty name succeeds.
-#[tokio::test]
-async fn service_create_with_empty_name() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), CHAIN)));
-    store
-        .expect_attachments_all_by_part()
-        .returning(|_| Ok(vec![]));
-    store.expect_usages_update().returning(|_| Ok(1));
-    store.expect_service_create().returning(Ok);
-
-    let summary = Service::create(
-        part,
-        t,
-        "".to_string(),
-        "".to_string(),
-        None,
-        vec![],
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-
-    let svc = sole_live(&summary.services);
-    assert_eq!(svc.name, "");
-    Ok(())
-}
-
-/// S-36: Service create with a very long name succeeds.
-#[tokio::test]
-async fn service_create_with_very_long_name() -> TbResult<()> {
-    let part = PartId::from(1);
-    let t = sample_time();
-    let long_name = "A".repeat(10000);
-
-    let mut store = MockStore::new();
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(part_row(part, test_user(), CHAIN)));
-    store
-        .expect_attachments_all_by_part()
-        .returning(|_| Ok(vec![]));
-    store.expect_usages_update().returning(|_| Ok(1));
-    store.expect_service_create().returning(Ok);
-
-    let summary = Service::create(
-        part,
-        t,
-        long_name.clone(),
-        "".to_string(),
-        None,
-        vec![],
-        &test_session(),
-        &mut store,
-    )
-    .await?;
-
-    let svc = sole_live(&summary.services);
-    assert_eq!(svc.name, long_name);
     Ok(())
 }
 

@@ -50,9 +50,8 @@ pub(crate) fn router() -> Router<AppState> {
 
 /// Test support: build the production router plus the dev-login route over
 /// the given domain service and provider service, with a `MemoryStore` session
-/// layer applied. The integration suites (`tests/dev_login.rs` and
-/// `tests/dev_login_configured.rs`) use it to drive the dev-login contract
-/// against a real scratch database.
+/// layer applied. The integration suite (`tests/dev_login.rs`) uses it to
+/// drive the dev-login contract against a real scratch database.
 #[doc(hidden)]
 pub fn dev_test_router(
     domain: std::sync::Arc<dyn tb_exec::DomainService>,

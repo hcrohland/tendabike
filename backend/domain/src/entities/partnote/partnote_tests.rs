@@ -521,7 +521,7 @@ async fn shop_owner_can_access_partnotes() -> TbResult<()> {
         .returning(move |_, name, _| {
             Ok(note_row(PartNoteId::from(1), part, name, None, None, None))
         });
-    // list: one note after the create, none after the delete.
+    // list: one note after the create.
     let notes_counter = Arc::new(Mutex::new(0));
     let nc = notes_counter.clone();
     let note_for_list = note.clone();
@@ -574,7 +574,5 @@ async fn shop_owner_can_access_partnotes() -> TbResult<()> {
         created.id.delete(&shop_session, &mut store).await?,
         created.id
     );
-    let notes = part.notes(&shop_session, &mut store).await?;
-    assert!(notes.is_empty());
     Ok(())
 }

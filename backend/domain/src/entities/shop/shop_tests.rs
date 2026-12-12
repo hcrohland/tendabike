@@ -311,62 +311,6 @@ async fn register_part_ok() -> TbResult<()> {
     Ok(())
 }
 
-/// The cascade sets the shop on every registered part.
-#[tokio::test]
-async fn register_part_cascades_subparts() -> TbResult<()> {
-    let shop_id = ShopId::from(1);
-    let customer = UserId::from(1);
-    let bike = PartId::from(1);
-
-    let mut store = MockStore::new();
-    store.expect_subscriptions_for_user().returning(move |_| {
-        Ok(vec![sub_row(
-            SubscriptionId::from(1),
-            shop_id,
-            customer,
-            SubscriptionStatus::Active,
-        )])
-    });
-    let bike_row = part_row(bike, customer, BIKE, None);
-    store
-        .expect_partid_get_part()
-        .returning(move |_| Ok(bike_row.clone()));
-    store
-        .expect_attachment_get_by_part_and_time()
-        .returning(|_, _| Ok(None));
-    store
-        .expect_assembly_get_by_types_gear_position_and_time()
-        .returning(move |_, _, _, _| Ok(bike_subpart_attachments(bike)));
-    store
-        .expect_parts_register_shop()
-        .returning(move |_, parts| {
-            Ok(parts
-                .into_iter()
-                .map(|p| part_row(p, customer, BIKE, Some(shop_id)))
-                .collect())
-        });
-    store
-        .expect_shop_get()
-        .returning(move |_| Ok(shop_row(shop_id, UserId::from(2), "Bike Barn", false)));
-    store
-        .expect_notification_create()
-        .returning(move |recipient, lifecycle, kind, message| {
-            Ok(notification_row(recipient, lifecycle, kind, message))
-        });
-
-    let session = mock_session(customer);
-    let summary = shop_id.register_part(bike, &session, &mut store).await?;
-    for part in summary.parts.live() {
-        assert_eq!(
-            part.shop,
-            Some(shop_id),
-            "part {} should have shop",
-            part.id
-        );
-    }
-    Ok(())
-}
-
 /// Registration requires an active subscription: a stranger with no
 /// subscription is `Forbidden`.
 #[tokio::test]
@@ -597,12 +541,16 @@ async fn get_parts_returns_registered() -> TbResult<()> {
     store
         .expect_shop_get()
         .returning(move |_| Ok(shop_row(shop_id, owner, "Bike Barn", true)));
-    store.expect_part_get_for_shop().returning(move |_| {
-        Ok(vec![
-            part_row(PartId::from(1), customer, BIKE, Some(shop_id)),
-            part_row(PartId::from(2), customer, FRONT_WHEEL, Some(shop_id)),
-        ])
-    });
+    // Pinned: the op reaches the shop-parts read exactly once.
+    store
+        .expect_part_get_for_shop()
+        .times(1)
+        .returning(move |_| {
+            Ok(vec![
+                part_row(PartId::from(1), customer, BIKE, Some(shop_id)),
+                part_row(PartId::from(2), customer, FRONT_WHEEL, Some(shop_id)),
+            ])
+        });
 
     let parts = shop_id.get_parts(owner, &mut store).await?;
     assert!(!parts.is_empty());

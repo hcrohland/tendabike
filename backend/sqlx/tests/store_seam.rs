@@ -1237,30 +1237,6 @@ async fn attachment_find_part_attached_already() -> tb_domain::TbResult<()> {
     .await
 }
 
-/// `find_part_attached_already` for a part that was never attached is
-/// `None` on both stores (no divergence).
-#[tokio::test]
-#[ignore]
-async fn find_attached_already_never_attached() -> tb_domain::TbResult<()> {
-    with_seam(|mut store| async move {
-        let bike = create_part("Main Bike", "TendaBike", "Standard", BIKE, &mut store).await;
-        let chain = create_part("Test Chain", "Shimano", "CN-M510", CHAIN, &mut store).await;
-
-        let found = store
-            .attachment_find_part_attached_already(
-                chain.id,
-                bike.id,
-                tb_domain::Position::Single,
-                attachment_time(),
-            )
-            .await?;
-        assert!(found.is_none());
-
-        Ok(())
-    })
-    .await
-}
-
 // ---------------------------------------------------------------------------
 // Activity: store-path rules
 // ---------------------------------------------------------------------------

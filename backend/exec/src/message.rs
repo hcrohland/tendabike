@@ -36,23 +36,9 @@
 //! (spec §4.5 — an empty `Summary` pushes nothing; a dropped frame is
 //! non-fatal, the client's reconnect + full refresh covers it).
 
-#[cfg(test)]
-use tokio::sync::broadcast;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::facade::{ApiRead, ApiWrite, ReadOutcome, Session, Summary, TbResult};
-
-/// The one message the per-user executor consumes: a unified wrapper over the
-/// message sources (spec §4.2) — the user's API-write channel plus the
-/// provider event queue.
-#[cfg(test)]
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Message {
-    /// An in-memory write from the user's API channel.
-    ApiWrite(ApiWrite),
-    /// An event read from the user's provider event queue.
-    Event(()),
-}
 
 /// One API request as the executor receives it: the unified per-user
 /// message (spec #558 §3.2), replacing the bare write request. One variant
@@ -163,17 +149,4 @@ pub type RequestReceiver = mpsc::UnboundedReceiver<Request>;
 /// serialization is the single loop, not channel backpressure.
 pub fn request_channel() -> (RequestSender, RequestReceiver) {
     mpsc::unbounded_channel()
-}
-
-/// Push one completed message's [`Summary`] to the user's SSE streams
-/// (spec §4.5): a frame for every **non-empty** summary, none for an empty
-/// one. A send that finds no receiver (or a lagged one) is dropped without
-/// error — a lost frame just means a not-yet-connected or slow client, and
-/// the client's reconnect + full refresh covers it.
-#[cfg(test)]
-pub(crate) fn push_frame(frames: &broadcast::Sender<Summary>, summary: &Summary) {
-    if summary.is_empty() {
-        return;
-    }
-    let _ = frames.send(summary.clone());
 }

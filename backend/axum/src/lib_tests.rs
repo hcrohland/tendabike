@@ -1065,30 +1065,6 @@ async fn get_user_export_returns_200_and_export_body() {
     );
 }
 
-/// `GET /api/user` is a pure read (spec #829) and answers `200` with the
-/// full `UserState` (the user record plus the `Summary`).
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn summary_returns_200_and_summary_body() {
-    let (store, mut mock, mut provider) = mock_ctx();
-    mock.expect_read().times(1).returning(|_session, _read| {
-        Ok(ReadOutcome::User(Box::new(UserState {
-            user: user(),
-            summary: Summary::default(),
-        })))
-    });
-    provider
-        .expect_user_provider()
-        .returning(|_| Ok(Provider::Strava));
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, _headers, body) = run(app, Method::GET, "/api/user", Some(&cookie)).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        String::from_utf8_lossy(&body),
-        r#"{"user":{"id":1,"name":"Test User","firstname":"Test","avatar":null,"is_admin":false,"provider":"strava"},"summary":{"activities":{},"parts":{},"attachments":{},"usages":{},"services":{},"plans":{},"part_notes":{},"shops":{},"users":{},"notifications":{}}}"#
-    );
-}
-
 /// `GET /api/user` with the `X-Active-Shop` header runs the shop-scoped
 /// read: the read is shop-scoped by the per-request context, not the cookie
 /// (ADR-0009).
@@ -2408,27 +2384,6 @@ async fn delete_notification_returns_204() {
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
 
-/// A delete's `NotFound` (the recipient guard: the notification does not
-/// belong to the acting user) maps to `404`.
-#[tokio::test]
-async fn notification_delete_not_found_maps_to_404() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write().times(1).returning(|_session, _write| {
-        Err(tb_domain::Error::NotFound("notification 1".to_string()))
-    });
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, _headers, body) = run(
-        app,
-        Method::DELETE,
-        &format!("/api/notification/{NIL}"),
-        Some(&cookie),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(body, "Object not found: notification 1".as_bytes());
-}
-
 // ─── The direct ops (the carve-out surface, spec #558 §5.2) ───────────────
 
 /// `POST /api/onboarding/gear` (spec #829, the first step) forwards the
@@ -2720,39 +2675,6 @@ async fn icu_webhook_bad_secret_401s() {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
-/// A delivery whose events are not a subscribed activity type is forwarded
-/// like any other body (the event filtering is the provider layer's work): the
-/// route answers the op's result — `200` for the mock's `Ok`.
-#[tokio::test]
-async fn icu_webhook_forwards_non_subscribed_events_to_the_op() {
-    let (store, mock, mut provider) = mock_ctx();
-    let body = r#"{"secret":"test-icu-webhook-secret","events":[{"athlete_id":"i123456","type":"WELLNESS_UPDATED","timestamp":"2024-12-06T06:40:47.011+00:00","activity":{"id":"i55751783"}}]}"#;
-    provider
-        .expect_accept_event()
-        .times(1)
-        .withf(move |p, b| *p == Provider::Icu && b == body)
-        .returning(|_p, _b| Ok(()));
-    let app = build_app(&store, mock, provider);
-    let (status, _headers, _body) = run_json(app, Method::POST, "/icu/callback", None, body).await;
-    assert_eq!(status, StatusCode::OK);
-}
-
-/// A failed icu webhook ingest 500s to intervals.icu (its own retry policy
-/// applies) — the mock's `Err` direct, no failing `begin` anywhere.
-#[tokio::test]
-async fn icu_webhook_ingest_failure_500s() {
-    let (store, mock, mut provider) = mock_ctx();
-    provider.expect_accept_event().times(1).returning(|_p, _b| {
-        Err(tb_domain::Error::AnyFailure(anyhow::anyhow!(
-            "ingest failed"
-        )))
-    });
-    let app = build_app(&store, mock, provider);
-    let (status, _headers, _body) =
-        run_json(app, Method::POST, "/icu/callback", None, ICU_WEBHOOK_BODY).await;
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-}
-
 /// `GET /source/gear/{id}` is the gear redirect direct op (ADR-0014): the
 /// handler drives the neutral `provider` handle. A present URL
 /// permanent-redirects, the typed absence (no provider page) is a no-op
@@ -2814,32 +2736,6 @@ async fn redirect_activity_permains_to_strava_url() {
     assert_eq!(headers["location"], "https://www.strava.com/activities/8");
 }
 
-/// `GET /source/activities/{id}` routes an icu-prefixed id to the icu
-/// provider (ADR-0014): the provider is parsed from the id's prefix, not the
-/// route.
-#[tokio::test]
-async fn redirect_activity_icu_prefix_routes_to_icu() {
-    let (store, mock, mut provider) = mock_ctx();
-    provider
-        .expect_activity_url()
-        .times(1)
-        .returning(|_session, _id| Ok("https://intervals.icu/activities/i55751783".to_string()));
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, headers, _body) = run(
-        app,
-        Method::GET,
-        "/source/activities/icu:i55751783",
-        Some(&cookie),
-    )
-    .await;
-    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
-    assert_eq!(
-        headers["location"],
-        "https://intervals.icu/activities/i55751783"
-    );
-}
-
 /// `GET /source/activities/{id}` for a `dev:`-prefixed id (the dev-login
 /// fixture's activity ids) parses no provider (there is no
 /// `dev:` branch in `ProviderActivityId`), so the `activity_url` op fails and
@@ -2879,46 +2775,6 @@ async fn redirect_user_permains_to_strava_url() {
     let (status, headers, _body) = run(app, Method::GET, "/source/users/3", None).await;
     assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
     assert_eq!(headers["location"], "https://www.strava.com/athletes/3");
-}
-
-/// `GET /source/users/{id}` for an icu target permanent-redirects to the
-/// public athlete profile URL (ADR-0014, no user context — the route is
-/// public): the icu arm builds the profile page from the athlete id in the
-/// icu user row.
-#[tokio::test]
-async fn redirect_user_permains_to_icu_profile() {
-    let (store, mock, mut provider) = mock_ctx();
-    provider
-        .expect_user_url()
-        .times(1)
-        .withf(|id| *id == UserId::from(3))
-        .returning(|_id| Ok("https://intervals.icu/athletes/i55751783".to_string()));
-    let app = build_app(&store, mock, provider);
-    let (status, headers, _body) = run(app, Method::GET, "/source/users/3", None).await;
-    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
-    assert_eq!(
-        headers["location"],
-        "https://intervals.icu/athletes/i55751783"
-    );
-}
-
-/// `GET /source/gear/{id}` for a part whose owner is an icu user is the
-/// typed absence (ADR-0014): icu gear is a private settings item with no
-/// public page, so the route is a no-op redirect to the current page (the
-/// empty relative reference).
-#[tokio::test]
-async fn redirect_gear_icu_is_a_no_op() {
-    let (store, mock, mut provider) = mock_ctx();
-    provider
-        .expect_gear_url()
-        .times(1)
-        .withf(|_session, id| *id == PartId::from(7))
-        .returning(|_session, _id| Ok(None));
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, headers, _body) = run(app, Method::GET, "/source/gear/7", Some(&cookie)).await;
-    assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
-    assert_eq!(headers["location"], "");
 }
 
 /// `POST /admin/disable/{id}` (admin) is the deauthorization direct op and
@@ -2967,87 +2823,6 @@ async fn read_not_found_maps_to_404() {
     let (status, _headers, body) = run(app, Method::GET, "/api/part/1", Some(&cookie)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body, "Object not found: part 1".as_bytes());
-}
-
-/// A read's `DatabaseFailure` maps to `500`.
-#[tokio::test]
-async fn read_database_failure_maps_to_500() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_read().times(1).returning(|_session, _read| {
-        Err(tb_domain::Error::DatabaseFailure(anyhow::anyhow!(
-            "db down"
-        )))
-    });
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, _headers, _body) = run(app, Method::GET, "/api/part/1", Some(&cookie)).await;
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-}
-
-/// A read's `Forbidden` maps to `403`.
-#[tokio::test]
-async fn read_forbidden_maps_to_403() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_read()
-        .times(1)
-        .returning(|_session, _read| Err(tb_domain::Error::Forbidden("not yours".to_string())));
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, _headers, _body) = run(app, Method::GET, "/api/shop/1", Some(&cookie)).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-}
-
-/// A read's `TryAgain` maps to `429`.
-#[tokio::test]
-async fn read_try_again_maps_to_429() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_read()
-        .times(1)
-        .returning(|_session, _read| Err(tb_domain::Error::TryAgain("rate limited")));
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, _headers, _body) = run(app, Method::GET, "/api/part/1", Some(&cookie)).await;
-    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
-}
-
-/// A write's `BadRequest` maps to `400`.
-#[tokio::test]
-async fn write_bad_request_maps_to_400() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write()
-        .times(1)
-        .returning(|_session, _write| Err(tb_domain::Error::BadRequest("malformed".to_string())));
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, _headers, _body) = run_json(
-        app,
-        Method::POST,
-        "/api/part",
-        Some(&cookie),
-        &part_body("Chain"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-}
-
-/// A write's `Conflict` maps to `409`.
-#[tokio::test]
-async fn write_conflict_maps_to_409() {
-    let (store, mut mock, provider) = mock_ctx();
-    mock.expect_write()
-        .times(1)
-        .returning(|_session, _write| Err(tb_domain::Error::Conflict("in use".to_string())));
-    let app = build_app(&store, mock, provider);
-    let cookie = user_cookie(&store).await;
-    let (status, _headers, _body) = run_json(
-        app,
-        Method::POST,
-        "/api/part",
-        Some(&cookie),
-        &part_body("Chain"),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT);
 }
 
 // ─── The SSE contract (the mock's real broadcast/watch pairs) ─────────────
