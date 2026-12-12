@@ -68,18 +68,18 @@ it:
 - **Import Historic Activities** — your whole riding history, offered for as
   long as you haven't imported it. See [Getting started](/about/onboarding) for
   the first import and the **Import Activities** button in the top bar.
-- **With CSV File** — import a CSV export from any tracker, not only Garmin:
-  the file is parsed in your browser and a preview shows what the import will
-  change — every column mapped onto an activity field, every row matched to a
-  ride by its start time. The columns are yours to map onto the activity
-  fields; the automatic matching — the column aliases, the units, the
-  export's shape — is what fits a Garmin Connect export. The motivating case:
-  Strava doesn't record descent, so the descent your Garmin measured is
-  missing from your Strava rides; a Garmin CSV carries it. Skip the rows you
+- **With CSV File** — Strava doesn't record descent, so the descent your
+  Garmin measured is missing from your Strava rides; a CSV export carries it.
+  The file is parsed in your browser and a preview shows what the import will
+  change: every column mapped onto an activity field — the columns are yours
+  to map — every row matched to a ride by its start time. Skip the rows you
   do not want to change, re-point a row that matched the wrong ride, and
-  commit — the values the file carries (descent, climb, distance, time,
-  duration, energy) land on your rides in one go. You can run the import
-  again any time.
+  commit: the values the file carries (descent, climb, distance, time,
+  duration, energy) land on your rides in one go, and you can run the import
+  again any time. The automatic mapping is what is Garmin-shaped: the column
+  aliases, the units and the export's shape fit a Garmin Connect export, so
+  a Garmin file has its climb and descend recognized for you — with any
+  other file you map the columns yourself.
 
 ## Example
 
