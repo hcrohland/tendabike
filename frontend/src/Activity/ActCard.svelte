@@ -27,7 +27,7 @@
   import { DropdownItem } from "flowbite-svelte";
   import { changeActivity } from "./ChangeActivity.svelte";
   import { fmtDateTime } from "../lib/utils";
-  import { METRIC_LABEL, fmtMetric } from "../lib/metrics";
+  import { METRIC_LABEL, fmtMetric } from "../lib/usage";
   import { providerOfActivityId, providerMeta } from "../lib/provider.svelte";
   import * as m from "../../paraglide/messages";
 

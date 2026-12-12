@@ -16,7 +16,7 @@
   import Chip from "../Widgets/Chip.svelte";
   import { activities, importValues } from "../lib/activity";
   import { stateValues } from "../lib/mapable.svelte";
-  import { METRIC_LABEL, fmtMetric } from "../lib/metrics";
+  import { METRIC_LABEL, fmtMetric } from "../lib/usage";
   import {
     FIELDS,
     IDENTITY_FIELDS,
