@@ -100,6 +100,13 @@ jobs:
               cargo check -q -p "$crate" --features test-support
             fi
           done
+      # The Test step below runs default features, so the dev-gated dev-login
+      # test target never compiles there — a broken harness goes unnoticed
+      # (issue #1179). Compile it here under single-crate resolution (-p),
+      # the mode that — per the caveat above — exposes missing feature
+      # forwards. Compile-only: no Postgres needed.
+      - name: Dev-feature tests check
+        run: cargo check -p tb_axum --features dev --tests
       # The whole suite in one invocation: the offline tests plus the
       # #[ignore]d seam suites (--include-ignored). In the default-feature
       # build the ignored suites all live in tb_sqlx (the axum dev-login

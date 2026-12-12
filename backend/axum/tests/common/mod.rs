@@ -117,6 +117,9 @@ pub async fn dev_login_app(
                 tb_provider::EntityFacadeImpl,
             ),
         ),
+        Arc::new(tb_provider::ProviderOpsImpl::new(
+            tb_provider::EntityFacadeImpl,
+        )),
     );
     let domain: Arc<dyn tb_exec::DomainService> = Arc::new(registry.clone());
     let provider: Arc<dyn tb_provider::ProviderService> = Arc::new(registry);
