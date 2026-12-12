@@ -6,10 +6,11 @@
 //! app's domain service as `Arc<dyn DomainService>` (the generic ops — reads,
 //! writes, the hydration write, the stream subscription, the admin stats
 //! read — plus the provider-neutral admin ops, `rescan`, the shop-stream
-//! subscription, and the batched `trigger_processing`) and the
+//! subscription, the batched `trigger_processing`, and the per-user
+//! `process_queue`) and the
 //! provider-agnostic provider service as `Arc<dyn ProviderService>` (the
 //! ADR-0014 direct ops — the login and the webhook intake, the user-keyed
-//! `sync`/`deauthorize`/`delete_user` that dispatch on the user's real
+//! `deauthorize`/`delete_user` that dispatch on the user's real
 //! provider, and the redirect URLs). The web state is two handles, so a new
 //! provider never reshapes it (ADR-0014). The concrete adapter (the
 //! `tb_exec::Registry` over the database pool) is built at the composition
@@ -26,13 +27,13 @@ pub(crate) struct AppState {
     /// The domain service (reads, writes, hydration, the stream
     /// subscription, the admin stats read, and the provider-neutral admin
     /// ops — `rescan`, the shop-stream subscription, the batched
-    /// `trigger_processing`).
+    /// `trigger_processing`, and the per-user `process_queue`).
     pub(crate) domain: Arc<dyn DomainService>,
     /// The provider-agnostic provider service (ADR-0014): the direct ops the
     /// routes drive the provider through. The route-keyed ops (`login`,
     /// `accept_event`) take the typed `Provider` (the route knows it from
     /// the URL) plus opaque string input; the user-keyed ops
-    /// (`sync`, `deauthorize`, `delete_user`) dispatch on the user's real
+    /// (`deauthorize`, `delete_user`) dispatch on the user's real
     /// provider, read in-transaction — a per-provider route acting on a user
     /// of the other provider follows the stated identity rule.
     pub(crate) provider: Arc<dyn ProviderService>,

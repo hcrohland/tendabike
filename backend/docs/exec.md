@@ -113,15 +113,16 @@ exit — the stream keeps its connection, heartbeats, re-subscribes), or
 `Dead` (a lifecycle error or panic — the stream ends so the client
 reconnects and respawns).
 
-**`DomainService`** is the surface a presentation layer calls — 7 methods in
+**`DomainService`** is the surface a presentation layer calls — 8 methods in
 two groups:
 
 - **Channel ops** (ride the per-user FIFO): `read`, `write`,
   `subscribe`, `all_stats`.
-- **Direct ops** (own their own transactions): `subscribe_shop`, `rescan`,
-  `trigger_processing`.
+- **Direct ops** (own their own transactions; `process_queue` alone is pure
+  executor-lifecycle work — no transaction, no queue write): `subscribe_shop`,
+  `rescan`, `trigger_processing`, `process_queue`.
 
-The provider-specific direct ops (login, webhook intake, sync,
+The provider-specific direct ops (login, webhook intake,
 deauthorize, delete, the redirect URLs, the onboarding trio — gear,
 sync, postpone — and the onboarding status read) live in
 **`ProviderService`** — the provider-agnostic surface (ADR-0014) that the
