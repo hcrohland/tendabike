@@ -30,10 +30,22 @@ Every suite runs the crate's own logic for real and scripts only its I/O seams, 
 - Script only the seam methods the operation under test calls. Every double is stateless: an unscripted call panics — a test bug, not a store/seam bug.
 - Canned rows and domain values are struct literals (domain entities have pub fields); the suites have no wall clock, so every fixture time is a fixed value.
 
+## Test hygiene
+
+The prune criteria — the signs an audit looks for and the reviewer rejects, established by the #1160 provider prune and reapplied across the crates in #1180. Each line names the sign, then the healthy form:
+
+- **Mock-echo**: the assertion checks the double's own canned reply — the test proves the double, not the code. Healthy: the assertion consumes what the production code computed — a transformed value, a captured argument, a summary shape.
+- **Tautology**: a `Default`/`Clone`/`PartialEq` derive, a constant asserted against its own definition, or a library's formatting pinned as domain behaviour. Healthy: pin the domain's computation or the wire contract.
+- **Witness test**: a test of an `#[automock]`/`mock!` double itself — set an expectation, assert the canned outcome. Healthy: tests drive the production logic across the seam; the double's generation is mockall's job.
+- **Test-only-helper test**: a test of a `#[cfg(test)]`-only helper whose production counterpart is pinned elsewhere or nowhere. Healthy: pin the production path; when the helper goes, its tests go with it or move to the production pin.
+- **Unpinned `expect_*`**: the test name claims a call the mock satisfies with zero calls. Healthy: `.times(n)` wherever the call happening *is* the behaviour (the Gotchas section carries the mockall detail).
+- **Stateful double**: a hand-rolled call-order counter scripting canned responses. Healthy: stateless id-keyed expectations; `.times(n)` for the call count. An observation recorder that shares its recording (the `RecordingPusher` pattern) is not the violation — the rule binds scripting responses, not observing calls.
+- **Delegation violation**: a test asserting behaviour another suite owns — a domain test simulating store keying or PK enforcement, a seam test re-asserting a domain result. Healthy: the seam-model table assigns ownership; pin your own layer's facts, delegate the rest.
+
 ## Gotchas
 
 - **mockall 0.15:** an `expect_*()` with no `.times(n)` is satisfied by zero calls — pin `.times(n)` to assert a call happens (or `.times(0)` that it doesn't), else a test passes without the behaviour it gates.
-- **Worktrees:** `backend/sqlx/.env` is untracked, so a fresh worktree runs the seam suites off the devcontainer's `SCRATCH_DATABASE_URL` instead. Builds can reuse the main checkout's warm cache with `CARGO_TARGET_DIR=<main-checkout>/target` — cargo locks per artifact, so concurrent use is safe.
+- **Worktrees:** `backend/sqlx/.env` is untracked, so a fresh worktree runs the seam suites off the devcontainer's `SCRATCH_DATABASE_URL` instead. Builds can reuse the main checkout's warm cache with `CARGO_TARGET_DIR=<main-checkout>/target` — cargo locks per artifact, so concurrent use is safe. `node_modules` is untracked too — the hook runs the frontend checks on any commit staging `frontend/` files (a merge from main counts), so run `npm ci` at the worktree root before the first such commit.
 
 ## The shared provider kit
 
