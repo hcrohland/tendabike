@@ -3,11 +3,12 @@
 // app (spec #1164, US 18) and the two cannot drift.
 
 import { fmtNumber, fmtSeconds } from "./utils";
+import type { ValueField } from "./csvimport";
 
-/// The metric fields a chip shows — the activity's updatable values, the
-/// same fields the value import commits (csvimport's `ValueField`).
-export type MetricField =
-  "climb" | "descend" | "distance" | "time" | "duration" | "energy";
+/// The metric fields a chip shows — the activity's updatable values; the
+/// value import commits onto these same fields (csvimport's `ValueField`,
+/// the single source of the set).
+export type MetricField = ValueField;
 
 /// The chip unit labels, the one source both the activity cards and the
 /// value-import preview read.
