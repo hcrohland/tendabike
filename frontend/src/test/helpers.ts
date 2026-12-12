@@ -1,7 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
- * deliberately loose wire-shape objects feeding many typed contexts (class
- * constructors, state maps). `any` keeps the builders flexible without
- * forcing every caller to cast. */
 import { expect, vi } from "vitest";
 import { Activity } from "../lib/activity";
 import { Attachment } from "../lib/attachment";
