@@ -959,7 +959,7 @@ async fn admin_sync_hidden_from_non_admin() {
 }
 
 #[tokio::test]
-async fn admin_sync_requires_admin() {
+async fn admin_process_queue_requires_admin() {
     let (store, mock, provider) = mock_ctx();
     let app = build_app(&store, mock, provider);
     let cookie = user_cookie(&store).await;

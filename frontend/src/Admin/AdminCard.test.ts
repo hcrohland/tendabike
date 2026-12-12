@@ -182,11 +182,11 @@ describe("AdminCard", () => {
     });
 
     it("shows a spinner in the card header while the queue is processing", async () => {
-      let resolveSync: () => void;
+      let resolveProcess: () => void;
       fetchMock.mockImplementation((url: string) => {
         if (url.includes("/admin/process/")) {
           return new Promise((resolve) => {
-            resolveSync = () => resolve(resp(null, 204, true, ""));
+            resolveProcess = () => resolve(resp(null, 200, true, ""));
           });
         }
         return Promise.resolve(resp(null, 204, true, ""));
@@ -198,7 +198,7 @@ describe("AdminCard", () => {
       // the menu trigger is swapped for a spinner while the queue drains
       expect(utils.container.querySelector("svg[role='status']")).toBeTruthy();
       expect(utils.container.querySelector("svg.cursor-pointer")).toBeNull();
-      resolveSync!();
+      resolveProcess!();
       await settle();
       expect(utils.container.querySelector("svg[role='status']")).toBeNull();
       expect(refresh).toHaveBeenCalled();

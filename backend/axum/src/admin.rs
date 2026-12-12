@@ -48,10 +48,8 @@ pub(crate) async fn sync_all(
     Ok(Json(()))
 }
 
-/// `GET /admin/process/{id}`: the per-user drain trigger. Triggers the
-/// processing of the user's event queue — the op spawns the user's executor
-/// (a no-op if already running) and wakes it, so pending events drain even
-/// for offline users; it performs no queue write. The admin's acting session
+/// `GET /admin/process/{id}`: the per-user drain trigger — semantics per
+/// [`tb_exec::DomainService::process_queue`]. The admin's acting session
 /// rides along (the op re-checks the admin flag, defense-in-depth).
 pub(crate) async fn process_queue(
     admin: AxumAdmin,

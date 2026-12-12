@@ -318,11 +318,10 @@ async fn trigger_processing_spawns_an_executor_per_queued_user() -> TbResult<()>
     Ok(())
 }
 
-/// The admin's per-user drain trigger: `process_queue` is pure
-/// executor-lifecycle work — it spawns the user's executor (a no-op if it is
-/// already running) so pending events drain even for an offline user, and it
-/// performs zero queue writes: the ops seam is untouched (the bare
-/// `MockProviderOps` panics on any call), and no transaction is opened.
+/// The admin's per-user drain trigger — semantics per
+/// [`DomainService::process_queue`]. Pinned here: zero queue writes — the
+/// ops seam carries no expectations (the bare `MockProviderOps` panics on
+/// any call) — and the target user's executor reaches `Running`.
 #[tokio::test]
 async fn process_queue_spawns_the_executor_without_queue_writes() -> TbResult<()> {
     let user_id = UserId::from(4);
