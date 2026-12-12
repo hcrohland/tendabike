@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- The entity class
- * constructor takes the loose wire shape (the stream frame's JSON), the
- * same pattern as every other entity class. */
 import { goto } from "$app/navigation";
 import { myfetch } from "./utils";
 import { refresh, getUser } from "./user.svelte";

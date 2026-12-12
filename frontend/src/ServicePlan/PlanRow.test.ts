@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- Test fixtures are
- * deliberately loose wire-shape objects feeding the class constructors.
- * `any` keeps the builders flexible without forcing every caller to cast. */
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

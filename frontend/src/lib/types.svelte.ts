@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- The Type
- * constructor takes the loose wire shape (the /api/types/part JSON), the
- * same pattern as every other entity class. */
 import { Activity, activities as allActivities } from "./activity";
 import { by, filterValues, type Map, stateValues } from "./mapable.svelte";
 import { Part, parts as allParts } from "./part";

@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- The entity class
- * constructor takes the loose wire shape (the stream frame's JSON), the
- * same pattern as every other entity class. */
 import { Activity, activities as allActivities } from "./activity";
 import { parts, type Part } from "./part";
 import { localizePosition, type Position } from "./types.svelte";
