@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setLocale } from "../../paraglide/runtime";
 import {
   autoMap,
   defaultMapping,
@@ -7,6 +8,7 @@ import {
   matchRows,
   parseCsv,
   parseNumber,
+  parseFieldValue,
   commitActivities,
   resolvePicks,
   type ImportRow,
@@ -70,8 +72,55 @@ describe("parseNumber", () => {
   });
 });
 
+describe("parseFieldValue", () => {
+  it("converts Garmin's km distance to the stored metres", () => {
+    // The export carries the distance in km — a decimal number, dot or
+    // comma as the decimal separator; cycling distances never reach the
+    // thousands separators.
+    expect(parseFieldValue("distance", "25.40")).toBe(25400);
+    expect(parseFieldValue("distance", "25.400")).toBe(25400);
+    expect(parseFieldValue("distance", "25,4")).toBe(25400);
+    expect(parseFieldValue("distance", "0")).toBe(0);
+  });
+
+  it("returns undefined for a distance cell that is not a number", () => {
+    expect(parseFieldValue("distance", "")).toBeUndefined();
+    expect(parseFieldValue("distance", "abc")).toBeUndefined();
+    expect(parseFieldValue("distance", "25.40.5")).toBeUndefined();
+  });
+
+  it("converts Garmin's hh:mm:ss time to the stored seconds", () => {
+    // The export carries the time as hh:mm:ss; the stored time and
+    // duration are seconds — the unit the chips format through fmtSeconds.
+    expect(parseFieldValue("time", "1:15:30")).toBe(4530);
+    expect(parseFieldValue("time", "0:45:30")).toBe(2730);
+    expect(parseFieldValue("time", "23:59:59")).toBe(86399);
+    expect(parseFieldValue("duration", "2:00:00")).toBe(7200);
+  });
+
+  it("keeps a plain number as seconds under the number rule", () => {
+    expect(parseFieldValue("time", "3600")).toBe(3600);
+    expect(parseFieldValue("duration", "1.300")).toBe(1300);
+  });
+
+  it("returns undefined for a time cell that is not a clock or a number", () => {
+    expect(parseFieldValue("time", "")).toBeUndefined();
+    expect(parseFieldValue("time", "abc")).toBeUndefined();
+    // A colon cell that is not a valid clock is malformed, not a number.
+    expect(parseFieldValue("time", "1:15")).toBeUndefined();
+    expect(parseFieldValue("time", "1:15:30:45")).toBeUndefined();
+  });
+
+  it("parses the remaining fields with the backend's number rule", () => {
+    expect(parseFieldValue("climb", "250")).toBe(250);
+    expect(parseFieldValue("descend", "1.234")).toBe(1234);
+    expect(parseFieldValue("energy", "500")).toBe(500);
+    expect(parseFieldValue("climb", "abc")).toBeUndefined();
+  });
+});
+
 describe("autoMap", () => {
-  it("detects the German and English aliases of every importable field", () => {
+  it("detects the identity fields and the unit-safe value fields", () => {
     expect(autoMap("Datum")).toBe("start");
     expect(autoMap("Date")).toBe("start");
     expect(autoMap("Titel")).toBe("title");
@@ -80,14 +129,24 @@ describe("autoMap", () => {
     expect(autoMap("Negativer Höhenunterschied")).toBe("descend");
     expect(autoMap("Abstieg gesamt")).toBe("descend");
     expect(autoMap("Total Descent")).toBe("descend");
-    expect(autoMap("Distanz")).toBe("distance");
-    expect(autoMap("Distance")).toBe("distance");
-    expect(autoMap("Zeit")).toBe("time");
-    expect(autoMap("Dauer")).toBe("duration");
-    expect(autoMap("Duration")).toBe("duration");
-    expect(autoMap("Kalorien")).toBe("energy");
-    expect(autoMap("Energy")).toBe("energy");
-    expect(autoMap("Calories")).toBe("energy");
+  });
+
+  it("leaves the remaining value fields to manual mapping", () => {
+    // The Garmin export's units are not safe to assume per header: its
+    // distance is km and its time is hh:mm:ss, so those columns are mapped
+    // by hand.
+    expect(autoMap("Distanz")).toBeUndefined();
+    expect(autoMap("Distance")).toBeUndefined();
+    expect(autoMap("Zeit")).toBeUndefined();
+    expect(autoMap("Time")).toBeUndefined();
+    expect(autoMap("Dauer")).toBeUndefined();
+    expect(autoMap("Duration")).toBeUndefined();
+    expect(autoMap("Energy")).toBeUndefined();
+  });
+
+  it("never matches the calorie columns onto energy — a different unit", () => {
+    expect(autoMap("Kalorien")).toBeUndefined();
+    expect(autoMap("Calories")).toBeUndefined();
   });
 
   it("leaves an unknown column unmapped", () => {
@@ -97,12 +156,12 @@ describe("autoMap", () => {
 });
 
 describe("defaultMapping", () => {
-  it("maps every header onto its auto-detected field", () => {
+  it("maps the auto-detectable headers and leaves the rest for the rider", () => {
     const parsed = parseCsv(GARMIN_CSV);
     expect(defaultMapping(parsed.headers)).toEqual({
       Datum: "start",
       Title: "title",
-      Distanz: "distance",
+      Distanz: undefined,
       "Negativer Höhenunterschied": "descend",
     });
   });
@@ -192,6 +251,21 @@ describe("matchRows", () => {
   it("keeps one row per CSV row, in CSV order", () => {
     const rows = matchRows(parsed, mapping, acts);
     expect(rows.map((r) => r.index)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("labels a row without a title column in the active locale", () => {
+    const noTitle = parseCsv("Datum\n2026-12-01 08:30:00");
+    const rowsIn = (locale: "en" | "de" | "de_CH") => {
+      setLocale(locale, { reload: false });
+      try {
+        return matchRows(noTitle, { Datum: "start" }, acts)[0].title;
+      } finally {
+        setLocale("en", { reload: false });
+      }
+    };
+    expect(rowsIn("en")).toBe("Row 1");
+    expect(rowsIn("de")).toBe("Zeile 1");
+    expect(rowsIn("de_CH")).toBe("Zeile 1");
   });
 });
 
@@ -370,6 +444,30 @@ describe("commitActivities", () => {
     expect(committed.start.getTime()).toBe(
       new Date("2026-12-01T06:30:00Z").getTime(),
     );
+  });
+
+  it("converts the Garmin km distance and hh:mm:ss time on the way in", () => {
+    // A Garmin-shaped export: the distance column in km and the time
+    // column as hh:mm:ss, both mapped by hand (neither auto-detects).
+    const garmin = parseCsv(
+      [
+        "Datum,Title,Distanz,Zeit",
+        "2026-12-01 08:30:00,Morning Ride,25.40,1:15:30",
+      ].join("\n"),
+    );
+    const garminRows = matchRows(garmin, defaultMapping(garmin.headers), [
+      storedAct("a0"),
+    ]);
+    const [committed] = commitActivities(
+      garminRows,
+      { 0: "a0" },
+      garmin,
+      { distance: "Distanz", time: "Zeit" },
+      [storedAct("a0")],
+    );
+    // The stored units: metres and seconds.
+    expect(committed.distance).toBe(25400);
+    expect(committed.time).toBe(4530);
   });
 
   it("omits skipped rows", () => {

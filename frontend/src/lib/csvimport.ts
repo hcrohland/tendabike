@@ -8,6 +8,7 @@
 // ADR-0002.
 
 import Papa from "papaparse";
+import * as m from "../../paraglide/messages";
 
 /// The fields a CSV column can be mapped onto. `start` and `title` are the
 /// identity/match fields — they drive matching and the preview label, they
@@ -27,8 +28,12 @@ export type ValueField = (typeof VALUE_FIELDS)[number];
 export type ImportField = IdentityField | ValueField;
 export const FIELDS: ImportField[] = [...IDENTITY_FIELDS, ...VALUE_FIELDS];
 
-/// The column aliases, German and English: the existing backend table
-/// (start/title/descend/climb) generalised to every value field.
+/// The column aliases, German and English. Auto-detection covers the
+/// identity fields and the two unit-safe value fields — climb and descend,
+/// whole metres. The other value fields are not auto-detected: the Garmin
+/// export's units cannot be assumed from the header (its distance is km,
+/// its time is hh:mm:ss, and calories are not the stored energy unit), so
+/// the rider maps them by hand.
 const ALIASES: Record<ImportField, string[]> = {
   start: ["Datum", "Date"],
   title: ["Titel", "Title"],
@@ -39,10 +44,10 @@ const ALIASES: Record<ImportField, string[]> = {
     "Abstieg gesamt",
     "Total Descent",
   ],
-  distance: ["Distanz", "Distance"],
-  time: ["Zeit", "Time"],
-  duration: ["Dauer", "Duration"],
-  energy: ["Kalorien", "Energy", "Calories"],
+  distance: [],
+  time: [],
+  duration: [],
+  energy: [],
 };
 
 /// A parsed CSV: the header row and the data rows, cells as raw strings.
@@ -66,6 +71,58 @@ export function parseCsv(text: string): ParsedCsv {
 export function parseNumber(raw: string): number | undefined {
   const n = parseInt(raw.replaceAll(".", ""));
   return Number.isNaN(n) ? undefined : n;
+}
+
+/// Garmin's distance cell: kilometres as a decimal number — dot or comma as
+/// the decimal separator; a cycling distance never reaches thousands
+/// separators. The stored distance is whole metres.
+function parseKm(raw: string): number | undefined {
+  const t = raw.trim();
+  if (!t) return undefined;
+  const n = Number(t.replace(",", "."));
+  return Number.isFinite(n) ? Math.round(n * 1000) : undefined;
+}
+
+/// Garmin's time cell: a clock time hh:mm:ss, the stored time and duration
+/// being seconds — the unit the chips format through fmtSeconds. A colon
+/// cell that is not a valid clock is malformed, not a number; a cell
+/// without colons falls through to the backend's number rule.
+function parseClock(raw: string): number | undefined {
+  const t = raw.trim();
+  const m = /^(\d{1,2}):([0-5]\d):([0-5]\d)$/.exec(t);
+  if (m) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+  return t.includes(":") ? undefined : parseNumber(t);
+}
+
+/// Parse a raw cell to the field's stored unit: distance is Garmin's km
+/// (→ metres), time and duration are Garmin's clock time (→ seconds), the
+/// rest are whole numbers under the backend's number rule. A cell that
+/// carries no value parses to `undefined` — flagged, never a crash.
+export function parseFieldValue(
+  field: ValueField,
+  raw: string,
+): number | undefined {
+  if (field === "distance") return parseKm(raw);
+  if (field === "time" || field === "duration") return parseClock(raw);
+  return parseNumber(raw);
+}
+
+/// The value a row contributes to a field: the mapped column's cell,
+/// parsed to the field's stored unit — or `undefined` when the field has
+/// no column or the cell carries no value. The one parse the preview and
+/// the commit read, so the two cannot drift.
+export function cellValue(
+  row: ImportRow,
+  parsed: ParsedCsv,
+  sourceOf: Partial<Record<ImportField, string | undefined>>,
+  field: ValueField,
+): number | undefined {
+  const source = sourceOf[field];
+  if (!source) return undefined;
+  return parseFieldValue(
+    field,
+    row.cells[parsed.headers.indexOf(source)] ?? "",
+  );
 }
 
 /// Auto-detect the field a column header stands for (first alias wins).
@@ -135,11 +192,10 @@ export interface StoredActivity extends Matchable {
 /// The commit payload of the value import: the N matched activities as
 /// full objects for the vec lane (`PUT /api/activ`), each composed from the
 /// client's state — the stored activity with the mapped CSV values written
-/// in. Unmapped fields and unparseable cells keep their stored values (the
-/// client-side merge replaces the old "omitted field = unchanged"
-/// semantics). `start` is composed from the stored activity — the spread
-/// never writes the identity fields — so the client enforces its
-/// immutability: the CSV start only drives the match.
+/// in, each cell parsed to the field's stored unit. Unmapped fields and
+/// unparseable cells keep their stored values. `start` is composed from the
+/// stored activity — the spread never writes the identity fields — so the
+/// client enforces its immutability: the CSV start only drives the match.
 export function commitActivities(
   rows: ImportRow[],
   picks: Record<number, string>,
@@ -155,9 +211,7 @@ export function commitActivities(
       if (!stored) return undefined;
       const next = { ...stored };
       for (const field of VALUE_FIELDS) {
-        const source = sourceOf[field];
-        if (!source) continue;
-        const n = parseNumber(row.cells[parsed.headers.indexOf(source)] ?? "");
+        const n = cellValue(row, parsed, sourceOf, field);
         if (n !== undefined) next[field] = n;
       }
       return next;
@@ -280,7 +334,10 @@ export function matchRows(
       index,
       cells,
       start,
-      title: titleCol >= 0 ? (cells[titleCol] ?? "") : `Row ${index + 1}`,
+      title:
+        titleCol >= 0
+          ? (cells[titleCol] ?? "")
+          : m.import_row_label({ index: index + 1 }),
       minute,
       status,
       candidates,

@@ -343,6 +343,7 @@
   "import_mapping": "Field mapping — pick the CSV column that feeds each field",
   "import_skip": "Skip",
   "import_drop_row": "Drop row: {title}",
+  "import_row_label": "Row {index}",
   "import_all_dropped": "All rows dropped — the import has nothing to commit.",
   "import_field_start": "Start time",
   "import_field_title": "Title",
