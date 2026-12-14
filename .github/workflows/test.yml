@@ -4,29 +4,20 @@ permissions:
   actions: read
 
 on:
-  # Skip source-documentation-only changes (developer docs, root markdown,
-  # entity notes). App content (frontend/static/content/) is not ignored:
-  # it ships in the image, so content-only changes still run the gates.
+  # Run on any change except source documentation (markdown); app content
+  # (frontend/static/**) is re-included because it ships in the image.
   push:
     branches: ["main"]
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
-      - "backend/AGENTS.md"
-      - "backend/docs/**"
-      - "backend/domain/src/entities/*.md"
-      - "frontend/AGENTS.md"
-      - "frontend/docs/**"
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   pull_request:
     branches: ["main"]
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
-      - "backend/AGENTS.md"
-      - "backend/docs/**"
-      - "backend/domain/src/entities/*.md"
-      - "frontend/AGENTS.md"
-      - "frontend/docs/**"
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   workflow_dispatch:
 
 concurrency:

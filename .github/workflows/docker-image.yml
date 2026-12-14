@@ -6,28 +6,20 @@ permissions:
 
 on:
   # Same source-documentation-only skip as the Test workflow; app content
-  # (frontend/static/content/) still triggers a build because it ships
-  # in the image.
+  # (frontend/static/**) still triggers a build because it ships in the
+  # image.
   push:
     branches: ["main"]
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
-      - "backend/AGENTS.md"
-      - "backend/docs/**"
-      - "backend/domain/src/entities/*.md"
-      - "frontend/AGENTS.md"
-      - "frontend/docs/**"
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   pull_request:
     branches: ["main"]
-    paths-ignore:
-      - "docs/**"
-      - "*.md"
-      - "backend/AGENTS.md"
-      - "backend/docs/**"
-      - "backend/domain/src/entities/*.md"
-      - "frontend/AGENTS.md"
-      - "frontend/docs/**"
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   workflow_dispatch:
 
 env:
