@@ -4,10 +4,20 @@ permissions:
   actions: read
 
 on:
+  # Run on any change except source documentation (markdown); app content
+  # (frontend/static/**) is re-included because it ships in the image.
   push:
     branches: ["main"]
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   pull_request:
     branches: ["main"]
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   workflow_dispatch:
 
 concurrency:

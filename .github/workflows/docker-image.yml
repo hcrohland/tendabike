@@ -5,10 +5,21 @@ permissions:
   packages: write
 
 on:
+  # Same source-documentation-only skip as the Test workflow; app content
+  # (frontend/static/**) still triggers a build because it ships in the
+  # image.
   push:
     branches: ["main"]
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   pull_request:
     branches: ["main"]
+    paths:
+      - "**"
+      - "!**.md"
+      - "frontend/static/**"
   workflow_dispatch:
 
 env:
