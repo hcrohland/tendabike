@@ -4,8 +4,9 @@ permissions:
   actions: read
 
 on:
-  push:
-    branches: ["main"]
+  # PR-only: main is updated exclusively through PR merges, so a push
+  # trigger would just re-run the checks the PR already ran on the same
+  # content. workflow_dispatch stays for manual runs.
   pull_request:
     branches: ["main"]
   workflow_dispatch:
