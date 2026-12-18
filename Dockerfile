@@ -46,7 +46,6 @@ FROM scratch
 
 USER 999:999
 WORKDIR /tendabike
-ENV STATIC_WWW="/tendabike/assets"
 
 COPY --from=build-engine /app/tendabike ./
 COPY --from=build-engine /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
