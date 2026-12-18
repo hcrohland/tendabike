@@ -27,6 +27,10 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
       content: ${{ steps.filter.outputs.content }}
     steps:
+      # PR events detect changes via the API; push events (the merge to
+      # main) fall back to git and need the repo checked out.
+      - uses: actions/checkout@v6
+        if: github.event_name != 'pull_request'
       - uses: dorny/paths-filter@v4
         id: filter
         with:
