@@ -83,6 +83,8 @@ jobs:
       # a manifest retag of the PR image, not a rebuild.
       - name: Retag the merged PR image as latest
         if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           PR_NUMBER=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '.[0].number')
           if [ -z "$PR_NUMBER" ] || [ "$PR_NUMBER" = "null" ]; then
