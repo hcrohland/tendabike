@@ -5,28 +5,42 @@ permissions:
   packages: write
 
 on:
-  # Same source-documentation-only skip as the Test workflow; app content
-  # (frontend/static/**) still triggers a build because it ships in the
-  # image.
   push:
     branches: ["main"]
-    paths:
-      - "**"
-      - "!**.md"
-      - "frontend/static/**"
   pull_request:
     branches: ["main"]
-    paths:
-      - "**"
-      - "!**.md"
-      - "frontend/static/**"
   workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Same source-documentation skip as the Test workflow, for the same
+  # reason: a workflow-level paths filter would leave the required `docker`
+  # check unreported on docs-only PRs and block the merge, while a job
+  # skipped by `if:` reports success. See the Test workflow for detail.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      content: ${{ steps.filter.outputs.content }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - '**'
+              - '!**.md'
+            content:
+              - 'frontend/static/**'
+
   docker:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.content == 'true'
     runs-on: ubuntu-latest
 
     env:
