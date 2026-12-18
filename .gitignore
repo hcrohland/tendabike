@@ -37,5 +37,5 @@ plans/
 .worktrees/
 
 # Config-file secrets: the committed template is config/secrets.example.yaml
-# (it stays committed); the real secrets files are per-config and ignored.
+# (it is committed); the real secrets files are per-config and ignored.
 config/*.secrets.yaml

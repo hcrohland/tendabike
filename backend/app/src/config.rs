@@ -6,8 +6,10 @@
 //! sibling `<name>.secrets.yaml` (optional; any key may live there and
 //! overrides the config file).
 //!
-//! Every key is resolved here (the composition root reads none directly):
-//! the database URL and the web layer's config — a `tb_axum::AxumConfig`
+//! Every key is resolved here, with one exception the web layer applies:
+//! its subscriber prefers a `RUST_LOG` environment variable over the
+//! config's value. The keys: the database URL and the web layer's config —
+//! a `tb_axum::AxumConfig`
 //! carrying the public domain (`DOMAINNAME`, the single source for both
 //! providers' redirect and webhook callback URLs), the provider
 //! credentials, the CSRF secret, the static files path, the bind address,
@@ -23,11 +25,12 @@ use tb_axum::AxumConfig;
 /// The resolved configuration: one flat key/value map. The keys are the
 /// config-file names the consumers read; every value is its scalar's
 /// string form.
-pub(crate) type Config = HashMap<String, String>;
+type Config = HashMap<String, String>;
 
 /// Reads one config file into a flat key/value map: every top-level key
 /// must carry a scalar value (numbers and booleans arrive as their string
-/// form); a nested map or list fails, naming the key.
+/// form); a nested map or list fails, naming the key, and an empty key
+/// (a YAML null) fails too, naming the key.
 fn read_file(path: &Path) -> anyhow::Result<Config> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("could not read the config file {}", path.display()))?;
@@ -39,6 +42,10 @@ fn read_file(path: &Path) -> anyhow::Result<Config> {
             yaml_serde::Value::String(value) => value,
             yaml_serde::Value::Number(value) => value.to_string(),
             yaml_serde::Value::Bool(value) => value.to_string(),
+            yaml_serde::Value::Null => bail!(
+                "{}: config key {key} is empty — it must carry a value",
+                path.display()
+            ),
             _ => bail!(
                 "{}: config key {key} must carry a scalar value, not a map or a list",
                 path.display()
@@ -76,19 +83,21 @@ fn select(default: &Path) -> std::path::PathBuf {
 
 /// The config file the caller explicitly selected — the `--config` argument
 /// or the `TB_CONFIG` variable — or `None` when neither names one.
-pub(crate) fn selected_path() -> Option<std::path::PathBuf> {
+fn selected_path() -> Option<std::path::PathBuf> {
     selected_from(
         &std::env::args().collect::<Vec<_>>(),
         std::env::var("TB_CONFIG").ok(),
     )
 }
 
-/// The production-DB guard: whenever the active config is `dev.yaml`, the
-/// resolved `DATABASE_URL` is compared against the production config at
-/// `prod_path` (the repository's `config/config.yaml`, secrets-merged);
-/// any match aborts — a non-production config must never point at the
-/// production database. When `prod_path` is absent the guard is skipped
-/// (there is nothing to compare against).
+/// The production-DB guard: it applies only when the active config file is
+/// named exactly `dev.yaml` — the guard keys on that one literal filename,
+/// no other config name (e.g. `local.yaml`) is guarded. Whenever it
+/// applies, the resolved `DATABASE_URL` is compared against the production
+/// config at `prod_path` (the repository's `config/config.yaml`,
+/// secrets-merged); any match aborts — a non-production config must never
+/// point at the production database. When `prod_path` is absent the guard
+/// is skipped (there is nothing to compare against).
 fn production_guard(config_path: &Path, config: &Config, prod_path: &Path) -> anyhow::Result<()> {
     let name = config_path
         .file_name()
@@ -133,7 +142,7 @@ fn secrets_path(config_path: &Path) -> anyhow::Result<std::path::PathBuf> {
 /// (`<stem>.secrets.yaml`) when it exists; any key may live there and
 /// overrides the config file. A missing config file fails fast with a clear
 /// error; a missing secrets file is fine (it is optional).
-pub(crate) fn load_file(config_path: &Path) -> anyhow::Result<Config> {
+fn load_file(config_path: &Path) -> anyhow::Result<Config> {
     let mut config = read_file(config_path)?;
     let secrets = secrets_path(config_path)?;
     if secrets.exists() {
@@ -200,18 +209,24 @@ fn from_config(config: &Config) -> AppConfig {
 
 /// The repository's `config/` directory (relative to this crate's manifest
 /// directory — the checkout root, wherever the process runs from).
-pub(crate) fn config_dir() -> std::path::PathBuf {
+fn config_dir() -> std::path::PathBuf {
     std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config")).to_path_buf()
+}
+
+/// The repository's production config path — `config/config.yaml`: the
+/// default the selection falls back to, and the guard's comparison target.
+fn production_config_path() -> std::path::PathBuf {
+    config_dir().join("config.yaml")
 }
 
 /// Selects the config file (the `--config` argument, the `TB_CONFIG`
 /// variable, or the given default), loads it, and applies the
 /// production-DB guard against the repository's `config/config.yaml` in
 /// one step: the composition every entry point performs.
-pub(crate) fn load_selected(default: &Path) -> anyhow::Result<Config> {
+fn load_selected(default: &Path) -> anyhow::Result<Config> {
     let path = select(default);
     let config = load_file(&path)?;
-    production_guard(&path, &config, config_dir().join("config.yaml").as_path())?;
+    production_guard(&path, &config, &production_config_path())?;
     Ok(config)
 }
 
@@ -220,7 +235,7 @@ pub(crate) fn load_selected(default: &Path) -> anyhow::Result<Config> {
 /// secrets file merged and the production-DB guard applied) and resolves
 /// it into the instance configuration.
 pub(crate) fn load() -> anyhow::Result<AppConfig> {
-    let config = load_selected(&config_dir().join("config.yaml"))?;
+    let config = load_selected(&production_config_path())?;
     Ok(from_config(&config))
 }
 
@@ -309,6 +324,18 @@ mod tests {
         let err = load_file(&path).expect_err("a nested value fails");
         let msg = err.to_string();
         assert!(msg.contains("PROVIDERS"), "names the key: {msg}");
+    }
+
+    #[test]
+    fn empty_value_fails_naming_the_key() {
+        let dir = scratch_dir("empty");
+        let path = dir.join("dev.yaml");
+        fs::write(&path, "DATABASE_URL:\nBIND_ADDR: 127.0.0.1:8000\n").unwrap();
+
+        let err = load_file(&path).expect_err("an empty value fails");
+        let msg = err.to_string();
+        assert!(msg.contains("DATABASE_URL"), "names the key: {msg}");
+        assert!(msg.contains("empty"), "explains the case: {msg}");
     }
 
     // --- production_guard ---------------------------------------------------

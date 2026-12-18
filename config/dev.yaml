@@ -1,7 +1,10 @@
 # Development config: the local database is the working one. Run the app
-# with `--config config/dev.yaml` (or TB_CONFIG). The values are localhost
-# placeholders — override in config/dev.secrets.yaml (gitignored).
-DATABASE_URL: postgres://localhost/tendabike_dev
+# with `--config config/dev.yaml` (or TB_CONFIG). The database values are
+# the devcontainer's Postgres (`.devcontainer/docker-compose.yml` provides
+# user, password, and db `tendabike`, reachable at localhost); everything
+# else is a localhost placeholder — override in config/dev.secrets.yaml
+# (gitignored).
+DATABASE_URL: postgres://tendabike:tendabike@localhost:5432/tendabike
 BIND_ADDR: 127.0.0.1:8000
 # Resolved against the working directory — run from the repo root. The
 # default (key absent) is the repo's frontend/build, absolute.
