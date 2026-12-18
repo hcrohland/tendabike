@@ -4,8 +4,9 @@ permissions:
   actions: read
 
 on:
-  push:
-    branches: ["main"]
+  # PR-only: main is updated exclusively through PR merges, so a push
+  # trigger would just re-run the checks the PR already ran on the same
+  # content. workflow_dispatch stays for manual runs.
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -20,35 +21,47 @@ env:
   CARGO_PROFILE_RELEASE_DEBUG: 0
 
 jobs:
-  # Change detection for the source-documentation skip. A workflow-level
-  # paths filter would leave the required checks (svelte, rust) unreported
-  # on docs-only PRs — a check that never posts stays pending and blocks
-  # the merge — while a job skipped by `if:` reports success. App content
-  # (frontend/static/**) ships in the image, so the second filter
-  # re-includes it; paths-filter's excludes are final, so the re-include
-  # has to be a separate filter OR'd in the job conditions.
+  # Change detection for the per-stack gate. A workflow-level paths filter
+  # would leave the required checks (svelte, rust) unreported on a
+  # single-stack PR — a check that never posts stays pending and blocks
+  # the merge — while a job skipped by `if:` reports success. Each stack
+  # is gated on its own inputs: rust consumes backend/** (minus its
+  # markdown, which the tests never read) plus the shared build inputs
+  # (workspace manifests, the .cargo registry policy, the layering-check
+  # scripts); svelte consumes frontend/** — including static/content,
+  # whose markdown the test suite imports — plus the root npm lockfiles.
+  # Both run on a change to this workflow itself.
   changes:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
     outputs:
-      code: ${{ steps.filter.outputs.code }}
-      content: ${{ steps.filter.outputs.content }}
+      rust: ${{ steps.filter.outputs.rust }}
+      svelte: ${{ steps.filter.outputs.svelte }}
     steps:
       - uses: dorny/paths-filter@v4
         id: filter
         with:
           predicate-quantifier: some-with-excludes
           filters: |
-            code:
-              - '**'
-              - '!**.md'
-            content:
-              - 'frontend/static/**'
+            rust:
+              - 'backend/**'
+              - '!backend/**/*.md'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - '.githooks/**'
+              - 'config/**'
+              - '.github/workflows/test.yml'
+            svelte:
+              - 'frontend/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - '.github/workflows/test.yml'
 
   svelte:
     needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.content == 'true'
+    if: needs.changes.outputs.svelte == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -73,7 +86,7 @@ jobs:
   # database's rules (#407-#410), so a red seam blocks the PR (issue #411).
   rust:
     needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.content == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:

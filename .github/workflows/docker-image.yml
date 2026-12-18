@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      TAG: ${{ github.event_name == 'pull_request' && format('PR_{0}, ghcr.io/hcrohland/tendabike:staging', github.event.pull_request.number) || 'latest'}}
+      IMAGE: ghcr.io/hcrohland/tendabike
     steps:
       - uses: actions/checkout@v6
       - name: Set up Docker Buildx
@@ -55,12 +55,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      # PR: the full build, tagged for the PR and for staging.
       - name: Build and push
+        if: github.event_name == 'pull_request'
         uses: docker/build-push-action@v7
         with:
           push: true
           file: Dockerfile
-          tags: ghcr.io/hcrohland/tendabike:${{ env.TAG }}
+          tags: ${{ env.IMAGE }}:PR_${{ github.event.pull_request.number }},${{ env.IMAGE }}:staging
           context: .
           # GHA remote cache. Buildkit namespaces the index key by the
           # run's ref (the runner token's access scope is hashed into it),
@@ -69,5 +71,18 @@ jobs:
           # and re-runs, while a new branch starts cold once. mode=max
           # persists the intermediate build-deps layer that makes new
           # commits build incrementally.
-          cache-from: type=registry,ref=ghcr.io/hcrohland/tendabike:buildcache
-          cache-to: type=registry,ref=ghcr.io/hcrohland/tendabike:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
+      # Merge to main: the squash commit resolves to the PR that produced
+      # it, whose last PR run already built and pushed exactly the merged
+      # content (merges require green checks on the head) — so latest is
+      # a manifest retag of the PR image, not a rebuild.
+      - name: Retag the merged PR image as latest
+        if: github.event_name != 'pull_request'
+        run: |
+          PR_NUMBER=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '.[0].number')
+          if [ -z "$PR_NUMBER" ] || [ "$PR_NUMBER" = "null" ]; then
+            echo "::error::No pull request found for ${GITHUB_SHA} — nothing to tag"
+            exit 1
+          fi
+          docker buildx imagetools create -t "${IMAGE}:latest" "${IMAGE}:PR_${PR_NUMBER}"
