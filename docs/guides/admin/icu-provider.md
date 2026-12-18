@@ -26,20 +26,20 @@ App**. Set:
 | Client ID / secret | From the approval (step 1). |
 | Redirect URI | `https://<your-domain>/icu/token` (local dev: `http://localhost:8000/icu/token`) |
 | Webhook URL | `https://<your-domain>/icu/callback` — **one URL per app**, shared by every athlete who authorizes it. Must be publicly reachable (HTTPS in production; a tunnel such as ngrok for local dev). |
-| Webhook secret | Any long random string. This is the shared `secret` field in every webhook payload — copy it for `ICU_WEBHOOK_SECRET` (step 3). |
+| Webhook secret | Any long random string. This is the shared `secret` field in every webhook payload — copy it for `icu.webhook_secret` (step 3). |
 | Webhook event types | **`ACTIVITY_UPLOADED`**, **`ACTIVITY_UPDATED`**, **`ACTIVITY_DELETED`**, and **`APP_SCOPE_CHANGED`** — the types Tendabike subscribes to. |
 | PKCE | **On** — Tendabike's login flow always sends a PKCE code challenge (RFC 7636, S256); the option makes intervals.icu **enforce** it. Enable it for hardening. |
 
 ## 3. Config keys
 
-Set in the instance's config file (or its gitignored secrets sibling —
-see [the instance setup](index.md)):
+Set in the instance's config file under the `icu:` section (or its
+gitignored secrets sibling — see [the instance setup](index.md)):
 
 | Key | Required | Notes |
 |---|---|---|
-| `ICU_CLIENT_ID` | no | The app's client ID. Unset, the provider is disabled (the instance runs without it). |
-| `ICU_CLIENT_SECRET` | no | The app's client secret. Meaningful only with the client id set. |
-| `ICU_WEBHOOK_SECRET` | **effectively yes** | Defaults to *empty*. The webhook verification is a constant-time compare against this value, so with it unset **every delivery is refused with 401**. Set it to the exact webhook secret from step 2. |
+| `icu.client_id` | no | The app's client ID. Unset, the provider is disabled (the instance runs without it). |
+| `icu.client_secret` | no | The app's client secret. Meaningful only with the client id set. |
+| `icu.webhook_secret` | **effectively yes** | Defaults to *empty*. The webhook verification is a constant-time compare against this value, so with it unset **every delivery is refused with 401**. Set it to the exact webhook secret from step 2. |
 
 The redirect URI is derived from the instance's `DOMAINNAME` key
 (see [the instance setup](index.md)): `https://<DOMAINNAME>/icu/token`
@@ -55,7 +55,7 @@ intervals.icu ──POST /icu/callback──▶ Tendabike
 ```
 
 1. The endpoint (`POST /icu/callback`) forwards the raw body to the provider
-   layer, which verifies `secret` against `ICU_WEBHOOK_SECRET`
+   layer, which verifies `secret` against `icu.webhook_secret`
    (constant-time compare), drops the `TEST` delivery, handles
    `APP_SCOPE_CHANGED` inline (step 3), and keeps only the subscribed
    activity events (`ACTIVITY_UPLOADED`, `ACTIVITY_UPDATED`,
@@ -78,7 +78,7 @@ intervals.icu ──POST /icu/callback──▶ Tendabike
 
 | Symptom | Cause / action |
 |---|---|
-| Every delivery gets **401** | `ICU_WEBHOOK_SECRET` is unset or does not match the Manage App webhook secret. Compare them byte-for-byte. |
+| Every delivery gets **401** | `icu.webhook_secret` is unset or does not match the Manage App webhook secret. Compare them byte-for-byte. |
 | Deliveries re-fire repeatedly | Any non-2xx response makes intervals.icu re-fire the webhook with **exponential backoff**. Fix the underlying error (usually the 401 above); the retries stop once a delivery is accepted. |
 | No webhook for a new activity | **Strava-sourced activities never produce webhooks** (Strava ToS). Check the activity's source in intervals.icu. |
 | Activity imported but with no figures ("stub") | The activity is a stub (e.g. Strava-sourced with no data). Stubs are skipped and the user gets one batch notice with the skip count. |
@@ -94,7 +94,7 @@ delivery:
 ```bash
 curl -i -X POST http://localhost:8000/icu/callback \
   -H 'Content-Type: application/json' \
-  -d '{"secret":"<ICU_WEBHOOK_SECRET>",
+  -d '{"secret":"<icu.webhook_secret>",
        "events":[{"athlete_id":"<icu athlete id of a connected user>",
                   "type":"ACTIVITY_UPLOADED",
                   "timestamp":"2026-11-16T06:40:47.011+00:00",

@@ -125,7 +125,7 @@ fn is_offline() -> bool {
 fn warn_if_offline() {
     if is_offline() {
         tracing::error!(
-            "No activity providers are configured; the instance is running offline. Set STRAVA_CLIENT_ID or ICU_CLIENT_ID to enable activity sync."
+            "No activity providers are configured; the instance is running offline. Set strava.client_id or icu.client_id to enable activity sync."
         );
     }
 }

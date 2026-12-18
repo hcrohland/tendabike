@@ -23,13 +23,13 @@ produce events.
 
 ## 2. Config keys
 
-Set in the instance's config file (or its gitignored secrets sibling —
-see [the instance setup](index.md)):
+Set in the instance's config file under the `strava:` section (or its
+gitignored secrets sibling — see [the instance setup](index.md)):
 
 | Key | Required | Notes |
 |---|---|---|
-| `STRAVA_CLIENT_ID` | no | The app's Client ID. Unset, the provider is disabled (the instance runs without it). |
-| `STRAVA_CLIENT_SECRET` | no | The app's Client Secret. Meaningful only with the client id set. |
+| `strava.client_id` | no | The app's Client ID. Unset, the provider is disabled (the instance runs without it). |
+| `strava.client_secret` | no | The app's Client Secret. Meaningful only with the client id set. |
 
 The redirect URI is derived from the instance's `DOMAINNAME` key
 (see [the instance setup](index.md)): `https://<DOMAINNAME>/strava/token`
