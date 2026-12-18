@@ -1,5 +1,7 @@
 //! Startup configuration: the YAML config files in, the flat key/value
-//! map out, and the concrete config the crates consume resolved from it.
+//! map out (a nested section flattens into dotted keys, e.g.
+//! `strava.client_id`), and the concrete config the crates consume
+//! resolved from it.
 //!
 //! The files are the only source for app configuration. Resolution
 //! (lowest → highest): the chosen `config/<name>.yaml` (required) → the
@@ -23,14 +25,16 @@ use anyhow::{Context, bail};
 use tb_axum::AxumConfig;
 
 /// The resolved configuration: one flat key/value map. The keys are the
-/// config-file names the consumers read; every value is its scalar's
-/// string form.
+/// config-file names the consumers read — a top-level key, or a dotted
+/// path for a nested section (`strava.client_id`); every value is its
+/// scalar's string form.
 type Config = HashMap<String, String>;
 
-/// Reads one config file into a flat key/value map: every top-level key
-/// must carry a scalar value (numbers and booleans arrive as their string
-/// form); a nested map or list fails, naming the key, and an empty key
-/// (a YAML null) fails too, naming the key.
+/// Reads one config file into a flat key/value map: a nested map flattens
+/// into dotted keys (`strava.client_id`), so a provider section carries its
+/// own credentials; every leaf must be a scalar (numbers and booleans
+/// arrive as their string form), a list fails, naming the key, and an empty
+/// leaf (a YAML null) fails too, naming the (possibly dotted) key.
 fn read_file(path: &Path) -> anyhow::Result<Config> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("could not read the config file {}", path.display()))?;
@@ -38,22 +42,52 @@ fn read_file(path: &Path) -> anyhow::Result<Config> {
         .with_context(|| format!("{} is not valid YAML", path.display()))?;
     let mut config = Config::new();
     for (key, value) in values {
-        let scalar = match value {
-            yaml_serde::Value::String(value) => value,
-            yaml_serde::Value::Number(value) => value.to_string(),
-            yaml_serde::Value::Bool(value) => value.to_string(),
-            yaml_serde::Value::Null => bail!(
-                "{}: config key {key} is empty — it must carry a value",
-                path.display()
-            ),
-            _ => bail!(
-                "{}: config key {key} must carry a scalar value, not a map or a list",
-                path.display()
-            ),
-        };
-        config.insert(key, scalar);
+        flatten(path, &key, &value, &mut config)?;
     }
     Ok(config)
+}
+
+/// Flattens one config value into `config`: a mapping recurses, joining the
+/// keys with dots (`strava` + `client_id` → `strava.client_id`); a scalar
+/// leaf inserts under the joined key; a null or a list fails, naming the
+/// joined key.
+fn flatten(
+    path: &Path,
+    key: &str,
+    value: &yaml_serde::Value,
+    config: &mut Config,
+) -> anyhow::Result<()> {
+    match value {
+        yaml_serde::Value::Mapping(mapping) => {
+            for (sub, sub_value) in mapping {
+                let sub = sub.as_str().with_context(|| {
+                    format!(
+                        "{}: config key {key} carries a non-string key in its section",
+                        path.display()
+                    )
+                })?;
+                flatten(path, &format!("{key}.{sub}"), sub_value, config)?;
+            }
+        }
+        yaml_serde::Value::String(value) => {
+            config.insert(key.to_string(), value.clone());
+        }
+        yaml_serde::Value::Number(value) => {
+            config.insert(key.to_string(), value.to_string());
+        }
+        yaml_serde::Value::Bool(value) => {
+            config.insert(key.to_string(), value.to_string());
+        }
+        yaml_serde::Value::Null => bail!(
+            "{}: config key {key} is empty — it must carry a value",
+            path.display()
+        ),
+        _ => bail!(
+            "{}: config key {key} must carry a scalar value, not a list",
+            path.display()
+        ),
+    }
+    Ok(())
 }
 
 /// The explicitly selected config file path from the argument slice and
@@ -190,12 +224,12 @@ fn from_config(config: &Config) -> AppConfig {
             .get("DOMAINNAME")
             .cloned()
             .unwrap_or_else(|| "localhost:8000".to_string()),
-        strava_client_id: config.get("STRAVA_CLIENT_ID").cloned(),
-        strava_client_secret: config.get("STRAVA_CLIENT_SECRET").cloned(),
-        icu_client_id: config.get("ICU_CLIENT_ID").cloned(),
-        icu_client_secret: config.get("ICU_CLIENT_SECRET").cloned(),
+        strava_client_id: config.get("strava.client_id").cloned(),
+        strava_client_secret: config.get("strava.client_secret").cloned(),
+        icu_client_id: config.get("icu.client_id").cloned(),
+        icu_client_secret: config.get("icu.client_secret").cloned(),
         icu_webhook_secret: config
-            .get("ICU_WEBHOOK_SECRET")
+            .get("icu.webhook_secret")
             .cloned()
             .unwrap_or_default(),
         // The tracing filter (the `RUST_LOG` syntax): the web layer's
@@ -316,14 +350,44 @@ mod tests {
     }
 
     #[test]
-    fn nested_value_fails_naming_the_key() {
-        let dir = scratch_dir("nested");
+    fn list_value_fails_naming_the_key() {
+        let dir = scratch_dir("list");
         let path = dir.join("dev.yaml");
-        fs::write(&path, "PROVIDERS:\n  STRAVA:\n    CLIENT_ID: sid\n").unwrap();
+        fs::write(&path, "PROVIDERS:\n  - strava\n  - icu\n").unwrap();
 
-        let err = load_file(&path).expect_err("a nested value fails");
+        let err = load_file(&path).expect_err("a list fails");
         let msg = err.to_string();
         assert!(msg.contains("PROVIDERS"), "names the key: {msg}");
+    }
+
+    #[test]
+    fn nested_sections_flatten_into_dotted_keys() {
+        let dir = scratch_dir("flatten");
+        let path = dir.join("dev.yaml");
+        fs::write(
+            &path,
+            "RUST_LOG: debug\nstrava:\n  client_id: sid\n  client_secret: ssec\n",
+        )
+        .unwrap();
+
+        let config = load_file(&path).expect("the config file loads");
+        assert_eq!(
+            config.get("strava.client_id").map(String::as_str),
+            Some("sid")
+        );
+        assert_eq!(
+            config.get("strava.client_secret").map(String::as_str),
+            Some("ssec")
+        );
+        assert_eq!(
+            config.get("RUST_LOG").map(String::as_str),
+            Some("debug"),
+            "top-level keys survive"
+        );
+        assert!(
+            !config.contains_key("strava"),
+            "the section itself is not a key"
+        );
     }
 
     #[test]
@@ -462,11 +526,11 @@ mod tests {
             ("STATIC_WWW", "/srv/www"),
             ("CSRF_SECRET", "00ff"),
             ("DOMAINNAME", "tendabike.example.com"),
-            ("STRAVA_CLIENT_ID", "sid"),
-            ("STRAVA_CLIENT_SECRET", "ssec"),
-            ("ICU_CLIENT_ID", "iid"),
-            ("ICU_CLIENT_SECRET", "isec"),
-            ("ICU_WEBHOOK_SECRET", "hook"),
+            ("strava.client_id", "sid"),
+            ("strava.client_secret", "ssec"),
+            ("icu.client_id", "iid"),
+            ("icu.client_secret", "isec"),
+            ("icu.webhook_secret", "hook"),
             ("RUST_LOG", "debug"),
         ]));
         assert_eq!(app_config.database_url, "postgres://db/tendabike");
@@ -497,13 +561,40 @@ mod tests {
         assert_eq!(app_config.axum.csrf_secret, None);
     }
 
+    /// The nested schema end to end: a file carrying `strava:`/`icu:`
+    /// sections resolves through the dotted keys, and the secrets file
+    /// overrides a section's credential key by key.
+    #[test]
+    fn nested_provider_sections_resolve_end_to_end() {
+        let dir = scratch_dir("nested_e2e");
+        let path = dir.join("dev.yaml");
+        fs::write(
+            &path,
+            "strava:\n  client_id: sid\n  client_secret: ssec\nicu:\n  client_id: iid\n  client_secret: isec\n  webhook_secret: hook\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("dev.secrets.yaml"),
+            "icu:\n  webhook_secret: real-hook\n",
+        )
+        .unwrap();
+
+        let app_config = from_config(&load_file(&path).expect("the config file loads"));
+        assert_eq!(app_config.axum.strava_client_id.as_deref(), Some("sid"));
+        assert_eq!(app_config.axum.icu_client_id.as_deref(), Some("iid"));
+        assert_eq!(
+            app_config.axum.icu_webhook_secret, "real-hook",
+            "the secrets file overrides the section's key"
+        );
+    }
+
     // --- subset providers (ADR-0016) --------------------------------------
 
     /// A missing Strava client id disables the provider — it does not
     /// panic the startup.
     #[test]
     fn missing_strava_client_id_disables_strava() {
-        let app_config = from_config(&config(&[("ICU_CLIENT_ID", "iid")]));
+        let app_config = from_config(&config(&[("icu.client_id", "iid")]));
         assert!(app_config.axum.strava_client_id.is_none());
         assert!(app_config.axum.strava_client_secret.is_none());
         assert_eq!(app_config.axum.icu_client_id.as_deref(), Some("iid"));
@@ -513,7 +604,7 @@ mod tests {
     /// not panic the startup.
     #[test]
     fn missing_icu_client_id_disables_icu() {
-        let app_config = from_config(&config(&[("STRAVA_CLIENT_ID", "sid")]));
+        let app_config = from_config(&config(&[("strava.client_id", "sid")]));
         assert_eq!(app_config.axum.strava_client_id.as_deref(), Some("sid"));
         assert!(app_config.axum.icu_client_id.is_none());
         assert!(app_config.axum.icu_client_secret.is_none());

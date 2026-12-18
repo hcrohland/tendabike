@@ -4,9 +4,9 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql
     environment:
-      - POSTGRES_USER=tendabike
+      - POSTGRES_USER=vscode
       - POSTGRES_PASSWORD=tendabike
-      - POSTGRES_DB=tendabike
+      - POSTGRES_DB=tendabike_dev
     
   app:
     image: mcr.microsoft.com/devcontainers/base:trixie
@@ -20,6 +20,7 @@ services:
     command: sleep infinity
     environment:
       - TZ=${TZ:-Europe/Berlin}
+      - SCRATCH_DATABASE_URL=postgres://localhost/tendabike_scratch
 
 volumes:
   postgres-data:

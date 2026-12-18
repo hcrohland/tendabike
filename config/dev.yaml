@@ -1,18 +1,19 @@
 # Development config: the local database is the working one. Run the app
-# with `--config config/dev.yaml` (or TB_CONFIG). The database values are
-# the devcontainer's Postgres (`.devcontainer/docker-compose.yml` provides
-# user, password, and db `tendabike`, reachable at localhost); everything
-# else is a localhost placeholder — override in config/dev.secrets.yaml
-# (gitignored).
-DATABASE_URL: postgres://tendabike:tendabike@localhost:5432/tendabike
+# with `--config config/dev.yaml` (or TB_CONFIG). The database is the
+# devcontainer's Postgres (`.devcontainer/docker-compose.yml` provides the
+# `vscode` user and the `tendabike_dev` database, reachable at localhost);
+# everything else is a localhost placeholder — override in
+# config/dev.secrets.yaml (gitignored).
+DATABASE_URL: postgres://localhost/tendabike_dev
 BIND_ADDR: 127.0.0.1:8000
 # Resolved against the working directory — run from the repo root. The
 # default (key absent) is the repo's frontend/build, absolute.
 STATIC_WWW: frontend/build
-DOMAINNAME: localhost:8000
+DOMAINNAME: localhost:5173
 # The running instance's tracing filter; a RUST_LOG environment variable
 # wins.
 RUST_LOG: debug
 # No provider credentials: the dev build runs offline anyway (the `dev`
-# feature blanks them). Set them in config/dev.secrets.yaml to run a
-# non-dev build against a dev instance with providers.
+# feature blanks them). Set them under the `strava:`/`icu:` sections in
+# config/dev.secrets.yaml to run a non-dev build against a dev instance
+# with providers.

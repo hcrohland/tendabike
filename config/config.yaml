@@ -2,7 +2,7 @@
 # the real instance values live in config/config.secrets.yaml (gitignored —
 # see config/secrets.example.yaml for the template), which overrides this
 # file key by key.
-DATABASE_URL: postgres://user:password@db:5432/tendabike
+DATABASE_URL: postgres://localhost/tendabike
 BIND_ADDR: 0.0.0.0:8000
 STATIC_WWW: /srv/tendabike/frontend/build
 # The instance's public domain, with port where relevant — the single source
@@ -11,11 +11,15 @@ DOMAINNAME: tendabike.example.com
 # The running instance's tracing filter; a RUST_LOG environment variable
 # wins. Raise to debug when watching request spans.
 RUST_LOG: info
-# A provider is enabled iff its client id is set (a missing client id
-# disables it — the instance then runs offline). Placeholder ids keep both
-# providers enabled; remove a pair to run without that provider.
-STRAVA_CLIENT_ID: strava-app-placeholder
-STRAVA_CLIENT_SECRET: strava-app-placeholder
-ICU_CLIENT_ID: intervals-icu-placeholder
-ICU_CLIENT_SECRET: intervals-icu-placeholder
-ICU_WEBHOOK_SECRET: intervals-icu-placeholder
+# Provider credentials, grouped per provider (a nested section flattens to
+# dotted keys, e.g. `strava.client_id`). A provider is enabled iff its
+# client id is set (a missing client id disables it — the instance then runs
+# offline). Placeholder ids keep both providers enabled; remove a section to
+# run without that provider.
+strava:
+  client_id: strava-app-placeholder
+  client_secret: strava-app-placeholder
+icu:
+  client_id: intervals-icu-placeholder
+  client_secret: intervals-icu-placeholder
+  webhook_secret: intervals-icu-placeholder
