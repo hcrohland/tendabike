@@ -4,20 +4,10 @@ permissions:
   actions: read
 
 on:
-  # Run on any change except source documentation (markdown); app content
-  # (frontend/static/**) is re-included because it ships in the image.
   push:
     branches: ["main"]
-    paths:
-      - "**"
-      - "!**.md"
-      - "frontend/static/**"
   pull_request:
     branches: ["main"]
-    paths:
-      - "**"
-      - "!**.md"
-      - "frontend/static/**"
   workflow_dispatch:
 
 concurrency:
@@ -30,7 +20,35 @@ env:
   CARGO_PROFILE_RELEASE_DEBUG: 0
 
 jobs:
+  # Change detection for the source-documentation skip. A workflow-level
+  # paths filter would leave the required checks (svelte, rust) unreported
+  # on docs-only PRs — a check that never posts stays pending and blocks
+  # the merge — while a job skipped by `if:` reports success. App content
+  # (frontend/static/**) ships in the image, so the second filter
+  # re-includes it; paths-filter's excludes are final, so the re-include
+  # has to be a separate filter OR'd in the job conditions.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      content: ${{ steps.filter.outputs.content }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - '**'
+              - '!**.md'
+            content:
+              - 'frontend/static/**'
+
   svelte:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.content == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -54,6 +72,8 @@ jobs:
   # service (issue #417). The two store adapters are unified on the
   # database's rules (#407-#410), so a red seam blocks the PR (issue #411).
   rust:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.content == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
