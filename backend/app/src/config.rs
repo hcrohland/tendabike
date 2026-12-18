@@ -241,14 +241,14 @@ fn from_config(config: &Config) -> AppConfig {
     AppConfig { database_url, axum }
 }
 
-/// The repository's `config/` directory (relative to this crate's manifest
-/// directory — the checkout root, wherever the process runs from).
+/// The `config/` directory, relative to the current working directory — the
+/// checkout root in development, the work directory in a deploy.
 fn config_dir() -> std::path::PathBuf {
-    std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config")).to_path_buf()
+    std::path::PathBuf::from("config")
 }
 
-/// The repository's production config path — `config/config.yaml`: the
-/// default the selection falls back to, and the guard's comparison target.
+/// The production config path — `config/config.yaml`: the default the
+/// selection falls back to, and the guard's comparison target.
 fn production_config_path() -> std::path::PathBuf {
     config_dir().join("config.yaml")
 }
