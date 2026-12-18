@@ -211,9 +211,14 @@ fn from_config(config: &Config) -> AppConfig {
     // startup.
     let axum = AxumConfig {
         csrf_secret: config.get("CSRF_SECRET").cloned(),
-        static_www: config.get("STATIC_WWW").cloned().unwrap_or_else(|| {
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../frontend/build").to_string()
-        }),
+        // The default is the working directory's `assets` — where the
+        // Docker image carries the frontend build; a config file that
+        // wants another location (the repo's `frontend/build` in dev)
+        // sets the key.
+        static_www: config
+            .get("STATIC_WWW")
+            .cloned()
+            .unwrap_or_else(|| "assets".to_string()),
         bind_addr: config
             .get("BIND_ADDR")
             .cloned()
@@ -554,7 +559,7 @@ mod tests {
         let app_config = from_config(&config(&[]));
         assert_eq!(app_config.database_url, "postgres://localhost/tendabike");
         assert_eq!(app_config.axum.bind_addr, "127.0.0.1:8000");
-        assert!(app_config.axum.static_www.ends_with("/frontend/build"));
+        assert_eq!(app_config.axum.static_www, "assets");
         assert_eq!(app_config.axum.domainname, "localhost:8000");
         assert_eq!(app_config.axum.icu_webhook_secret, "");
         assert_eq!(app_config.axum.log_filter, None);

@@ -4,7 +4,9 @@
 # file key by key.
 DATABASE_URL: postgres://localhost/tendabike
 BIND_ADDR: 0.0.0.0:8000
-STATIC_WWW: /srv/tendabike/frontend/build
+# Resolved against the working directory — the repo's frontend build
+# results when running from the repo root.
+STATIC_WWW: frontend/build
 # The instance's public domain, with port where relevant — the single source
 # for both providers' redirect and webhook URLs.
 DOMAINNAME: tendabike.example.com
