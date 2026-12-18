@@ -3171,3 +3171,23 @@ async fn spa_fallback_serves_entry_document() {
     // Clean up.
     std::fs::remove_dir_all(&temp_dir).ok();
 }
+
+// --- log filter selection -------------------------------------------------
+
+/// A RUST_LOG environment filter wins over the config's filter; with
+/// no environment filter the config's filter is used; with neither,
+/// the default.
+#[test]
+fn log_filter_prefers_env_then_config_then_default() {
+    let from =
+        |env: Option<&str>, config: Option<&str>| crate::select_log_filter(env, config).to_string();
+    assert_eq!(
+        from(Some("strava=trace"), Some("info,tb_domain=debug")),
+        "strava=trace"
+    );
+    assert_eq!(
+        from(None, Some("info,tb_domain=debug")),
+        "tb_domain=debug,info"
+    );
+    assert_eq!(from(None, None), "debug");
+}

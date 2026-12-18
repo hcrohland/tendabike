@@ -58,3 +58,4 @@ oauth2 = "5.0.0"
 http = "1"
 sqlx = { version = "0.9", features = ["postgres"] }
 dotenvy = "0.15"
+yaml_serde = "0.10"

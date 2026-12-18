@@ -1,7 +1,7 @@
 # Strava Provider — Admin Setup
 
-How to register the Tendabike app with Strava, set the provider's environment
-variables, and create the webhook subscription. Official references:
+How to register the Tendabike app with Strava, set the provider's config
+keys, and create the webhook subscription. Official references:
 [Webhook Events API](https://developers.strava.com/docs/webhooks) and
 [Strava Developers](https://developers.strava.com/docs).
 
@@ -21,16 +21,17 @@ The app requests the scopes `read,activity:read_all,profile:read_all` and
 also matters for webhooks: without it, activities set to *Only You* never
 produce events.
 
-## 2. Environment variables
+## 2. Config keys
 
-Set in the backend's environment (`.env` is loaded via `dotenvy`):
+Set in the instance's config file (or its gitignored secrets sibling —
+see [the instance setup](index.md)):
 
-| Variable | Required | Notes |
+| Key | Required | Notes |
 |---|---|---|
-| `STRAVA_CLIENT_ID` | yes | The app's Client ID. The binary panics at startup without it. `CLIENT_ID` is a deprecated alias: it still works when `STRAVA_CLIENT_ID` is unset, but the binary prints a deprecation warning at startup. |
-| `STRAVA_CLIENT_SECRET` | yes | The app's Client Secret. Panics at startup without it. `CLIENT_SECRET` is a deprecated alias with the same behavior. |
+| `STRAVA_CLIENT_ID` | no | The app's Client ID. Unset, the provider is disabled (the instance runs without it). |
+| `STRAVA_CLIENT_SECRET` | no | The app's Client Secret. Meaningful only with the client id set. |
 
-The redirect URI is derived from the instance's `DOMAINNAME` variable
+The redirect URI is derived from the instance's `DOMAINNAME` key
 (see [the instance setup](index.md)): `https://<DOMAINNAME>/strava/token`
 (`http` for `localhost`/`127.0.0.1`; defaults to
 `http://localhost:8000/strava/token`). The Redirect URI in

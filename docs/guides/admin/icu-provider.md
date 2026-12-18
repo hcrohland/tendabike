@@ -1,7 +1,7 @@
 # intervals.icu Provider — Admin Setup
 
 How to register the Tendabike app with intervals.icu, configure webhooks, and
-set the provider's environment variables. For the API research this is based
+set the provider's config keys. For the API research this is based
 on, see [`../research/intervals-icu-api.md`](../research/intervals-icu-api.md).
 
 ## 1. Register the app
@@ -30,17 +30,18 @@ App**. Set:
 | Webhook event types | **`ACTIVITY_UPLOADED`**, **`ACTIVITY_UPDATED`**, **`ACTIVITY_DELETED`**, and **`APP_SCOPE_CHANGED`** — the types Tendabike subscribes to. |
 | PKCE | **On** — Tendabike's login flow always sends a PKCE code challenge (RFC 7636, S256); the option makes intervals.icu **enforce** it. Enable it for hardening. |
 
-## 3. Environment variables
+## 3. Config keys
 
-Set in the backend's environment (`.env` is loaded via `dotenvy`):
+Set in the instance's config file (or its gitignored secrets sibling —
+see [the instance setup](index.md)):
 
-| Variable | Required | Notes |
+| Key | Required | Notes |
 |---|---|---|
-| `ICU_CLIENT_ID` | yes | The app's client ID. The binary panics at startup without it. |
-| `ICU_CLIENT_SECRET` | yes | The app's client secret. Panics at startup without it. |
+| `ICU_CLIENT_ID` | no | The app's client ID. Unset, the provider is disabled (the instance runs without it). |
+| `ICU_CLIENT_SECRET` | no | The app's client secret. Meaningful only with the client id set. |
 | `ICU_WEBHOOK_SECRET` | **effectively yes** | Defaults to *empty*. The webhook verification is a constant-time compare against this value, so with it unset **every delivery is refused with 401**. Set it to the exact webhook secret from step 2. |
 
-The redirect URI is derived from the instance's `DOMAINNAME` variable
+The redirect URI is derived from the instance's `DOMAINNAME` key
 (see [the instance setup](index.md)): `https://<DOMAINNAME>/icu/token`
 (`http` for `localhost`/`127.0.0.1`; defaults to
 `http://localhost:8000/icu/token`). The redirect URI in
