@@ -25,11 +25,12 @@ jobs:
   # would leave the required checks (svelte, rust) unreported on a
   # single-stack PR — a check that never posts stays pending and blocks
   # the merge — while a job skipped by `if:` reports success. Each stack
-  # is gated on its own inputs: rust consumes backend/** plus the shared
-  # build inputs (workspace manifests, the .cargo registry policy, the
-  # layering-check scripts); svelte consumes frontend/** — including
-  # static/content, whose markdown the test suite imports — plus the root
-  # npm lockfiles. Both run on a change to this workflow itself.
+  # is gated on its own inputs: rust consumes backend/** (minus its
+  # markdown, which the tests never read) plus the shared build inputs
+  # (workspace manifests, the .cargo registry policy, the layering-check
+  # scripts); svelte consumes frontend/** — including static/content,
+  # whose markdown the test suite imports — plus the root npm lockfiles.
+  # Both run on a change to this workflow itself.
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -41,9 +42,11 @@ jobs:
       - uses: dorny/paths-filter@v4
         id: filter
         with:
+          predicate-quantifier: some-with-excludes
           filters: |
             rust:
               - 'backend/**'
+              - '!backend/**/*.md'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.cargo/**'
