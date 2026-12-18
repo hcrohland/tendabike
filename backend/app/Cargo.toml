@@ -9,9 +9,8 @@ default-run = "tendabike"
 [dependencies]
 mimalloc = { version = "0.1", features = ["secure"] }
 
-dotenvy = { workspace = true }
-
 anyhow = { workspace = true }
+yaml_serde = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 sqlx = { workspace = true }
 tb_axum = { workspace = true }

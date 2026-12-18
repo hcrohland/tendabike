@@ -42,6 +42,7 @@ use tb_provider::Provider;
 use tb_provider::ProviderService;
 use tower_sessions::{ExpiredDeletion, SessionManagerLayer};
 use tower_sessions_sqlx_store::PostgresStore;
+use tracing_subscriber::EnvFilter;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 /// The web layer's configuration: the CSRF secret (hex-encoded; `None`
@@ -50,7 +51,9 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 /// (`Path::canonicalize`, `SocketAddr::parse`) internally. It also carries the
 /// public domain (defaulted to the local-dev host by the composition root) and
 /// the provider credentials, from which `start` assembles the
-/// `tb_provider::ProviderConfig` and calls `tb_provider::init`.
+/// `tb_provider::ProviderConfig` and calls `tb_provider::init`, plus the
+/// log filter (the config's `RUST_LOG`; the subscriber prefers a RUST_LOG
+/// environment variable and falls back to it).
 #[derive(Debug, Clone)]
 pub struct AxumConfig {
     pub csrf_secret: Option<String>,
@@ -62,6 +65,17 @@ pub struct AxumConfig {
     pub icu_client_id: Option<String>,
     pub icu_client_secret: Option<String>,
     pub icu_webhook_secret: String,
+    pub log_filter: Option<String>,
+}
+
+/// The tracing filter selection: a RUST_LOG environment filter wins, then
+/// the config's filter, then the default. An unparsable directive is
+/// skipped, falling through to the next source.
+fn select_log_filter(env_filter: Option<&str>, config_filter: Option<&str>) -> EnvFilter {
+    env_filter
+        .and_then(|directive| EnvFilter::try_new(directive).ok())
+        .or_else(|| config_filter.and_then(|directive| EnvFilter::try_new(directive).ok()))
+        .unwrap_or_else(|| "debug".into())
 }
 
 mod admin;
@@ -111,7 +125,7 @@ fn is_offline() -> bool {
 fn warn_if_offline() {
     if is_offline() {
         tracing::error!(
-            "No activity providers are configured; the instance is running offline. Set STRAVA_CLIENT_ID or ICU_CLIENT_ID to enable activity sync."
+            "No activity providers are configured; the instance is running offline. Set strava.client_id or icu.client_id to enable activity sync."
         );
     }
 }
@@ -188,10 +202,10 @@ pub async fn start(
     // The logging subscriber lives with the web layer it logs (the
     // composition root owns process setup, not crate-internal wiring).
     tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "debug".into()),
-        )
+        .with(select_log_filter(
+            std::env::var("RUST_LOG").ok().as_deref(),
+            config.log_filter.as_deref(),
+        ))
         .with(tracing_subscriber::fmt::layer())
         .init();
 

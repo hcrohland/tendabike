@@ -10,16 +10,7 @@ mod config;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    dotenvy::dotenv().ok();
-
-    // The deprecation warnings for the legacy variables in use are printed
-    // here, before the logging subscriber exists (it is set up by
-    // `tb_axum::start`).
-    let env = std::env::vars().collect();
-    let (config, deprecations) = config::from_env(&env);
-    for warning in &deprecations {
-        eprintln!("warning: {warning}");
-    }
+    let config = config::load()?;
 
     let pool = sqlx::PgPool::connect(&config.database_url).await?;
 
