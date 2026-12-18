@@ -3,7 +3,10 @@ services:
     image: postgres:18-alpine
     volumes:
       - postgres-data:/var/lib/postgresql
-    env_file: .env
+    environment:
+      - POSTGRES_USER=tendabike
+      - POSTGRES_PASSWORD=tendabike
+      - POSTGRES_DB=tendabike
     
   app:
     image: mcr.microsoft.com/devcontainers/base:trixie
@@ -14,7 +17,6 @@ services:
       - tb_container_home:/home/vscode
       - rust-target:/workspaces/tendabike/target
       - node_modules:/workspaces/tendabike/node_modules
-      - agentcontainer_workspaces:/agentspaces
     command: sleep infinity
     environment:
       - TZ=${TZ:-Europe/Berlin}
@@ -24,5 +26,3 @@ volumes:
   rust-target:
   node_modules:
   tb_container_home:
-  agentcontainer_workspaces:
-    name: agentcontainer_workspaces
