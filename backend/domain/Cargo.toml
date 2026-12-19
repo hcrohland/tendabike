@@ -5,7 +5,7 @@ authors = ["Christoph Rohland <tendabike@rohland.net>"]
 edition = { workspace = true }
 
 [features]
-test-support = ["dep:tokio", "dep:mockall"]
+test-support = ["dep:mockall"]
 
 [dependencies]
 
@@ -33,7 +33,6 @@ uuid = { workspace = true, features = [
     "serde",
 ] }
 serde_json = { workspace = true }
-tokio = { workspace = true, optional = true }
 mockall = { workspace = true, optional = true }
 
 [dev-dependencies]
