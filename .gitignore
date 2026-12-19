@@ -28,7 +28,7 @@
 **/.env
 # The root .env carries the localhost-only SCRATCH_DATABASE_URL and is
 # committed on purpose (every clone and worktree needs it; no secrets).
-!.env
+!/.env
 **/launch.json
 .claude/*
 node_modules
